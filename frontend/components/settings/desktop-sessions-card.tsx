@@ -36,7 +36,7 @@ export function DesktopSessionsCard() {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+    <div className="flex flex-col gap-3 rounded-lg p-5 bg-card shadow-card">
       <div>
         <p className="text-sm font-medium text-foreground">TaskForce Desktop</p>
         <p className="mt-0.5 text-xs text-muted-foreground">

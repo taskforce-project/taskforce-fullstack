@@ -173,7 +173,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
           </div>
         ) : ran && rows.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <div className="flex max-h-[55vh] flex-col divide-y divide-border/60 overflow-x-hidden overflow-y-auto rounded-lg border border-border">
+            <div className="flex max-h-[55vh] flex-col divide-y divide-border/60 overflow-x-hidden overflow-y-auto rounded-lg bg-block-soft">
               {rows.map((r) => {
                 const isAgent = r.candidate.kind === "agent"
                 const name = r.candidate.displayName ?? r.candidate.email ?? "Agent"
@@ -184,7 +184,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
                     key={r.issueId}
                     className={cn(
                       "group flex items-center gap-2 px-3 py-2 transition-colors",
-                      r.skipped ? "bg-muted/20" : "hover:bg-muted/30"
+                      r.skipped ? "bg-block-soft" : "hover:bg-block-soft"
                     )}
                   >
                     <span className={cn("w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground", r.skipped && "opacity-50")}>
@@ -196,12 +196,12 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
 
                     {/* Suggestion (personne ou agent). Le "pourquoi" au survol (title). */}
                     <span
-                      className={cn("flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 transition-opacity",
-                        r.skipped ? "border-transparent opacity-40" : "border-border/70")}
+                      className={cn("flex shrink-0 items-center gap-1.5 rounded-full bg-block py-0.5 pl-0.5 pr-2 transition-opacity",
+                        r.skipped && "opacity-40")}
                       title={why}
                     >
                       {isAgent ? (
-                        <span className="flex size-5 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-0.5">
+                        <span className="flex size-5 items-center justify-center overflow-hidden rounded-full p-0.5 bg-block">
                           <BrandLogo slug={r.candidate.agentLogoKey ?? "sparkles"} name={name} className="size-full" />
                         </span>
                       ) : (

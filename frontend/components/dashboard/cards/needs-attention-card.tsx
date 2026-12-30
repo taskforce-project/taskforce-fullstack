@@ -53,7 +53,7 @@ export function NeedsAttentionCard({ slug, refreshToken }: DashboardCardBodyProp
         <Link
           key={p.id}
           href={`./projects/${p.id}`}
-          className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-muted/50"
+          className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-block-soft"
         >
           <span className={cn("size-2 shrink-0 rounded-full", healthOf(p) === "critical" ? "bg-shape-red" : "bg-shape-yellow")} />
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{p.name}</span>

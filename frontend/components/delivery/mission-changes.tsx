@@ -156,7 +156,7 @@ function FileDiff({ slug, runId, file, canComment, t }: Readonly<{ slug: string;
     <div className="overflow-hidden py-1" role="group" aria-label={file.path}>
       {rows.map((row) => {
         if (row.kind === "gap") {
-          return <div key={row.key} title={t.diff.gap} aria-label={t.diff.gap} className="select-none bg-muted/50 px-3 text-center font-mono text-2xs leading-5 text-muted-foreground">⋯</div>
+          return <div key={row.key} title={t.diff.gap} aria-label={t.diff.gap} className="select-none bg-block-soft px-3 text-center font-mono text-2xs leading-5 text-muted-foreground">⋯</div>
         }
         const target = commentTarget(row)
         const here = onFile.filter((comment) => comment.side === target.side && comment.line === target.line)

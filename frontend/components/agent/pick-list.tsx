@@ -69,7 +69,7 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
       id={id}
       role="listbox"
       aria-label={t.listLabel}
-      className={cn("max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg", className)}
+      className={cn("max-h-72 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-window", className)}
     >
       {options.length === 0 && (
         <p className="px-2 py-1.5 text-sm text-muted-foreground">{searching ? t.searching : t.attachNone}</p>

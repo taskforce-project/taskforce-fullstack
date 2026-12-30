@@ -179,9 +179,9 @@ export function ObjectiveHeader({
                 aria-pressed={on}
                 onClick={() => onFilter(on ? null : value)}
                 className={cn(
-                  "flex h-7 items-center gap-1.5 px-2 text-xs font-medium transition-colors duration-150 hover:bg-muted motion-reduce:transition-none",
+                  "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors duration-150 hover:bg-block-soft motion-reduce:transition-none",
                   ink,
-                  on && "bg-muted ring-1 ring-inset ring-border",
+                  on && "bg-block hover:bg-block",
                 )}
               >
                 {dot && <span aria-hidden="true" className="size-2 rounded-full bg-shape-yellow" />}

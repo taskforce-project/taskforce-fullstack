@@ -145,7 +145,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
           <div className="flex flex-col gap-1.5">
             <label htmlFor="project-invite-search" className="text-sm font-medium">User</label>
             {selected ? (
-              <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5">
+              <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 bg-block-soft">
                 <UserAvatar
                   email={selected.email}
                   name={selected.displayName ?? selected.email}
@@ -174,7 +174,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
                 />
                 {searching && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                 {results.length > 0 && (
-                  <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
+                  <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md bg-popover shadow-window">
                     {results.map((u) => (
                       <button
                         key={u.id}

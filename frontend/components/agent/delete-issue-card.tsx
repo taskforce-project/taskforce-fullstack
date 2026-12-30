@@ -64,7 +64,7 @@ export function DeleteIssueCard({ slug, call, target }: Readonly<{ slug: string;
   }
 
   return (
-    <div className="my-2 flex flex-col gap-2 border border-border p-2.5 text-xs" role="group" aria-label={title}>
+    <div className="my-2 flex flex-col gap-2 p-2.5 text-xs rounded-md bg-block-soft" role="group" aria-label={title}>
       <PaneLink
         href={issuePath(slug, target.projectId, target.issueId)}
         open={() => openIssue({ projectId: target.projectId, issueId: target.issueId })}

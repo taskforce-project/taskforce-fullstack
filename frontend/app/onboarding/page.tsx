@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getAvatarUrl } from "@/lib/utils/avatar";
 import { ACCOUNT_ONLY } from "@/lib/account-only";
 import { IS_DESKTOP } from "@/lib/desktop";
+import { cn } from "@/lib/utils";
 
 /**
  * Wizard d'onboarding - universel (tous les comptes, au 1ᵉʳ login), sautable.
@@ -376,12 +377,13 @@ function OnboardingWizard() {
                     key={s.value}
                     type="button"
                     onClick={() => setSeniority((cur) => (cur === s.value ? null : s.value))}
-                    className="rounded-full border px-3 py-1.5 text-sm transition-colors"
-                    style={
+                    aria-pressed={seniority === s.value}
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-sm transition-colors",
                       seniority === s.value
-                        ? { borderColor: "var(--primary)", background: "var(--primary)", color: "var(--primary-foreground)" }
-                        : { borderColor: "var(--border)", color: "var(--label-secondary)" }
-                    }
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-soft text-muted-foreground hover:bg-soft-hover hover:text-foreground"
+                    )}
                   >
                     {s.label}
                   </button>
@@ -435,8 +437,7 @@ function OnboardingWizard() {
                         key={s}
                         type="button"
                         onClick={() => addSkill(s)}
-                        className="inline-flex items-center gap-1 rounded-full border border-dashed px-3 py-1 text-sm transition-colors hover:opacity-80"
-                        style={{ borderColor: "var(--primary)", color: "var(--primary)" }}
+                        className="inline-flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-sm text-foreground transition-colors hover:bg-soft-hover"
                       >
                         <Plus className="h-3 w-3" /> {s}
                       </button>
@@ -464,8 +465,7 @@ function OnboardingWizard() {
                 />
                 {/* Indice clavier : rappelle qu'on valide avec Entrée. */}
                 <kbd
-                  className="pointer-events-none absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded border px-1.5 py-0.5 text-2xs font-medium"
-                  style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--label-tertiary)" }}
+                  className="pointer-events-none absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-sm bg-block px-1.5 py-0.5 text-2xs font-medium text-muted-foreground"
                 >
                   ↵ Enter
                 </kbd>
@@ -582,8 +582,7 @@ function OnboardingWizard() {
                     {invites.map((email) => (
                       <li
                         key={email}
-                        className="flex items-center justify-between rounded-lg border px-3 py-1.5 text-sm"
-                        style={{ borderColor: "var(--border)", color: "var(--label-secondary)" }}
+                        className="flex items-center justify-between rounded-md bg-block-soft px-3 py-1.5 text-sm text-muted-foreground"
                       >
                         {email}
                         <button

@@ -48,7 +48,7 @@ function FilterRow({
       tabIndex={0}
       onClick={onToggle}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle() } }}
-      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-muted/60 transition-colors"
+      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-block-soft transition-colors"
     >
       <Checkbox checked={checked} className="pointer-events-none" />
       <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">{children}</span>
@@ -73,7 +73,7 @@ function FilterDropdown({
         <Button
           variant="outline"
           size="sm"
-          className={cn("h-8 gap-1.5 text-xs", count > 0 && "border-primary/50 text-foreground")}
+          className={cn("h-8 gap-1.5 text-xs", count > 0 && "text-foreground ring-1 ring-inset ring-primary")}
         >
           {label}
           {/* Compteur en gris : c'est une information d'état, pas une action. Le bleu primaire
@@ -200,7 +200,7 @@ export function IssueFilters({
         <Button
           variant="outline"
           size="sm"
-          className={cn("h-7 text-xs gap-1.5", active > 0 && "border-primary/50 text-foreground")}
+          className={cn("h-7 text-xs gap-1.5", active > 0 && "text-foreground ring-1 ring-inset ring-primary")}
         >
           <Filter className="size-3.5" />
           Filters

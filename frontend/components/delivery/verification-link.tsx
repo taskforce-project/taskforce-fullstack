@@ -51,7 +51,7 @@ export function VerificationLink({ id }: Readonly<{ id: string }>) {
       <RecordUnavailable title={t.title} message={t.failed} hint={t.failedHint} back={home}
         action={(
           <button type="button" onClick={() => { setFailed(false); read() }}
-            className="w-fit border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">{t.tryAgain}</button>
+            className="w-fit px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">{t.tryAgain}</button>
         )} />
     )
   }

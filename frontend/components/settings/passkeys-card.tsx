@@ -61,7 +61,7 @@ export function PasskeysCard() {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+    <div className="flex flex-col gap-3 rounded-lg p-5 bg-card shadow-card">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-foreground">Passkeys</p>

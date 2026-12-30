@@ -149,7 +149,7 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
         <div
           role="tooltip"
           style={{ left: hover.x, top: hover.y, transform: "translate(-50%, calc(-100% - 8px))" }}
-          className="pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+          className="pointer-events-none absolute z-50 whitespace-nowrap rounded-md bg-popover px-2.5 py-1.5 text-xs shadow-window"
         >
           <div className="font-semibold text-foreground">
             {hover.count === 0 ? "No due date" : `${hover.count} due date${hover.count > 1 ? "s" : ""}`}

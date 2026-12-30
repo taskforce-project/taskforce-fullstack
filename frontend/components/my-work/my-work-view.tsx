@@ -130,7 +130,7 @@ const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
     render: (i) => (
       <span className="flex items-center gap-1.5">
         {STATUS_ICON[i.status]}
-        <span className="hidden text-xs text-muted-foreground lg:inline">{STATUS_LABEL[i.status]}</span>
+        <span className="hidden text-xs text-muted-foreground @3xl:inline">{STATUS_LABEL[i.status]}</span>
       </span>
     ),
     sortValue: (i) => i.status,
@@ -150,12 +150,12 @@ const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
     listCell: (i) => <span className="font-mono text-xs text-muted-foreground">{i.identifier}</span>,
   },
   {
-    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 sm:table-cell",
+    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 @md:table-cell",
     render: (i) => <span className="block truncate text-xs text-muted-foreground">{i.project}</span>,
     sortValue: (i) => i.project.toLowerCase(),
   },
   {
-    key: "due", header: "Due", icon: <CalendarDays className="size-3" />, align: "right", className: "hidden w-24 md:table-cell",
+    key: "due", header: "Due", icon: <CalendarDays className="size-3" />, align: "right", className: "hidden w-24 @xl:table-cell",
     render: (i) => <span className="text-xs text-muted-foreground">{i.dueDate ?? "-"}</span>,
     sortValue: (i) => i.dueTs ?? Number.POSITIVE_INFINITY,
     listCell: (i) => (i.dueDate ? <span className="text-xs tabular-nums text-muted-foreground">{i.dueDate}</span> : null),
@@ -171,12 +171,12 @@ const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
     listGrow: true,
   },
   {
-    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 sm:table-cell",
+    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 @md:table-cell",
     render: (c) => <span className="block truncate text-xs text-muted-foreground">{c.project}</span>,
     sortValue: (c) => c.project.toLowerCase(),
   },
   {
-    key: "period", header: "Period", className: "hidden w-40 md:table-cell",
+    key: "period", header: "Period", className: "hidden w-40 @xl:table-cell",
     render: (c) => <span className="text-xs text-muted-foreground">{c.startDate} → {c.endDate}</span>,
   },
   {
@@ -193,7 +193,7 @@ const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
     listCell: (c) => <span className="text-xs text-muted-foreground">{CYCLE_STATUS[c.status].label}</span>,
   },
   {
-    key: "progress", header: "Progress", className: "hidden w-32 lg:table-cell",
+    key: "progress", header: "Progress", className: "hidden w-32 @3xl:table-cell",
     render: (c) => c.status === "upcoming"
       ? <span className="text-xs text-muted-foreground">-</span>
       : (
@@ -209,7 +209,7 @@ const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
     sortValue: (c) => c.progress,
   },
   {
-    key: "count", header: "Issues", align: "right", className: "hidden w-16 lg:table-cell",
+    key: "count", header: "Issues", align: "right", className: "hidden w-16 @3xl:table-cell",
     render: (c) => <span className="text-xs tabular-nums text-muted-foreground">{c.completedIssues}/{c.totalIssues}</span>,
     listCell: (c) => <span className="text-xs tabular-nums text-muted-foreground">{c.completedIssues}/{c.totalIssues}</span>,
     sortValue: (c) => c.totalIssues,
@@ -381,7 +381,7 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
   ]
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         description="Issues and sprints assigned to you"
         actions={
@@ -395,12 +395,12 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
       {/* Onglets de tri (All / Issues / Sprints) - QA2-23 */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as QueueTab)}>
         <TabsList>
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="issues" className="gap-1.5">Issues<span className="text-muted-foreground">{myIssues.length}</span></TabsTrigger>
+          <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
+          <TabsTrigger value="issues" aria-controls={undefined} className="gap-1.5">Issues<span className="font-normal tabular-nums">{myIssues.length}</span></TabsTrigger>
           {/* Compteur = nombre de lignes affichées, comme les deux autres onglets. Il montrait le
               nombre de sprints ACTIFS alors que la table les liste tous : « Sprints 2 » au-dessus
               d'une liste de 12. */}
-          <TabsTrigger value="sprints" className="gap-1.5">Sprints<span className="text-muted-foreground">{myCycles.length}</span></TabsTrigger>
+          <TabsTrigger value="sprints" aria-controls={undefined} className="gap-1.5">Sprints<span className="font-normal tabular-nums">{myCycles.length}</span></TabsTrigger>
         </TabsList>
       </Tabs>
 

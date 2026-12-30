@@ -30,6 +30,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { AssigneeMenu } from "@/components/smart-assign/assignee-menu"
 import { MissionResultCard } from "@/components/sheets/mission-result-card"
@@ -277,7 +278,7 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
       )}
 
       {links.map((link) => (
-        <div key={link.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2.5 gap-2">
+        <div key={link.id} className="flex items-center justify-between rounded-md px-3 py-2.5 gap-2 bg-block-soft">
           <div className="flex items-center gap-2.5 min-w-0">
             <GitBranch className="size-3.5 text-muted-foreground shrink-0" />
             <div className="min-w-0">
@@ -285,8 +286,8 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
                 <Badge variant="outline" className="text-xs px-1.5 py-0 h-4 text-muted-foreground">{link.linkType}</Badge>
                 {link.status && (
                   <Badge variant="outline" className={cn("text-xs px-1.5 py-0 h-4",
-                    link.status === "OPEN"   ? "text-ink-green border-shape-green/20 bg-shape-green/10" :
-                    link.status === "MERGED" ? "text-ink-pink border-shape-pink/20 bg-shape-pink/10" :
+                    link.status === "OPEN"   ? "text-ink-green bg-tint-green" :
+                    link.status === "MERGED" ? "text-ink-pink bg-tint-pink" :
                     "text-muted-foreground"
                   )}>{link.status}</Badge>
                 )}
@@ -335,7 +336,7 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
       )}
 
       {showForm && (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+        <div className="flex flex-col gap-2 rounded-md p-3 bg-block-soft">
           {/* Type toggle */}
           <div className="flex gap-1">
             {(["PR", "COMMIT"] as const).map((t) => (
@@ -344,10 +345,8 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
                 type="button"
                 onClick={() => setLinkType(t)}
                 className={cn(
-                  "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                  linkType === t
-                    ? "border-primary/50 bg-primary/10 text-primary"
-                    : "border-border text-muted-foreground hover:border-primary/30"
+                  "rounded-full bg-soft px-2.5 py-1 text-xs transition-colors",
+                  linkType === t ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground hover:bg-soft-hover"
                 )}
               >
                 {t}
@@ -505,7 +504,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
                       <span className="text-xs text-muted-foreground">{formatCommentTime(c.createdAt)}</span>
                       {c.isEdited && <span className="text-2xs italic text-subtle">(edited)</span>}
                       {isMe && (
-                        <button type="button" onClick={() => onDelete(c.id)} title="Delete comment" className="ml-auto rounded p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                        <button type="button" onClick={() => onDelete(c.id)} title="Delete comment" className="ml-auto rounded p-0.5 text-muted-foreground transition-colors hover:bg-tint-red hover:text-destructive">
                           <Trash2 className="size-3" />
                         </button>
                       )}
@@ -520,7 +519,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
             const line = describeActivity(a, activityText)
             return (
               <div key={`e-${a.id}`} className="flex items-center gap-3">
-                <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-muted">
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-block">
                   <div className={cn("size-1.5 rounded-full", a.via ? "bg-brand/60" : "bg-muted-foreground/40")} />
                 </div>
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -543,7 +542,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
         <button
           type="button"
           onClick={() => setVisible((v) => v + ACTIVITY_STEP)}
-          className="mx-auto flex items-center gap-1.5 rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          className="mx-auto flex items-center gap-1.5 rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-block-soft hover:text-foreground"
         >
           <ChevronDown className="size-3.5" /> Load more ({remaining})
         </button>
@@ -622,7 +621,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
           type="button"
           disabled={uploading}
           onClick={() => fileRef.current?.click()}
-          className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center"
+          className="flex items-center gap-2 rounded-md px-3 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed w-full justify-center bg-block-soft hover:bg-block-hover"
         >
           <Upload className="size-3.5" />
           {uploading ? "Uploading…" : "Attach a file (max 25 MB)"}
@@ -641,7 +640,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
           {attachments.map((a) => (
             <div
               key={a.id}
-              className="flex items-center gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2"
+              className="flex items-center gap-3 rounded-lg px-3 py-2 bg-block-soft"
             >
               {a.contentType?.startsWith("image/") && a.downloadUrl ? (
                 // Aperçu inline pour les images (vignette cliquable → plein écran).
@@ -653,7 +652,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
                     src={a.downloadUrl}
                     alt={a.originalName}
                     loading="lazy"
-                    className="size-9 rounded object-cover border border-border bg-muted"
+                    className="size-9 rounded-sm object-cover bg-block"
                   />
                 </a>
               ) : (
@@ -671,7 +670,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
                     href={a.downloadUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="p-1 rounded hover:bg-muted/50 transition-colors text-muted-foreground hover:text-foreground"
+                    className="p-1 rounded hover:bg-block-soft transition-colors text-muted-foreground hover:text-foreground"
                     title="Download"
                   >
                     <ExternalLink className="size-3.5" />
@@ -680,7 +679,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
                 <button
                   type="button"
                   onClick={() => void handleDelete(a)}
-                  className="p-1 rounded hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
+                  className="p-1 rounded hover:bg-tint-red transition-colors text-muted-foreground hover:text-destructive"
                   title="Delete"
                 >
                   <Trash2 className="size-3.5" />
@@ -758,7 +757,7 @@ export function SubtasksTab({
         <p className="text-xs text-muted-foreground italic py-2">No subtasks.</p>
       )}
       {children.map((c) => (
-        <div key={c.id} className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
+        <div key={c.id} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 bg-block-soft">
           <CircleDot className="size-3.5 shrink-0" style={{ color: c.status?.color }} />
           <span className="w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground">{c.identifier}</span>
           <span className="flex-1 truncate text-xs text-foreground">{c.title}</span>
@@ -872,9 +871,9 @@ export function ChecklistTab({
             onClick={() => toggle(item)}
             aria-label={item.done ? "Uncheck" : "Check"}
             className={cn(
-              "flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
+              "flex size-4 shrink-0 items-center justify-center rounded-sm border transition-colors",
               // Une case que l'agent a cochée ne se confond pas avec une case faite par une personne (m7 de #609).
-              item.done ? (item.checkedByAgent ? "border-primary text-primary" : "border-primary bg-primary text-primary-foreground") : "border-border hover:border-foreground/40"
+              item.done ? (item.checkedByAgent ? "border-primary text-primary" : "border-primary bg-primary text-primary-foreground") : "border-control-line hover:border-foreground/40"
             )}
           >
             {item.done && <CheckIcon className="size-3" />}
@@ -892,7 +891,7 @@ export function ChecklistTab({
             type="button"
             onClick={() => remove(item)}
             aria-label="Delete item"
-            className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+            className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-tint-red hover:text-destructive group-hover:opacity-100"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1005,7 +1004,7 @@ function WorklogTab({
             type="button"
             onClick={() => remove(e)}
             aria-label="Delete entry"
-            className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+            className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-tint-red hover:text-destructive group-hover:opacity-100"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1091,7 +1090,7 @@ function RelationsTab({
         <p className="text-xs text-muted-foreground italic py-2">No relations.</p>
       )}
       {relations.map((r) => (
-        <div key={r.id} className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
+        <div key={r.id} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 bg-block-soft">
           <Badge variant="outline" className="text-2xs shrink-0">{relationLabel(r)}</Badge>
           <span className="w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground">{r.relatedIssue.identifier}</span>
           <span className="flex-1 truncate text-xs text-foreground">{r.relatedIssue.title}</span>
@@ -1099,7 +1098,7 @@ function RelationsTab({
             type="button"
             onClick={() => remove(r.id)}
             aria-label="Delete relation"
-            className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-tint-red hover:text-destructive"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1108,7 +1107,7 @@ function RelationsTab({
 
       <div className="mt-1 flex items-center gap-2">
         <Select value={type} onValueChange={(v) => setType(v as IssueRelationType)}>
-          <SelectTrigger size="sm" className="w-[132px] shrink-0 text-xs">
+          <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.relationType} className="w-[132px] shrink-0 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -1121,7 +1120,7 @@ function RelationsTab({
           value={targetId ? String(targetId) : ""}
           onValueChange={(v) => setTargetId(v ? Number(v) : undefined)}
         >
-          <SelectTrigger size="sm" className="min-w-0 flex-1 text-xs">
+          <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.relatedIssue} className="min-w-0 flex-1 text-xs">
             <SelectValue placeholder="Choose an issue…" />
           </SelectTrigger>
           <SelectContent>
@@ -1456,12 +1455,12 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
       <article aria-label={issue.title} className="flex min-h-0 flex-1 flex-col">
 
         {/* ── Topbar (GitHub-style: breadcrumb + actions) ── */}
-        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border shrink-0 bg-muted/30">
+        <div className="flex shrink-0 items-center gap-2 px-4 py-2">
           <span className="text-xs font-mono text-muted-foreground">{issue.identifier}</span>
           <span className="text-subtle text-xs">·</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors">
+              <button type="button" className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-block-soft transition-colors">
                 <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: currentStatusColor }} />
                 <span>{statusName || statusCfg.label}</span>
                 <ChevronDown className="size-3 ml-0.5 opacity-60" />
@@ -1503,7 +1502,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
           </DropdownMenu>
 
           {pinned && (
-            <span className="flex items-center gap-1 rounded-full bg-shape-yellow/10 px-2 py-0.5 text-2xs font-medium text-ink-yellow">
+            <span className="flex items-center gap-1 rounded-full bg-tint-yellow px-2 py-0.5 text-2xs font-medium text-ink-yellow">
               <Pin className="size-3" /> Pinned
             </span>
           )}
@@ -1573,7 +1572,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
             ) : (
               <button
                 type="button"
-                className="w-full text-xl font-semibold text-foreground leading-snug rounded px-0.5 -mx-0.5 hover:bg-muted/50 transition-colors group flex items-start gap-2 text-left"
+                className="w-full text-xl font-semibold text-foreground leading-snug rounded px-0.5 -mx-0.5 hover:bg-block-soft transition-colors group flex items-start gap-2 text-left"
                 onClick={() => setEditingTitle(true)}
                 title="Click to edit"
               >
@@ -1675,7 +1674,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                   toast.success(`Priority → ${PRIORITY_CONFIG[p as IssuePriority].label}`)
                 }}
               >
-                <SelectTrigger size="sm" className="w-full">
+                <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.priority} className="w-full">
                   <span className="flex items-center gap-1.5">
                     <span className={cn("size-2 rounded-full shrink-0", priorityCfg.dot)} />
                     {priorityCfg.label}
@@ -1762,7 +1761,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
             <MetaRow icon={<Tag className="size-3.5" />} label="Labels">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-left text-sm shadow-xs outline-none transition-colors hover:bg-muted/30 dark:bg-input/30 dark:hover:bg-input/50">
+                  <button type="button" className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-3 py-1 text-left text-sm outline-none transition-colors border border-input bg-field">
                     <div className="flex min-w-0 flex-wrap gap-1">
                       {labels.length > 0
                         ? labels.map((l) => (
@@ -1812,7 +1811,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                   toast.success("Points updated")
                 }}
               >
-                <SelectTrigger size="sm" className="w-full">
+                <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.points} className="w-full">
                   <span>{points === null ? "-" : `${points} pts`}</span>
                 </SelectTrigger>
                 <SelectContent>
@@ -1848,7 +1847,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                     }
                   }}
                 >
-                  <SelectTrigger size="sm" className="w-full">
+                  <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.cycle} className="w-full">
                     <span>{cycleId === null ? "No cycle" : (projectCycles.find((c) => c.id === cycleId)?.name ?? "-")}</span>
                   </SelectTrigger>
                   <SelectContent>
@@ -1867,7 +1866,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                 value={dueIso}
                 onChange={saveDueDate}
                 placeholder="-"
-                className={cn(isOverdue && "border-destructive/40 text-destructive hover:text-destructive")}
+                className={cn(isOverdue && "text-destructive hover:text-destructive")}
               />
               {isOverdue && (
                 <span className="mt-1 flex items-center gap-1 text-2xs font-medium text-destructive">

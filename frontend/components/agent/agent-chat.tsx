@@ -71,7 +71,7 @@ function QuotaNotice() {
 function AiUnavailableNotice() {
   const openSettings = useSettingsStore((s) => s.openSettings)
   return (
-    <div className="flex w-full flex-col gap-1.5 border border-border bg-muted/40 p-3 text-left">
+    <div className="flex w-full flex-col gap-1.5 p-3 text-left rounded-md bg-block-soft">
       <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <CircleAlert className="size-4 shrink-0 text-ink-yellow" /> AI is not configured
       </p>
@@ -128,7 +128,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
   }
 
   return (
-    <div className="my-2 flex flex-col gap-2 border border-shape-yellow/35 bg-shape-yellow/[0.06] p-2.5 text-xs">
+    <div className="my-2 flex flex-col gap-2 rounded-md bg-tint-yellow p-2.5 text-xs">
       <ProposalSentence said={proposal(call.name, t, call.input)} />
       {/* Pourquoi elle attend : la raison de la règle qui demande, ou d'où vient le contenu du dehors (R161 de #595, M2). */}
       {call.why && <p className="whitespace-pre-wrap break-words text-muted-foreground">{call.why}</p>}
@@ -447,7 +447,7 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
 
             {/* La liste s'ouvre vers le haut, au-dessus de la conversation : en dessous, il y a la barre. */}
             {showList && (
-              <div className="absolute bottom-full left-0 z-50 mb-1 w-64 border border-border bg-popover p-1 shadow-lg">
+              <div className="absolute bottom-full left-0 z-50 mb-1 w-64 bg-popover p-1 shadow-window rounded-md">
                 <button
                   type="button"
                   onClick={startNew}

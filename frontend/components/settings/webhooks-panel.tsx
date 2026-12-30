@@ -52,9 +52,9 @@ function SecretCallout({ secret, onDismiss }: Readonly<{ secret: string; onDismi
 }
 
 const DELIVERY_STATUS: Record<WebhookDelivery["status"], { label: string; cls: string }> = {
-  DELIVERED: { label: "Delivered", cls: "border-shape-green/25 bg-shape-green/10 text-ink-green" },
-  PENDING: { label: "Retrying", cls: "border-shape-yellow/25 bg-shape-yellow/10 text-ink-yellow" },
-  FAILED: { label: "Failed", cls: "border-destructive/25 bg-destructive/10 text-destructive" },
+  DELIVERED: { label: "Delivered", cls: "bg-tint-green text-ink-green" },
+  PENDING: { label: "Retrying", cls: "bg-tint-yellow text-ink-yellow" },
+  FAILED: { label: "Failed", cls: "bg-tint-red text-ink-red" },
 }
 
 function DeliveryList({ deliveries }: Readonly<{ deliveries: WebhookDelivery[] | undefined }>) {
@@ -63,7 +63,7 @@ function DeliveryList({ deliveries }: Readonly<{ deliveries: WebhookDelivery[] |
   }
   if (deliveries.length === 0) return <p className="text-xs text-muted-foreground">No delivery yet.</p>
   return (
-    <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+    <ul className="flex flex-col divide-y divide-border rounded-md bg-block-soft">
       {deliveries.map((d) => (
         <li key={d.deliveryId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
           <Badge variant="outline" className={cn("text-2xs", DELIVERY_STATUS[d.status].cls)}>{DELIVERY_STATUS[d.status].label}</Badge>
@@ -136,7 +136,7 @@ function WebhookRow({ slug, webhook, onSecret }: Readonly<{ slug: string; webhoo
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border px-3 py-2.5">
+    <div className="flex flex-col gap-2 rounded-md px-3 py-2.5 bg-block-soft">
       {editing ? (
         <div className="flex flex-col gap-2">
           <Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} className="h-control font-mono text-xs" />
@@ -156,7 +156,7 @@ function WebhookRow({ slug, webhook, onSecret }: Readonly<{ slug: string; webhoo
             <div className="flex items-center gap-2">
               <p className="truncate font-mono text-sm text-foreground">{webhook.url}</p>
               <Badge variant="outline" className={cn("shrink-0 text-2xs", webhook.active
-                ? "border-shape-green/25 bg-shape-green/10 text-ink-green" : "text-muted-foreground")}>
+                ? "bg-tint-green text-ink-green" : "text-muted-foreground")}>
                 {webhook.active ? "Active" : "Paused"}
               </Badge>
             </div>
@@ -182,7 +182,7 @@ function WebhookRow({ slug, webhook, onSecret }: Readonly<{ slug: string; webhoo
                     aria-label="New signing secret" title="New signing secret">
               <RefreshCw className="size-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" className="size-7 text-destructive hover:bg-destructive/10" onClick={() => setConfirming("delete")}
+            <Button variant="ghost" size="icon" className="size-7 text-destructive hover:bg-tint-red" onClick={() => setConfirming("delete")}
                     disabled={busy !== null} aria-label="Delete" title="Delete">
               <Trash2 className="size-3.5" />
             </Button>

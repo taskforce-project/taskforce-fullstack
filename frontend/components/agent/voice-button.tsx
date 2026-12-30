@@ -77,7 +77,7 @@ export function VoiceButton({ onText }: Readonly<{ onText: (text: string) => voi
         aria-pressed={listening}
         title={title}
         className={`relative flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 motion-reduce:transition-none ${
-          listening ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          listening ? "bg-soft text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
         }`}
       >
         {preparing && <PreparingRing percent={percent} />}

@@ -62,10 +62,10 @@ function CatPill({ active, onClick, children }: Readonly<{ active: boolean; onCl
       type="button"
       onClick={onClick}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
         active
-          ? "border-foreground/20 bg-foreground/10 text-foreground"
-          : "border-border text-muted-foreground hover:border-foreground/20 hover:text-foreground",
+          ? "bg-primary text-primary-foreground"
+          : "bg-soft text-muted-foreground hover:bg-soft-hover hover:text-foreground",
       )}
     >
       {children}
@@ -248,7 +248,7 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
     return (
       <span className="flex flex-col items-end gap-0.5">
         <Badge variant="outline" title={shown.accountLabel ? c.connectedAs.replace("{account}", shown.accountLabel) : undefined}
-               className="gap-1 border-shape-green/25 bg-shape-green/10 text-2xs text-ink-green">
+               className="gap-1 bg-tint-green text-2xs text-ink-green">
           <Check className="size-3" /> {connectedLabel(tool, c)}
         </Badge>
         {shared}
@@ -261,7 +261,7 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
       : (live ? c.liveWaitingForAdmin : c.waitingForAdmin)
     return (
       <span className="flex flex-col items-end gap-0.5">
-        <Badge variant="outline" className="gap-1 border-shape-yellow/25 bg-shape-yellow/10 text-2xs text-ink-yellow">
+        <Badge variant="outline" className="gap-1 bg-tint-yellow text-2xs text-ink-yellow">
           <AlertTriangle className="size-3" /> {words}
         </Badge>
         {shared}
@@ -506,10 +506,10 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
   const caps = shownCapabilities(tool)
   const action = cardAction(tool, t, IS_DESKTOP, c, manager)
   return (
-    <div className="relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-all focus-within:border-foreground/20 hover:border-foreground/20 hover:shadow-sm">
+    <div className="relative flex flex-col gap-3 rounded-lg p-4 text-left transition-all bg-card shadow-card hover:shadow-raised">
       {/* Ligne haute : logo + état */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2 text-2xs">
+        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 text-2xs bg-block">
           <BrandLogo slug={tool.key} name={tool.name} className="size-full" />
         </div>
         <CardState tool={tool} manager={manager} />
@@ -589,14 +589,14 @@ function ConnectorDetailView({
       {/* En-tête : sur un écran étroit, le bouton passe sous la description au lieu de la serrer (R161). */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted p-2">
+          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
             <BrandLogo slug={tool.key} name={tool.name} className="size-full" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg font-semibold text-foreground">{tool.name}</h3>
               {connected && (
-                <Badge variant="outline" className="gap-1 border-shape-green/25 bg-shape-green/10 text-2xs text-ink-green">
+                <Badge variant="outline" className="gap-1 bg-tint-green text-2xs text-ink-green">
                   <Check className="size-3" /> {connectedLabel(tool, c)}
                 </Badge>
               )}
@@ -641,7 +641,7 @@ function ConnectorDetailView({
           </p>
         )}
         {tool.setupHint && tool.authType === "API_KEY" && (
-          <div className="flex gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex gap-2 rounded-md p-3 text-xs leading-relaxed text-muted-foreground bg-block-soft">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             <span>{tool.setupHint}</span>
           </div>
@@ -661,13 +661,13 @@ function ConnectorDetailView({
           <div className="flex flex-wrap gap-2">
             {tool.websiteUrl && (
               <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer"
-                 className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground transition-colors rounded-full bg-soft hover:bg-soft-hover">
                 <Globe className="size-3.5" /> Official site <ExternalLink className="size-3 text-muted-foreground" />
               </a>
             )}
             {tool.docsUrl && (
               <a href={tool.docsUrl} target="_blank" rel="noopener noreferrer"
-                 className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground transition-colors rounded-full bg-soft hover:bg-soft-hover">
                 <BookOpen className="size-3.5" /> Documentation <ExternalLink className="size-3 text-muted-foreground" />
               </a>
             )}
@@ -765,7 +765,7 @@ function LiveAccessRow({ tool, onOpen }: Readonly<{ tool: ConnectorView; onOpen:
         : live.state === "WAITING_FOR_ADMIN" ? c.seeWhatToSend
           : c.liveConnect
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
+    <section className="flex flex-col gap-2 rounded-md p-3 sm:flex-row sm:items-start sm:justify-between bg-block-soft">
       <div className="min-w-0">
         <p className="text-sm font-medium text-foreground">{fillText(c.liveTitle, { name: tool.name })}</p>
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{state}</p>
@@ -832,7 +832,7 @@ function DesktopGitHubPanel({ second }: Readonly<{ second?: React.ReactNode }>) 
   return (
     <div className="flex flex-col gap-3">
       {github?.signedIn && (
-        <div className="flex items-center gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-xs text-ink-green">
+        <div className="flex items-center gap-2 rounded-md bg-tint-green p-3 text-xs text-ink-green">
           <Check className="size-4 shrink-0" />
           <span>{github.login ? t.githubCliSignedIn.replace("{login}", github.login) : t.githubCliSignedInNoLogin}</span>
         </div>
@@ -880,7 +880,7 @@ function NativeOAuthPanel({ slug, tool, manager, onClose, second }: PanelProps) 
   return (
     <div className="flex flex-col gap-3">
       {failure && <FailureNote failure={failure} name={tool.name} />}
-      <div className="flex items-center gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-xs text-ink-green">
+      <div className="flex items-center gap-2 rounded-md bg-tint-green p-3 text-xs text-ink-green">
         <Check className="size-4 shrink-0" />
         <span>{fillText(c.nativeConnected, { name: tool.name })}</span>
       </div>
@@ -891,7 +891,7 @@ function NativeOAuthPanel({ slug, tool, manager, onClose, second }: PanelProps) 
       {manager && (
         <DialogFooter>
           <Button variant="outline" size="sm"
-                  className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                  className="h-8 text-xs text-destructive hover:bg-tint-red"
                   onClick={() => setConfirming(true)} disabled={busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" />} Disconnect
           </Button>
@@ -988,7 +988,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
       <div className="flex flex-col gap-3">
         {second}
         {tool.setupHint && (
-          <div className="flex gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex gap-2 rounded-md p-3 text-xs leading-relaxed text-muted-foreground bg-block-soft">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             <span>
               {tool.setupHint}
@@ -1045,7 +1045,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
       </label>
       <DialogFooter className="sm:justify-between">
         <Button variant="outline" size="sm"
-                className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                className="h-8 text-xs text-destructive hover:bg-tint-red"
                 onClick={handleDisconnect}>
           Disconnect
         </Button>
@@ -1169,7 +1169,7 @@ function McpServerForm({
       <div className="flex flex-col gap-3">
         {status.reachable ? (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-xs text-ink-green">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-tint-green p-3 text-xs text-ink-green">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <Check className="size-4 shrink-0" /> Connected, {status.tools.length} tool(s) available
               </span>
@@ -1184,7 +1184,7 @@ function McpServerForm({
             ) : status.tools.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {status.tools.slice(0, 8).map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1 rounded bg-shape-green/15 px-1.5 py-0.5 text-2xs text-ink-green">
+                  <span key={t} className="inline-flex items-center gap-1 rounded bg-tint-green px-1.5 py-0.5 text-2xs text-ink-green">
                     <Wrench className="size-3" /> {t}
                   </span>
                 ))}
@@ -1199,7 +1199,7 @@ function McpServerForm({
         {failure && <FailureNote failure={failure} name={tool.name} />}
         <DialogFooter className="sm:justify-between">
           <Button variant="outline" size="sm"
-                  className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                  className="h-8 text-xs text-destructive hover:bg-tint-red"
                   onClick={handleDisconnect} disabled={busy}>
             Disconnect
           </Button>
@@ -1236,7 +1236,7 @@ function McpServerForm({
         </span>
       </label>
       {local && (
-        <label className="flex items-start gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-foreground">
+        <label className="flex items-start gap-2 rounded-md p-3 text-xs text-foreground bg-block-soft">
           <input type="checkbox" className="mt-0.5" checked={localOk} onChange={(e) => setLocalOk(e.target.checked)} />
           <span><span className="font-medium">{texts.localTitle}</span>: {texts.localConfirm}</span>
         </label>

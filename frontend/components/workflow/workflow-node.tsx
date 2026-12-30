@@ -96,7 +96,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
       data-node-key={node.key}
       data-state={state}
       className={cn(
-        "group/node relative flex flex-col gap-1 border border-border bg-card px-3 py-2.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none",
+        "group/node relative flex flex-col gap-1 px-3 py-2.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none bg-card shadow-card rounded-lg",
         stretch ? "w-full" : density === "detail" ? "w-[280px]" : "w-[240px]",
         node.depth === 1 && (stretch ? "ml-3 w-[calc(100%-12px)]" : "ml-3 w-[228px]"),
         node.depth === 1 && !stretch && density === "detail" && "w-[268px]",
@@ -238,7 +238,7 @@ export const SummaryNodeCard = memo(function SummaryNodeCard({ view, selected, f
       data-node-key={node.key}
       data-state={node.state}
       className={cn(
-        "relative flex min-h-12 w-full items-start gap-1.5 border border-border bg-card py-1.5 pl-2 pr-1.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none",
+        "relative flex min-h-12 w-full items-start gap-1.5 py-1.5 pl-2 pr-1.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none bg-card shadow-card rounded-lg",
         selected && "ring-2 ring-inset ring-ring",
         dimmed && "opacity-40",
       )}

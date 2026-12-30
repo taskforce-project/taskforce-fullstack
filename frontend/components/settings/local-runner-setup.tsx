@@ -69,7 +69,7 @@ export function LocalRunnerSetup() {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2">
+    <div className="flex flex-col gap-2 rounded-md p-2 bg-block-soft">
       <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <TerminalSquare className="size-3.5 text-muted-foreground" /> Local runner
       </span>
@@ -102,7 +102,7 @@ export function LocalRunnerSetup() {
       )}
 
       {confirming && (
-        <div className="flex flex-col gap-1.5 rounded border border-shape-yellow/30 bg-shape-yellow/5 p-2">
+        <div className="flex flex-col gap-1.5 rounded bg-tint-yellow p-2">
           <span className="text-2xs text-foreground">
             A new secret replaces the current one: a runner already started stops working until you paste the new
             secret.

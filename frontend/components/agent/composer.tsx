@@ -196,7 +196,7 @@ export function Composer({ variant, inputRef, onToggle }: Readonly<{
       <ComposerQueue slug={slug} />
       <div
         data-slot="composer"
-        className={cn("cortex-composer @container relative z-30 mx-auto w-full", dragging && "ring-1 ring-primary/60")}
+        className={cn("cortex-composer @container relative z-30 mx-auto w-full", dragging && "ring-2 ring-ring")}
         onDragOver={onDragOver}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}

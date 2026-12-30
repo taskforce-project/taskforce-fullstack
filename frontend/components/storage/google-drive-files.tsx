@@ -32,7 +32,7 @@ export function GoogleDriveFiles({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <div className="flex items-center gap-2 rounded-md border border-border p-3">
+    <div className="flex items-center gap-2 rounded-md p-3 bg-block-soft">
       <p className="min-w-0 flex-1 text-xs text-muted-foreground">{t.text}</p>
       <Button variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={busy} onClick={() => void choose()}>
         {busy ? <Loader2 className="size-3.5 animate-spin" /> : <FileSearch className="size-3.5" />} {t.choose}

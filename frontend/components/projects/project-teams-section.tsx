@@ -151,7 +151,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       {/* Inviter de nouvelles personnes directement depuis les équipes (modale, sans changer de page) :
           email + rôle projet (Viewer inclus) + équipe optionnelle + ajout au workspace automatique. */}
       <div className="flex items-center justify-between gap-3">
@@ -163,7 +163,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
       </div>
 
       {/* Créer une équipe */}
-      <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-3 shadow-sm">
+      <div className="flex items-center gap-2 rounded-lg p-3 bg-card shadow-card">
         <Users className="size-4 shrink-0 text-muted-foreground" />
         <Input
           value={newName}
@@ -180,7 +180,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
 
       {/* Liste des équipes */}
       {teams.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card px-5 py-12 text-center">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg px-5 py-12 text-center bg-card shadow-card">
           <div className="flex size-12 items-center justify-center rounded-xl bg-muted">
             <Users className="size-5 text-muted-foreground" />
           </div>
@@ -201,8 +201,8 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                 // Pas d'overflow-hidden : il clippait le dropdown de recherche de membres (absolute) sous
                 // la card → invisible. On arrondit à la place les coins des bandes internes du bas.
                 className={cn(
-                  "rounded-xl border bg-card shadow-sm transition-colors",
-                  isLinked ? "border-primary/30" : "border-border hover:border-foreground/15"
+                  "rounded-lg bg-card shadow-card transition-shadow",
+                  isLinked ? "ring-1 ring-primary" : "hover:shadow-raised"
                 )}
               >
                 {/* En-tête équipe */}
@@ -222,7 +222,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                     <p className="mt-0.5 text-xs text-muted-foreground">{team.members.length} member{team.members.length !== 1 ? "s" : ""}</p>
                   </div>
                   {/* Avatars */}
-                  <div className="hidden items-center sm:flex">
+                  <div className="hidden items-center @md:flex">
                     <div className="flex -space-x-2">
                       {team.members.slice(0, 5).map((m) => (
                         <UserAvatar key={m.userId} email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-7 ring-2 ring-card" fallbackClassName="text-[0.5625rem]" />
@@ -237,7 +237,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                 </div>
 
                 {/* Barre d'actions */}
-                <div className={cn("flex items-center gap-1.5 border-t border-border/60 bg-muted/20 px-3 py-2", !isOpen && "rounded-b-xl")}>
+                <div className={cn("flex items-center gap-1.5 bg-block-soft px-3 py-2", !isOpen && "rounded-b-lg")}>
                   <Button
                     size="sm"
                     variant={isLinked ? "secondary" : "outline"}
@@ -260,7 +260,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                     type="button"
                     onClick={() => handleDelete(team)}
                     title="Delete team"
-                    className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:bg-tint-red hover:text-destructive"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -268,7 +268,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
 
                 {/* Membres (déplié) */}
                 {isOpen && (
-                  <div className="border-t border-border/60 bg-muted/10 px-4 py-3 rounded-b-xl">
+                  <div className="border-t border-border/60 bg-block-soft px-4 py-3 rounded-b-xl">
                     <div className="flex flex-col gap-1.5">
                       {team.members.length === 0 ? (
                         <p className="py-1 text-xs text-muted-foreground">No members in this team.</p>
@@ -281,7 +281,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                             type="button"
                             onClick={() => removeMember(team, m.userId)}
                             title="Remove from team"
-                            className="rounded p-1 text-destructive transition-colors hover:bg-destructive/10"
+                            className="rounded p-1 text-destructive transition-colors hover:bg-tint-red"
                           >
                             <X className="size-3.5" />
                           </button>
@@ -299,7 +299,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                         className="h-8 pl-8 text-xs"
                       />
                       {query.trim() && results.length > 0 && (
-                        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
+                        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md bg-popover shadow-window">
                           {results
                             .filter((u) => !memberIdsOfExpanded.has(u.id))
                             .slice(0, 6)
@@ -308,7 +308,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                                 key={u.id}
                                 type="button"
                                 onClick={() => addMember(team, u)}
-                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-block-soft"
                               >
                                 <UserPlus className="size-3.5 shrink-0 text-muted-foreground" />
                                 <span className="flex-1 truncate">{u.displayName ?? u.email}</span>

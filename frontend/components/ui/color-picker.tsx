@@ -66,7 +66,7 @@ export function ColorPicker({
           }}
           placeholder="#2f6bf6"
           spellCheck={false}
-          className="h-7 flex-1 rounded-md border border-border bg-transparent px-2 text-xs font-mono outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="h-7 flex-1 rounded-md border border-input bg-field px-2 text-xs font-mono outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
       </div>
     </div>

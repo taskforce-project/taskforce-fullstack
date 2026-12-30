@@ -79,7 +79,7 @@ export function CardShell({
       <div
         {...(dragListeners ?? {})}
         className={cn(
-          "flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2.5",
+          "flex items-center justify-between gap-2 px-4 pb-1.5 pt-3",
           dragListeners && "cursor-grab active:cursor-grabbing",
         )}
       >
@@ -95,7 +95,7 @@ export function CardShell({
             </button>
           )}
           {icon}
-          <span className="truncate">{title}</span>
+          <span className="truncate text-foreground">{title}</span>
         </div>
 
         <DropdownMenu>

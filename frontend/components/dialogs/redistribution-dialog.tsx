@@ -144,13 +144,13 @@ export function RedistributionDialog({ slug, targetUserId, trigger, onApplied }:
                 type="button"
                 onClick={() => toggle(r.issueId)}
                 className={cn(
-                  "flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors",
-                  r.selected ? "border-primary/40 bg-primary/5" : "border-border hover:bg-muted/40"
+                  "flex items-center gap-2 rounded-md bg-block-soft px-2.5 py-2 text-left transition-colors",
+                  r.selected ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover"
                 )}
               >
                 <span className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded border",
-                  r.selected ? "border-primary bg-primary text-primary-foreground" : "border-border"
+                  "flex size-4 shrink-0 items-center justify-center rounded-sm border",
+                  r.selected ? "border-primary bg-primary text-primary-foreground" : "border-control-line"
                 )}>
                   {r.selected && <Check className="size-3" />}
                 </span>

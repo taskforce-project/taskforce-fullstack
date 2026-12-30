@@ -256,11 +256,11 @@ describe("Composer", () => {
       const box = screen.getByLabelText("What do you want done?").closest(".cortex-composer") as HTMLElement
 
       fireEvent.dragOver(box, { dataTransfer: { types: ["Files"], files: [] } })
-      expect(box.className).toContain("ring-primary")
+      expect(box.className).toContain("ring-ring")
       fireEvent.drop(box, { dataTransfer: { types: ["Files"], files: [named("notes.md", "body")] } })
 
       expect(await screen.findByRole("button", { name: "Remove notes.md" })).toBeInTheDocument()
-      expect(box.className).not.toContain("ring-primary")
+      expect(box.className).not.toContain("ring-ring")
       fireEvent.click(screen.getByRole("button", { name: "Remove notes.md" }))
       expect(useCortexStore.getState().files).toEqual([])
     })
@@ -271,7 +271,7 @@ describe("Composer", () => {
 
       fireEvent.dragOver(box, { dataTransfer: { types: ["text/plain"], files: [] } })
 
-      expect(box.className).not.toContain("ring-primary")
+      expect(box.className).not.toContain("ring-ring")
     })
 
     it("pasted, are taken; pasted text stays text", async () => {

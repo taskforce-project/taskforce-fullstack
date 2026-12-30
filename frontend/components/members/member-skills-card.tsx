@@ -137,7 +137,7 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
   }
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5">
+    <section className="rounded-lg p-5 bg-card shadow-card">
       <div className="flex items-center justify-between mb-3">
         <Heading className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
           <Sparkles className="h-4 w-4 text-primary" />
@@ -159,7 +159,7 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
       ) : editing ? (
         <div className="flex flex-col gap-4">
           {/* Skill chips éditables */}
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background p-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg p-2 bg-card shadow-card">
             {skills.map((skill) => (
               <Badge key={skill} variant="secondary" className="gap-1 pr-1">
                 {skill}
@@ -215,7 +215,7 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
           </div>
 
           {/* Montée en compétence (PROD-1.8 Phase 3 Inc C) */}
-          <div className="rounded-lg border border-border p-3 flex flex-col gap-2.5">
+          <div className="rounded-lg p-3 flex flex-col gap-2.5 bg-block-soft">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">🌱 Growing</p>
@@ -226,7 +226,7 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
               <Switch checked={growthEnabled} onCheckedChange={setGrowthEnabled} />
             </div>
             {growthEnabled && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background p-2">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg p-2 bg-card shadow-card">
                 {growthTargets.map((skill) => (
                   <Badge key={skill} variant="secondary" className="gap-1 pr-1">
                     {skill}

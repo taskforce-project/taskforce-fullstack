@@ -6,8 +6,8 @@ import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
 /**
- * Carte à en-tête façon Cloudflare : titre (muted) + action à droite + séparateur,
- * puis un corps flexible. Réutilisable pour lister des lignes, des métriques, etc.
+ * Carte à en-tête : titre et action à droite, sur la même surface que le corps, sans filet.
+ * Réutilisable pour lister des lignes, des métriques, etc.
  *
  * <SectionCard title="Active operations" action={<SectionCardLink href="…" />}>
  *   …rows…
@@ -32,10 +32,9 @@ export function SectionCard({
   /** padding du corps - défaut `p-4`. Passer `p-0` pour des lignes pleine largeur. */
   readonly bodyClassName?: string
 }) {
-  // En-tête gris subtil (distinct du blanc du corps), façon Cloudflare.
-  const headerBase = "flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3"
+  const headerBase = "flex items-center justify-between gap-2 px-4 pb-1.5 pt-3"
   const titleNode = (
-    <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
       {icon}
       {title && <span className="truncate">{title}</span>}
     </div>
@@ -44,9 +43,9 @@ export function SectionCard({
   return (
     <Card className={cn("gap-0 overflow-hidden py-0", className)}>
       {href ? (
-        <Link href={href} className={cn(headerBase, "transition-colors hover:bg-muted/70")}>
+        <Link href={href} className={cn(headerBase, "group/header outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}>
           {titleNode}
-          <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+          <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover/header:text-foreground" />
         </Link>
       ) : (title || action) ? (
         <div className={headerBase}>
@@ -81,7 +80,7 @@ export function SectionCardLink({
 }
 
 /**
- * Rangée de métriques (KPIs) séparées par un filet vertical, façon carte « Security » de Cloudflare.
+ * Rangée de métriques (KPIs) : autant par ligne que la largeur le permet, sans filet entre elles.
  * À mettre dans une SectionCard avec `bodyClassName="p-0"`. Accepte 1, 2 ou 3+ <Metric>.
  */
 export function MetricSplit({
@@ -91,7 +90,7 @@ export function MetricSplit({
   readonly children: React.ReactNode
   readonly className?: string
 }) {
-  return <div className={cn("flex divide-x divide-border", className)}>{children}</div>
+  return <div className={cn("grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]", className)}>{children}</div>
 }
 
 export function Metric({
@@ -109,7 +108,7 @@ export function Metric({
   readonly chart?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-1 flex-col gap-2 px-5 py-4">
+    <div className="flex min-w-0 flex-col gap-2 px-4 pb-4 pt-2">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <div className="flex items-baseline gap-2">
         <span className={cn("text-2xl font-semibold tabular-nums tracking-tight text-foreground", valueClassName)}>{value}</span>

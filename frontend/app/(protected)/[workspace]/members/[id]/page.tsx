@@ -38,9 +38,9 @@ import { parseServerDate } from "@/lib/utils/server-date"
 // ---------------------------------------------------------------------------
 
 const ROLE_CONFIG: Record<WorkspaceRole, { label: string; badgeClass: string; icon: React.ReactNode }> = {
-  OWNER:  { label: "Owner",  badgeClass: "bg-shape-yellow/15 text-ink-yellow border-shape-yellow/20",   icon: <Crown  className="h-3 w-3 text-ink-yellow" /> },
+  OWNER:  { label: "Owner",  badgeClass: "bg-tint-yellow text-ink-yellow",   icon: <Crown  className="h-3 w-3 text-ink-yellow" /> },
   ADMIN:  { label: "Admin",  badgeClass: "bg-tint-blue text-ink-blue border-transparent", icon: <Shield className="h-3 w-3 text-ink-blue" /> },
-  MEMBER: { label: "Member", badgeClass: "bg-muted text-muted-foreground border-border",           icon: <User   className="h-3 w-3 text-muted-foreground" /> },
+  MEMBER: { label: "Member", badgeClass: "bg-block text-muted-foreground",           icon: <User   className="h-3 w-3 text-muted-foreground" /> },
 }
 
 function issueDotColor(category: string): string {
@@ -62,12 +62,12 @@ function IssueList({ issues, loading, slug }: Readonly<{ issues: Issue[]; loadin
     return <p className="text-sm text-muted-foreground">No issues assigned to this member.</p>
   }
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
+    <div className="rounded-lg overflow-hidden bg-card shadow-card">
       {issues.map((issue) => (
         <Link
           key={issue.id}
           href={`/${slug}/projects/${issue.projectId}?issue=${issue.id}`}
-          className="flex items-center gap-3 px-4 py-1.5 border-b border-border/50 last:border-0 hover:bg-muted/30 transition-colors group"
+          className="flex items-center gap-3 px-4 py-1.5 border-b border-border/50 last:border-0 hover:bg-block-soft transition-colors group"
         >
           <CircleDot className={cn("h-3.5 w-3.5 shrink-0", issueDotColor(issue.status.category))} />
           <span className="text-xs text-muted-foreground font-mono w-20 shrink-0">
@@ -155,7 +155,7 @@ export default function MemberProfilePage() {
       </div>
 
       {/* Profile card */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden [box-shadow:var(--shadow-sm)]">
+      <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {/* Banner */}
         <div className={cn("h-20 w-full opacity-20", color)} />
 
@@ -177,7 +177,7 @@ export default function MemberProfilePage() {
                 </h3>
                 {isYou && <Badge variant="secondary" className="text-xs">You</Badge>}
               </div>
-              <Badge variant="outline" className={cn("text-xs border mt-1 gap-1", role.badgeClass)}>
+              <Badge variant="outline" className={cn("mt-1 gap-1 text-xs", role.badgeClass)}>
                 {role.icon}
                 {role.label}
               </Badge>
@@ -204,7 +204,7 @@ export default function MemberProfilePage() {
           { label: "Issues completed", value: doneCount,             icon: CheckCircle2 },
           { label: "Issues in progress",  value: inProgress,            icon: Clock },
         ].map(({ label, value, icon: Icon }) => (
-          <div key={label} className="rounded-xl border border-border bg-card p-4 flex flex-col gap-1">
+          <div key={label} className="rounded-lg p-4 flex flex-col gap-1 bg-card shadow-card">
             <div className="flex items-center gap-2 text-muted-foreground">
               <Icon className="h-4 w-4" />
               <span className="text-xs">{label}</span>

@@ -141,7 +141,7 @@ export function Inspector({
       className={cn(
         "flex min-h-0 flex-col bg-background",
         mode === "side" && "relative h-full shrink-0 border-l border-border",
-        mode === "sheet" && "absolute inset-y-0 right-0 z-30 max-w-full border-l border-border shadow-xl",
+        mode === "sheet" && "absolute inset-y-0 right-0 z-30 max-w-full shadow-window",
         // L'écran étroit : une feuille sur tout l'écran d'un téléphone, onglets du projet compris ; sur un volet étroit, sur
         // toute la vue, en-tête compris, la conversation restant à côté.
         mode === "full" && (screen ? "fixed inset-0 z-50" : "absolute inset-0 z-30"),
@@ -206,10 +206,10 @@ export function Inspector({
         </div>
       </header>
       <Tabs value={tab} onValueChange={(value) => onTab(value as InspectorTab)} className="flex min-h-0 flex-1 flex-col">
-        <TabsList className="mx-3 mt-2 shrink-0 rounded-none">
-          <TabsTrigger value="details" className="rounded-none text-xs">{t.inspector.details}</TabsTrigger>
-          <TabsTrigger value="activity" className="rounded-none text-xs">{t.inspector.activity}</TabsTrigger>
-          <TabsTrigger value="evidence" className="rounded-none text-xs">{t.inspector.evidence}</TabsTrigger>
+        <TabsList className="mx-3 mt-2 shrink-0">
+          <TabsTrigger value="details" className="text-xs">{t.inspector.details}</TabsTrigger>
+          <TabsTrigger value="activity" className="text-xs">{t.inspector.activity}</TabsTrigger>
+          <TabsTrigger value="evidence" className="text-xs">{t.inspector.evidence}</TabsTrigger>
         </TabsList>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           <TabsContent value="details">
@@ -315,13 +315,13 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
           agent={agents.find((a) => a.key === run.providerKey)?.displayName ?? null} />
       )}
       {node.reason.kind === "review" && (
-        <div className="flex items-center justify-between gap-2 border border-border bg-card p-3">
+        <div className="flex items-center justify-between gap-2 p-3 bg-card shadow-card rounded-lg">
           <p className="text-ui text-foreground">{t.now.review}</p>
           <Button size="sm" onClick={() => onOpen(node)}>{t.action.review}</Button>
         </div>
       )}
       {node.reason.kind === "failed" && (
-        <div className="flex flex-col gap-2 border border-destructive/40 bg-card p-3">
+        <div className="flex flex-col gap-2 rounded-lg bg-tint-red p-3">
           <p className="text-ui text-foreground">{node.reason.cause ?? t.now.failedNoCause}</p>
           {can.retry && (
             <Button size="sm" className="w-fit self-end" onClick={() => void gestures.retry(node)}>{t.gesture.retry}</Button>

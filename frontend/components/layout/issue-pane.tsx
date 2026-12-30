@@ -97,7 +97,7 @@ export function IssuePane({ slug, target, under, actions, onBack }: Readonly<{
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pl-2 pr-2">
+      <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <button
           type="button"
           onClick={onBack}

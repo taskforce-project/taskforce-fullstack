@@ -37,8 +37,8 @@ import { parseServerDate } from "@/lib/utils/server-date"
 // ---------------------------------------------------------------------------
 
 const ROLE_CONFIG: Record<ProjectRole, { label: string; badgeClass: string; icon: React.ReactNode }> = {
-  LEAD:   { label: "Lead",   badgeClass: "bg-shape-yellow/15 text-ink-yellow border-shape-yellow/20",   icon: <Crown className="h-3 w-3 text-ink-yellow" /> },
-  MEMBER: { label: "Member", badgeClass: "bg-muted text-muted-foreground border-border",         icon: <User className="h-3 w-3 text-muted-foreground" /> },
+  LEAD:   { label: "Lead",   badgeClass: "bg-tint-yellow text-ink-yellow",   icon: <Crown className="h-3 w-3 text-ink-yellow" /> },
+  MEMBER: { label: "Member", badgeClass: "bg-block text-muted-foreground",         icon: <User className="h-3 w-3 text-muted-foreground" /> },
   VIEWER: { label: "Viewer", badgeClass: "bg-tint-blue text-ink-blue border-transparent", icon: <Shield className="h-3 w-3 text-ink-blue" /> },
 }
 
@@ -115,7 +115,7 @@ export function ProjectMembersManager({
 
   if (isLoading) {
     return (
-      <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="flex items-center gap-4 px-4 py-3.5 border-b border-border/50 last:border-0">
             <Skeleton className="size-9 rounded-full" />
@@ -131,7 +131,7 @@ export function ProjectMembersManager({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       {/* Barre : recherche + compteur + inviter */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1">
@@ -150,7 +150,7 @@ export function ProjectMembersManager({
       </div>
 
       {/* Liste */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden [box-shadow:var(--shadow-sm)]">
+      <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {pageItems.length === 0 && (
           <p className="px-4 py-6 text-center text-xs text-muted-foreground">No members found.</p>
         )}
@@ -160,7 +160,7 @@ export function ProjectMembersManager({
           return (
             <div
               key={member.id}
-              className="flex items-center gap-4 px-4 py-3.5 border-b border-border/50 last:border-0 hover:bg-muted/20 transition-colors"
+              className="flex items-center gap-4 px-4 py-3.5 border-b border-border/50 last:border-0 hover:bg-block-soft transition-colors"
             >
               <UserAvatar
                 email={member.email}
@@ -176,7 +176,7 @@ export function ProjectMembersManager({
                     {member.displayName ?? member.email}
                     {isMe && <span className="ml-1 text-xs text-muted-foreground font-normal">(you)</span>}
                   </span>
-                  <Badge variant="outline" className={cn("text-xs border px-1.5 py-0 flex items-center gap-1", roleConf.badgeClass)}>
+                  <Badge variant="outline" className={cn("flex items-center gap-1 text-xs", roleConf.badgeClass)}>
                     {roleConf.icon}
                     {roleConf.label}
                   </Badge>
@@ -187,7 +187,7 @@ export function ProjectMembersManager({
                 </div>
               </div>
 
-              <div className="hidden md:block text-xs text-muted-foreground shrink-0 text-right">
+              <div className="hidden @xl:block text-xs text-muted-foreground shrink-0 text-right">
                 <div>Joined</div>
                 <div className="font-medium text-foreground">{formatDate(member.joinedAt)}</div>
               </div>

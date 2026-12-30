@@ -66,23 +66,8 @@ export function ScrollableTabs({
     setRight(scrollLeft + clientWidth < scrollWidth - 1 ? covered(el, "right") : 0)
   }, [])
 
-  React.useEffect(() => {
-    update()
-    const el = scrollRef.current
-    if (!el) return
-    el.addEventListener("scroll", update, { passive: true })
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    // Un onglet s'élargit sans que la bande change : son compteur arrive, sa police se charge.
-    for (const tab of Array.from(el.children)) ro.observe(tab)
-    return () => {
-      el.removeEventListener("scroll", update)
-      ro.disconnect()
-    }
-  }, [update])
-
   // L'onglet de la page, entier, hors de la largeur d'un chevron.
-  React.useEffect(() => {
+  const revealActive = React.useCallback(() => {
     const el = scrollRef.current
     const active = el?.querySelector<HTMLElement>("[aria-current='page']")
     if (!el || !active) return
@@ -92,8 +77,31 @@ export function ScrollableTabs({
     const tab = active.getBoundingClientRect()
     if (tab.right > view.right - CHEVRON_EDGE) el.scrollLeft += tab.right - (view.right - CHEVRON_EDGE)
     else if (tab.left < view.left + CHEVRON_EDGE && el.scrollLeft > 0) el.scrollLeft -= view.left + CHEVRON_EDGE - tab.left
+  }, [])
+
+  React.useEffect(() => {
     update()
-  }, [activeKey, update])
+    const el = scrollRef.current
+    if (!el) return
+    el.addEventListener("scroll", update, { passive: true })
+    // La bande rétrécit quand ce qui la suit se charge (les membres, les boutons) : l'onglet actif reste en vue.
+    const ro = new ResizeObserver(() => {
+      revealActive()
+      update()
+    })
+    ro.observe(el)
+    // Un onglet s'élargit sans que la bande change : son compteur arrive, sa police se charge.
+    for (const tab of Array.from(el.children)) ro.observe(tab)
+    return () => {
+      el.removeEventListener("scroll", update)
+      ro.disconnect()
+    }
+  }, [update, revealActive])
+
+  React.useEffect(() => {
+    revealActive()
+    update()
+  }, [activeKey, revealActive, update])
 
   function scrollBy(dir: 1 | -1) {
     scrollRef.current?.scrollBy({ left: dir * step, behavior: "smooth" })

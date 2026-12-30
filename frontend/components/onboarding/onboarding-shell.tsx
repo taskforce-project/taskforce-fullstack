@@ -77,12 +77,12 @@ function StepBadge({ n, done, isCurrent }: { readonly n: number; readonly done: 
   return (
     <span
       className={cn(
-        "grid size-5 shrink-0 place-items-center rounded-full border text-2xs font-semibold",
+        "grid size-5 shrink-0 place-items-center rounded-full text-2xs font-semibold",
         done
-          ? "border-primary bg-primary text-primary-foreground"
+          ? "bg-tint-green text-ink-green"
           : isCurrent
-            ? "border-primary text-primary"
-            : "border-border text-muted-foreground"
+            ? "bg-primary text-primary-foreground"
+            : "bg-block text-muted-foreground"
       )}
     >
       {done ? <Check className="size-3" strokeWidth={3} /> : n}

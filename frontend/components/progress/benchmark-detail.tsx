@@ -260,7 +260,7 @@ function CaseRow({ slug, model, item }: Readonly<{ slug: string; model: string; 
       )}
       {open && played && !item.tooSlow && (
         <div className="flex flex-col gap-1.5 py-1.5 pl-5">
-          <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-sm bg-muted/40 p-2 font-sans text-xs text-foreground">
+          <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-sm bg-block-soft p-2 font-sans text-xs text-foreground">
             {item.answer || t.noAnswer}
           </pre>
           {item.calls.length > 0 && (

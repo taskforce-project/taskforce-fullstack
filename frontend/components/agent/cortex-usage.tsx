@@ -147,7 +147,7 @@ export function CortexUsage({ className }: { className?: string }) {
         <div
           ref={popRef}
           style={{ position: "fixed", left: coords.left, bottom: coords.bottom, transform: "translateX(-100%)" }}
-          className="z-[120] w-80 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+          className="z-[120] w-80 overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-window"
         >
           {/* Fenêtre de contexte */}
           <div className="p-3">
@@ -222,7 +222,7 @@ export function CortexUsage({ className }: { className?: string }) {
               <button
                 type="button"
                 onClick={openDetails}
-                className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                className="flex items-center gap-1 px-2 py-1 text-xs font-medium transition-colors duration-150 motion-reduce:transition-none rounded-full bg-soft hover:bg-soft-hover"
               >
                 <ExternalLink className="size-4" /> Details
               </button>

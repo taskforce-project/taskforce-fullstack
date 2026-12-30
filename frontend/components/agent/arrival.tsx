@@ -83,7 +83,7 @@ export function Arrival({ slug }: Readonly<{ slug: string }>) {
                 type="button"
                 onClick={() => suggest(s.text)}
                 title={s.text}
-                className="h-8 max-w-full truncate rounded-full border border-border px-3 text-sm text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                className="h-8 max-w-full truncate px-3 text-sm text-foreground transition-colors duration-150 motion-reduce:transition-none rounded-full bg-soft hover:bg-soft-hover"
               >
                 {s.label}
               </button>

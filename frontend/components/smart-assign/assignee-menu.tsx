@@ -82,7 +82,7 @@ function userReason(c: SmartAssignCandidate): string {
 function CandidateFace({ c }: Readonly<{ c: SmartAssignCandidate }>) {
   if (c.kind === "agent") {
     return (
-      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted p-0.5">
+      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md p-0.5 bg-block">
         <BrandLogo slug={c.agentLogoKey ?? "sparkles"} name={c.displayName ?? "Agent"} className="size-full" />
       </span>
     )
@@ -151,7 +151,7 @@ export function AssigneeMenu({
         <button
           type="button"
           aria-label="Change assignee"
-          className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-left text-sm shadow-xs outline-none transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-input/30 dark:hover:bg-input/50"
+          className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-3 py-1 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 border border-input bg-field"
         >
           {working ? (
             <span className="flex min-w-0 items-center gap-1.5" title={working.hint}>
@@ -259,7 +259,7 @@ export function AssigneeMenu({
                 onSelect={() => choose(onUnassign)}
                 className="gap-2 text-muted-foreground"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-dashed border-border">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-block">
                   <UserRound className="size-3" />
                 </span>
                 No assignee
@@ -297,7 +297,7 @@ export function AssigneeMenu({
                       onSelect={() => choose(() => onDelegate(a.key))}
                       className="gap-2"
                     >
-                      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted p-0.5">
+                      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md p-0.5 bg-block">
                         <BrandLogo slug={a.logoKey} name={a.displayName} className="size-full" />
                       </span>
                       {a.ready && !a.trial ? (

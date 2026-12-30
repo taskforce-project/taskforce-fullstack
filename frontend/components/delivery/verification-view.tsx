@@ -120,7 +120,7 @@ function SectionLine({ line, t }: Readonly<{ line: Line; t: Texts }>) {
       {line.body && (
         <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{line.bodyLabel ?? t.showDetails}</summary>
-          <p className="mt-1 whitespace-pre-wrap break-words border border-border bg-muted/40 p-2 leading-relaxed">
+          <p className="mt-1 whitespace-pre-wrap break-words p-2 leading-relaxed rounded-md bg-block-soft">
             {line.marked ? <MarkedText text={line.body} /> : line.body}
           </p>
         </details>
@@ -230,7 +230,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
     if (failed) {
       return (
         <RecordUnavailable title={t.title} message={t.failed} hint={t.failedHint} back={back}
-          action={<button type="button" onClick={retry} className="w-fit border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">{t.tryAgain}</button>} />
+          action={<button type="button" onClick={retry} className="w-fit px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">{t.tryAgain}</button>} />
       )
     }
     return (
@@ -251,7 +251,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
       <RecordUnavailable title={t.title} message={t.legacyDenied} hint={t.legacyDeniedHint} back={back}
         action={(
           <button type="button" onClick={() => void downloadMarkdown()}
-            className="inline-flex w-fit items-center gap-1.5 border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">
+            className="inline-flex w-fit items-center gap-1.5 px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">
             <Download className="size-3.5" aria-hidden="true" /> {t.downloadMarkdown}
           </button>
         )} />
@@ -339,7 +339,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
         {page.running && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
             <span>{fillText(t.running, { time: when(readAt) })}</span>
-            <button type="button" onClick={read} className="inline-flex items-center gap-1.5 border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">
+            <button type="button" onClick={read} className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">
               <RefreshCw className="size-3.5" aria-hidden="true" /> {t.refresh}
             </button>
           </div>
@@ -348,11 +348,11 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
         <p className="text-sm text-foreground">{sentence}</p>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={downloadPage}
-            className="inline-flex items-center gap-1.5 border border-border px-2 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-foreground disabled:opacity-50 rounded-full bg-soft hover:bg-soft-hover">
             <Download className="size-3.5" aria-hidden="true" /> {t.record.download}
           </button>
           <button type="button" onClick={() => void downloadRecord()}
-            className="inline-flex items-center gap-1.5 border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">
+            className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">
             <FileJson className="size-3.5" aria-hidden="true" /> {t.record.downloadRecord}
           </button>
         </div>

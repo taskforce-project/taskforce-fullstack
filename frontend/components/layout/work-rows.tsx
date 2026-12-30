@@ -176,7 +176,7 @@ export function AnalysisReply({ slug, job, className }: Readonly<{ slug: string;
           onChange={(e) => setReply(e.target.value)}
           placeholder={t.reply}
           aria-label={t.reply}
-          className="h-control-sm min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-ring"
+          className="h-control-sm min-w-0 flex-1 rounded-md px-2 text-xs outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
         />
         <button
           type="submit"

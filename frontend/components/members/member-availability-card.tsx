@@ -21,9 +21,9 @@ import type { LeaveType } from "@/lib/api/availability-service"
 
 const LEAVE_META: Record<LeaveType, { label: string; className: string }> = {
   VACATION: { label: "Vacation",   className: "bg-tint-blue text-ink-blue border-transparent" },
-  SICK:     { label: "Sick",       className: "bg-destructive/15 text-destructive border-destructive/20" },
-  REMOTE:   { label: "Remote",     className: "bg-shape-green/15 text-ink-green border-shape-green/20" },
-  OTHER:    { label: "Other",      className: "bg-muted text-muted-foreground border-border" },
+  SICK:     { label: "Sick",       className: "bg-tint-red text-ink-red" },
+  REMOTE:   { label: "Remote",     className: "bg-tint-green text-ink-green" },
+  OTHER:    { label: "Other",      className: "bg-block text-muted-foreground" },
 }
 
 const LEAVE_OPTIONS: LeaveType[] = ["VACATION", "SICK", "REMOTE", "OTHER"]
@@ -109,7 +109,7 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
   }
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5">
+    <section className="rounded-lg p-5 bg-card shadow-card">
       <div className="flex items-center justify-between mb-3">
         <Heading className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
           <CalendarOff className="h-4 w-4 text-ink-yellow" />
@@ -132,8 +132,8 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
         <div className="flex flex-col gap-3">
           {/* Formulaire d'ajout */}
           {adding && (
-            <div className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-3 rounded-lg p-3 bg-card shadow-card">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-medium text-muted-foreground">Type</label>
                   <Select value={type} onValueChange={(v) => setType(v as LeaveType)}>

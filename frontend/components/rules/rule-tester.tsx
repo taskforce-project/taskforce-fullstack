@@ -52,7 +52,7 @@ export function RuleTester({ slug, projectId, t }: Readonly<{ slug: string; proj
       </form>
       {failed && <p className="text-sm text-destructive" role="alert">{failed}</p>}
       {result && (
-        <div className="flex flex-col gap-1 rounded-md border border-border p-3" aria-live="polite">
+        <div className="flex flex-col gap-1 rounded-md p-3 bg-block-soft" aria-live="polite">
           {result.decision && result.facts ? (
             <>
               <p className="text-sm font-medium text-foreground">{decisionWords(result.decision, t)}</p>

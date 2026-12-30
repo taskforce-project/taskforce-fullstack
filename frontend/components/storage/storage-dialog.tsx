@@ -161,8 +161,8 @@ function ChoiceRow({ choice, selected, onSelect, t }: Readonly<{
 }>) {
   return (
     <button type="button" role="radio" aria-checked={selected} onClick={onSelect}
-      className={cn("flex flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left transition-colors",
-        selected ? "border-foreground/40 bg-muted" : "border-border hover:bg-muted/60")}>
+      className={cn("flex flex-col items-start gap-0.5 rounded-md bg-block-soft px-3 py-2 text-left transition-colors",
+        selected ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover")}>
       <span className="text-sm font-medium text-foreground">{t.places[choice.storage]}</span>
       <span className="text-xs text-muted-foreground">{t.placeHelp[choice.storage]}</span>
     </button>

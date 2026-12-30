@@ -20,7 +20,7 @@ export interface ReasoningProps {
 export function Reasoning({ content, isStreaming = false, defaultOpen = false, className }: ReasoningProps) {
   const [open, setOpen] = useState(defaultOpen || isStreaming)
   return (
-    <div className={cn("my-2 rounded-lg border bg-muted/20 text-sm", className)}>
+    <div className={cn("my-2 rounded-md bg-block-soft text-sm", className)}>
       <button type="button" onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-muted-foreground hover:text-foreground">
         <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
@@ -28,7 +28,7 @@ export function Reasoning({ content, isStreaming = false, defaultOpen = false, c
         {isStreaming ? <TextShimmerWave>Reasoning…</TextShimmerWave> : <span className="font-medium">Reasoning</span>}
       </button>
       {open && (
-        <div className="border-t px-3 py-2 text-muted-foreground">
+        <div className="px-3 pb-2.5 text-muted-foreground">
           {content ? <Markdown content={content} /> : <p className="italic">…</p>}
         </div>
       )}

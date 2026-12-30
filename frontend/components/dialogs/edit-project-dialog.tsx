@@ -107,7 +107,7 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Description (optional)"
               rows={3}
-              className="w-full rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring"
+              className="w-full rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
             />
           </div>
           <div className="flex flex-col gap-1.5">

@@ -47,6 +47,8 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { fillText } from "@/lib/delivery/result-card"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { useProjectStore } from "@/lib/store/project-store"
@@ -274,7 +276,7 @@ export function CreateIssueDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Add description, acceptance criteria, or context…"
-              className="w-full rounded-lg border border-border bg-muted/20 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-[100px]"
+              className="w-full rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-[100px] border border-input bg-field"
             />
           </div>
 
@@ -462,7 +464,7 @@ export function CreateIssueDialog({
                           key={c.userId}
                           type="button"
                           onClick={() => setAssigneeId(c.userId ?? undefined)}
-                          className="flex items-center gap-1.5 rounded-full border border-border bg-background/60 py-0.5 pl-0.5 pr-2 text-2xs transition-colors hover:border-primary/40"
+                          className="flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-2xs transition-colors bg-card shadow-card"
                         >
                           <UserAvatar
                             email={c.email}
@@ -517,7 +519,7 @@ export function CreateIssueDialog({
                     if (!label) return null
                     return (
                       <LabelChip key={id} name={label.name} color={label.color} className="h-6 pr-1 text-xs">
-                        <button type="button" onClick={() => toggleLabel(id)} aria-label={`Remove ${label.name}`} className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-soft hover:text-foreground">
+                        <button type="button" onClick={() => toggleLabel(id)} aria-label={fillText(CONSTANTS_EN.accessibility.removeNamed, { name: label.name })} className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-soft hover:text-foreground">
                           <X className="size-3" aria-hidden="true" />
                         </button>
                       </LabelChip>

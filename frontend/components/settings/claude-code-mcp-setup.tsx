@@ -78,7 +78,7 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2">
+    <div className="flex flex-col gap-2 rounded-md p-2 bg-block-soft">
       <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <KeyRound className="size-3.5 text-muted-foreground" /> Claude Code in your terminal
       </span>
@@ -88,7 +88,7 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
       </p>
 
       {tokens && tokens.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border/50 rounded border border-border/60">
+        <ul className="flex flex-col divide-y divide-border/50 rounded-sm bg-block-soft">
           {tokens.map((token) => (
             <li key={token.id} className="flex items-center gap-2 px-2 py-1.5">
               <div className="min-w-0 flex-1">

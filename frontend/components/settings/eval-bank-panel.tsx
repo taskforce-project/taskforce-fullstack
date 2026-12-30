@@ -170,8 +170,8 @@ export function EvalBankPanel() {
                   <button
                     type="button"
                     onClick={() => void openRun(slug, r.id)}
-                    className={cn("flex w-full items-center gap-3 py-2 text-left text-sm hover:bg-muted/40",
-                      run?.run.id === r.id && "bg-muted/40")}
+                    className={cn("flex w-full items-center gap-3 py-2 text-left text-sm hover:bg-block-soft",
+                      run?.run.id === r.id && "bg-block-soft")}
                   >
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{modelLabel(r.model)}</span>
                     <span className="text-xs text-muted-foreground">{formatDate(r.startedAt)}</span>
@@ -187,7 +187,7 @@ export function EvalBankPanel() {
         )}
 
         {run && (
-          <div className="mt-4 border border-border/60 p-3">
+          <div className="mt-4 p-3 rounded-md bg-block-soft">
             <p className="text-xs text-muted-foreground">
               <span className="font-mono text-foreground">{modelLabel(run.run.model)}</span>
               {run.run.model === DEFAULT_MODEL && run.results[0]?.model && ` (${run.results[0].model})`}

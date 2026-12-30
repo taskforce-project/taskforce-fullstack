@@ -30,7 +30,7 @@ function ContributionGraph({ heatmap }: Readonly<{ heatmap: HeatWeek[] }>) {
   const totalContribs = heatmap.flatMap((w) => w.days).reduce((a, cell) => a + cell.val, 0)
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-sm p-5">
+    <div className="rounded-lg p-5 bg-card shadow-card">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-foreground">Activity</h3>
         <span className="text-xs text-muted-foreground">{totalContribs} contributions over 5 months</span>
@@ -72,14 +72,14 @@ export function ProfileOverview() {
   return (
     <div className="flex flex-col gap-4">
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
         {[
           { label: "Issues created",   value: stats?.issuesCreated   ?? "-", icon: <CircleDot className="h-4 w-4" /> },
           { label: "Closed",           value: stats?.issuesClosed    ?? "-", icon: <CheckCircle2 className="h-4 w-4" /> },
           { label: "Cycles completed", value: stats?.cyclesCompleted ?? "-", icon: <GitCommitHorizontal className="h-4 w-4" /> },
           { label: "Days active",      value: stats?.daysActive      ?? "-", icon: <Clock className="h-4 w-4" /> },
         ].map((stat) => (
-          <div key={stat.label} className="rounded-xl border border-border bg-card p-4 shadow-sm flex flex-col gap-2">
+          <div key={stat.label} className="rounded-lg p-4 flex flex-col gap-2 bg-card shadow-card">
             <div className="flex items-center justify-between">
               <span className="text-xs text-muted-foreground">{stat.label}</span>
               <span className="text-muted-foreground">{stat.icon}</span>

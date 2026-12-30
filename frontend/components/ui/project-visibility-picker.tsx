@@ -50,13 +50,11 @@ export function ProjectVisibilityPicker({ value, onChange, labels = DEFAULT_LABE
             aria-pressed={active}
             onClick={() => onChange(isPublic)}
             className={cn(
-              "flex items-start gap-2.5 rounded-md border p-2.5 text-left transition-colors",
-              active
-                ? "border-primary/60 bg-primary/5 ring-1 ring-primary/20"
-                : "border-border hover:bg-accent",
+              "flex items-start gap-2.5 rounded-md bg-block-soft p-2.5 text-left transition-colors",
+              active ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover",
             )}
           >
-            <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+            <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground")} />
             <div className="min-w-0">
               <p className="text-sm font-medium leading-tight">{title}</p>
               <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{hint}</p>

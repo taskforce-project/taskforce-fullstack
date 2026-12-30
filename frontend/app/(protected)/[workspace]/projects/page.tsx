@@ -283,11 +283,11 @@ function OperationRow({
         </div>
       </TableCell>
       <TableCell><HealthBadge level={health} /></TableCell>
-      <TableCell className="hidden lg:table-cell">
+      <TableCell className="hidden @3xl:table-cell">
         {/* Même lecture qu'en vue cartes : la forme de l'activité, sans quitter la liste. */}
         <Sparkline values={activity} tone="blue" height={28} className="w-24" emptyLabel="-" />
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden @xl:table-cell">
         {riskSignal ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <AlertTriangle className="size-3 shrink-0 text-ink-yellow" />
@@ -297,7 +297,7 @@ function OperationRow({
           <span className="text-xs text-subtle">No signals</span>
         )}
       </TableCell>
-      <TableCell className="hidden lg:table-cell">
+      <TableCell className="hidden @3xl:table-cell">
         <div className="flex items-center gap-2">
           <Progress
             value={pct}
@@ -307,8 +307,8 @@ function OperationRow({
           <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
         </div>
       </TableCell>
-      <TableCell className="hidden lg:table-cell"><VelocityCell delta={velocity} /></TableCell>
-      <TableCell className="hidden xl:table-cell"><MemberStack project={project} /></TableCell>
+      <TableCell className="hidden @3xl:table-cell"><VelocityCell delta={velocity} /></TableCell>
+      <TableCell className="hidden @4xl:table-cell"><MemberStack project={project} /></TableCell>
       <TableCell className="text-right">
         <span className="inline-flex items-center gap-1 text-sm tabular-nums text-muted-foreground">
           <CircleDot className="size-3.5" />
@@ -401,7 +401,7 @@ function ProjectCard({
       tabIndex={0}
       onClick={() => router.push(`/${slug}/projects/${project.id}`)}
       onKeyDown={(e) => e.key === "Enter" && router.push(`/${slug}/projects/${project.id}`)}
-      className="group flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition-all hover:border-foreground/15 hover:shadow-md"
+      className="group flex cursor-pointer flex-col gap-3 rounded-lg p-4 text-left transition-all bg-card shadow-card hover:shadow-raised"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -458,9 +458,9 @@ function ProjectCard({
 function ProjectsSkeleton({ cards }: { readonly cards: boolean }) {
   if (cards) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+          <div key={i} className="flex flex-col gap-3 rounded-lg p-4 bg-card shadow-card">
             <div className="flex items-center gap-2.5">
               <Skeleton className="size-7 rounded" />
               <Skeleton className="h-4 w-32" />
@@ -592,7 +592,7 @@ export default function ProjectsPage() {
   const { page, setPage, pageSize, setPageSize, pageCount, pageItems, total } = usePagination(sorted)
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         description="Real-time health and velocity across all workstreams"
         actions={
@@ -609,11 +609,12 @@ export default function ProjectsPage() {
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3">
+        {/* Ces onglets filtrent la liste, ils n'ouvrent pas de panneau : ils n'en annoncent aucun. */}
         <Tabs value={filter} onValueChange={(v) => setFilter(v as FilterTab)}>
           <TabsList>
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="active">Active</TabsTrigger>
-            <TabsTrigger value="archived">Archived</TabsTrigger>
+            <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
+            <TabsTrigger value="active" aria-controls={undefined}>Active</TabsTrigger>
+            <TabsTrigger value="archived" aria-controls={undefined}>Archived</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="relative w-full max-w-xs">
@@ -627,7 +628,7 @@ export default function ProjectsPage() {
         </div>
         <div className="ml-auto flex items-center gap-2">
           {!isLoading && (
-            <span className="hidden text-sm text-muted-foreground sm:inline">
+            <span className="hidden text-sm text-muted-foreground @md:inline">
               {sorted.length} operation{sorted.length !== 1 ? "s" : ""}
             </span>
           )}
@@ -647,12 +648,13 @@ export default function ProjectsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
           {/* Vue liste / cartes - LISTE en premier (vue par défaut, façon Linear). */}
-          <div className="flex items-center rounded-md border border-border p-0.5">
+          <div className="flex items-center p-0.5 rounded-full bg-block">
             <button
               type="button"
               onClick={() => setView("list")}
               aria-label="List view"
-              className={cn("flex size-7 items-center justify-center rounded transition-colors", view === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+              aria-pressed={view === "list"}
+              className={cn("flex size-7 items-center justify-center rounded-full transition-colors", view === "list" ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground")}
             >
               <ListIcon className="size-4" />
             </button>
@@ -660,7 +662,8 @@ export default function ProjectsPage() {
               type="button"
               onClick={() => setView("cards")}
               aria-label="Card view"
-              className={cn("flex size-7 items-center justify-center rounded transition-colors", view === "cards" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+              aria-pressed={view === "cards"}
+              className={cn("flex size-7 items-center justify-center rounded-full transition-colors", view === "cards" ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground")}
             >
               <LayoutGrid className="size-4" />
             </button>
@@ -677,7 +680,7 @@ export default function ProjectsPage() {
         </Card>
       ) : view === "cards" ? (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-3">
             {pageItems.map((project) => (
               <ProjectCard key={project.id} project={project} slug={slug} activity={activityMap.get(project.id) ?? []} />
             ))}
@@ -703,11 +706,11 @@ export default function ProjectsPage() {
               <TableRow className="hover:bg-transparent">
                 <TableHead>Operation</TableHead>
                 <TableHead>Health</TableHead>
-                <TableHead className="hidden lg:table-cell">Activity</TableHead>
-                <TableHead className="hidden md:table-cell">Signal</TableHead>
-                <TableHead className="hidden lg:table-cell">Progress</TableHead>
-                <TableHead className="hidden lg:table-cell">Velocity</TableHead>
-                <TableHead className="hidden xl:table-cell">Team</TableHead>
+                <TableHead className="hidden @3xl:table-cell">Activity</TableHead>
+                <TableHead className="hidden @xl:table-cell">Signal</TableHead>
+                <TableHead className="hidden @3xl:table-cell">Progress</TableHead>
+                <TableHead className="hidden @3xl:table-cell">Velocity</TableHead>
+                <TableHead className="hidden @4xl:table-cell">Team</TableHead>
                 <TableHead className="text-right">Open</TableHead>
                 <TableHead className="w-10" />
               </TableRow>

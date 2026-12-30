@@ -54,8 +54,8 @@ export function DesktopLicenseNotice() {
     <div
       data-tone={shown ? tone : undefined}
       className={cn("shrink-0", shown && [
-        "flex items-start justify-between gap-3 border-b px-4 py-2.5 text-sm md:px-6",
-        tone === "warning" ? "border-shape-yellow/40 bg-shape-yellow/5" : "border-border bg-muted/40",
+        "flex items-start justify-between gap-3 px-4 py-2.5 text-sm md:px-6",
+        tone === "warning" ? "bg-tint-yellow" : "bg-block-soft",
       ])}
     >
       <div role="status" className={cn(shown && "flex items-start gap-2.5")}>

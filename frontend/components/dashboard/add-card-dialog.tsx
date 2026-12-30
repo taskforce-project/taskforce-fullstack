@@ -171,7 +171,7 @@ export function AddCardDialog({ slug, open, onOpenChange }: AddCardDialogProps) 
           {genError && <p className="text-2xs text-destructive">Generation failed, try again.</p>}
 
           {spec && (
-            <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="space-y-2 rounded-lg p-3 bg-block-soft">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-sm font-medium">{spec.title}</p>
                 {spec.mode !== "unsupported" && (
@@ -205,7 +205,7 @@ export function AddCardDialog({ slug, open, onOpenChange }: AddCardDialogProps) 
               {saved.map((chart) => (
                 <div
                   key={chart.id}
-                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/50"
+                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-block-soft"
                 >
                   <BarChart3 className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">{chart.title}</span>

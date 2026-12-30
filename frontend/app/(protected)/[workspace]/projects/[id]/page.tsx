@@ -54,6 +54,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { fillText } from "@/lib/delivery/result-card"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { useProjectRealtime } from "@/lib/hooks/use-project-realtime"
@@ -231,8 +233,8 @@ function IssueCard({
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
                 className="relative z-10 flex h-6 items-center gap-0.5 rounded-sm px-1 text-muted-foreground opacity-0 transition-opacity hover:bg-soft hover:text-foreground focus-visible:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100"
-                title="Change status"
-                aria-label="Change status"
+                title={CONSTANTS_EN.accessibility.changeStatus}
+                aria-label={CONSTANTS_EN.accessibility.changeStatus}
               >
                 {getCategoryIcon(issue.status.category, issue.status.color, "size-3")}
                 <ChevronDown className="size-3" />
@@ -378,7 +380,7 @@ function BoardColumn({
             onChange={(e) => setEditName(e.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commitEdit}
-            aria-label="Column name"
+            aria-label={CONSTANTS_EN.accessibility.columnName}
             className="min-w-0 flex-1 rounded-sm bg-card px-1.5 py-0.5 text-ui font-medium tracking-[-0.005em] text-foreground outline-none ring-2 ring-ring"
           />
         ) : (
@@ -400,8 +402,8 @@ function BoardColumn({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={`Column options: ${status.name}`}
-              title="Column options"
+              aria-label={fillText(CONSTANTS_EN.accessibility.columnOptionsOf, { name: status.name })}
+              title={CONSTANTS_EN.accessibility.columnOptions}
               className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-soft hover:text-foreground focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100"
             >
               <MoreHorizontal className="size-3.5" />

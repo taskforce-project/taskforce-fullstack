@@ -101,7 +101,7 @@ export function TwoFactorSetupDialog({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={qr} alt="QR" className="size-48 rounded-lg border border-border bg-white p-2" />
           ) : (
-            <div className="flex size-48 items-center justify-center rounded-lg border border-border">
+            <div className="flex size-48 items-center justify-center rounded-lg bg-block-soft">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>
           )}
@@ -111,7 +111,7 @@ export function TwoFactorSetupDialog({
               type="button"
               onClick={copySecret}
               title={t.auth.ui.twoFactorCopySecret}
-              className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="flex items-center gap-2 rounded-md px-2.5 py-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground bg-block-soft"
             >
               {secret.replace(/(.{4})/g, "$1 ").trim()}
               {copied ? <Check className="size-3 text-ink-green" /> : <Copy className="size-3" />}

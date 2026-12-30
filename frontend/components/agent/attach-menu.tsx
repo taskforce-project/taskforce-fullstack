@@ -186,7 +186,7 @@ export function AttachMenu({ slug, onDone, onFiles }: Readonly<{
             aria-autocomplete="list"
             aria-activedescendant={current ? optionDomId(listId, current) : undefined}
             className={cn(
-              "h-9 w-full rounded-lg border border-border bg-popover px-2.5 text-sm outline-none",
+              "h-9 w-full rounded-lg px-2.5 text-sm outline-none border border-input bg-field",
               "placeholder:text-subtle focus-visible:border-ring",
             )}
           />

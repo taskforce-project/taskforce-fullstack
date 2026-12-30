@@ -68,7 +68,7 @@ export function QuestionCard({ slug, call, then }: Readonly<{
   return (
     <form
       aria-label={t.questionCard}
-      className="my-2 flex flex-col gap-3 border border-border p-2.5 text-xs"
+      className="my-2 flex flex-col gap-3 p-2.5 text-xs rounded-md bg-block-soft"
       onSubmit={(e) => {
         e.preventDefault()
         void send()
@@ -126,7 +126,7 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
     />
   )
   const other = (control: ReactNode) => (
-    <div className="flex items-center gap-2 px-2 py-1.5 has-data-[state=checked]:bg-primary/[0.06]">
+    <div className="flex items-center gap-2 px-2 py-1.5 has-data-[state=checked]:bg-block-soft">
       {control}
       <label htmlFor={`${id}-other`} id={`${id}-other-label`} className="shrink-0 cursor-pointer font-medium text-foreground">
         {t.questionOther}
@@ -206,14 +206,14 @@ function ChoiceRow({ id, choice, children }: Readonly<{ id: string; choice: Assi
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-start gap-2 px-2 py-1.5 transition-colors hover:bg-muted/60 has-data-[state=checked]:bg-primary/[0.06]"
+      className="flex cursor-pointer items-start gap-2 px-2 py-1.5 transition-colors hover:bg-block-soft has-data-[state=checked]:bg-block-soft"
     >
       {children}
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-1.5">
           <span id={`${id}-label`} className="break-words font-medium text-foreground">{choice.label}</span>
           {choice.recommended && (
-            <span id={`${id}-recommended`} className="bg-primary/10 px-1 py-px text-2xs font-medium text-primary">
+            <span id={`${id}-recommended`} className="rounded-full bg-soft px-1.5 py-px text-2xs font-medium text-foreground">
               {t.questionRecommended}
             </span>
           )}

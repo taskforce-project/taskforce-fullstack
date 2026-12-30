@@ -124,22 +124,23 @@ export function DataTable<T>({
             {rows.map((row) => {
               const clickable = Boolean(onRowClick) && (isRowClickable?.(row) ?? true)
               return (
-                <li
-                  key={rowKey(row)}
-                  role={clickable ? "button" : undefined}
-                  tabIndex={clickable ? 0 : undefined}
-                  onClick={clickable ? () => onRowClick?.(row) : undefined}
-                  onKeyDown={clickable ? (e) => { if (e.key === "Enter") onRowClick?.(row) } : undefined}
-                  className={cn(
-                    "flex h-9 items-center gap-2 rounded-md px-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none",
-                    clickable && "cursor-pointer hover:bg-muted",
-                  )}
-                >
-                  {columns.filter((col) => col.listCell).map((col) => (
-                    <span key={col.key} className={cn("min-w-0", col.listGrow ? "flex-1 truncate" : "shrink-0")}>
-                      {col.listCell?.(row)}
-                    </span>
-                  ))}
+                <li key={rowKey(row)} className="h-9">
+                  <div
+                    role={clickable ? "button" : undefined}
+                    tabIndex={clickable ? 0 : undefined}
+                    onClick={clickable ? () => onRowClick?.(row) : undefined}
+                    onKeyDown={clickable ? (e) => { if (e.key === "Enter") onRowClick?.(row) } : undefined}
+                    className={cn(
+                      "flex h-full items-center gap-2 rounded-md px-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none",
+                      clickable && "cursor-pointer hover:bg-muted",
+                    )}
+                  >
+                    {columns.filter((col) => col.listCell).map((col) => (
+                      <span key={col.key} className={cn("min-w-0", col.listGrow ? "flex-1 truncate" : "shrink-0")}>
+                        {col.listCell?.(row)}
+                      </span>
+                    ))}
+                  </div>
                 </li>
               )
             })}
@@ -161,11 +162,11 @@ export function DataTable<T>({
   }
 
   return (
-    <div ref={box} className={cn("overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
+    <div ref={box} className={cn("overflow-hidden rounded-lg bg-card shadow-card", className)}>
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/20 hover:bg-muted/20">
+            <TableRow className="hover:bg-transparent">
               {columns.map((col) => {
                 const sortable = !!col.sortValue
                 const active = sort?.key === col.key

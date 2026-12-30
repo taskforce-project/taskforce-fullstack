@@ -199,7 +199,7 @@ export function ConnectPanel({ slug, tool, manager, onChanged, onWide, live = fa
         {reconnecting ? fillText(t.needsReconnectingText, { name }) : fillText(shared ? t.introShared : t.intro, { name })}
       </p>
       {tool.admin && !tool.admin.required && (
-        <details className="rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+        <details className="rounded-md p-3 text-xs text-muted-foreground bg-block-soft">
           <summary className="cursor-pointer select-none">{fillText(t.adminNote, { name })}</summary>
           <p className="mt-2 leading-relaxed">{tool.admin.text}</p>
         </details>
@@ -266,7 +266,7 @@ export function FailureNote({ failure, name, withKey = false }: Readonly<{ failu
   const sentence = useRef<HTMLParagraphElement>(null)
   useFocusWhenLost(sentence, failure)
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+    <div className="flex flex-col gap-2 rounded-md bg-tint-red p-3 text-sm">
       <p ref={sentence} role="alert" tabIndex={-1} className="flex items-start gap-2 rounded-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
         <span>{failureSentence(failure, name, t, withKey)}</span>
@@ -322,7 +322,7 @@ function AdminStep({ name, message, link, busy, tried, onRetry, onUseKey }: Read
       <p className="text-sm font-medium text-foreground">{t.waitingForAdmin}</p>
       <p className="text-sm text-muted-foreground">{fillText(t.adminText, { name })}</p>
       {message && (
-        <blockquote className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground">{message}</blockquote>
+        <blockquote className="rounded-md p-3 text-xs leading-relaxed text-foreground bg-block-soft">{message}</blockquote>
       )}
       <div className="flex flex-wrap gap-2">
         {message && tried && (
@@ -332,7 +332,7 @@ function AdminStep({ name, message, link, busy, tried, onRetry, onUseKey }: Read
         )}
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer"
-             className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground rounded-full bg-soft hover:bg-soft-hover">
             {t.openAdminPage} <ExternalLink className="size-3" />
           </a>
         )}
@@ -378,14 +378,14 @@ function CompanyAppForm({ slug, tool, instructions, onSaved, onUseKey }: Readonl
       <p className="text-sm font-medium text-foreground">{t.companyAppTitle}</p>
       <p className="text-sm text-muted-foreground">{fillText(t.companyAppText, { name: tool.name })}</p>
       {steps && (
-        <p className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground">{steps}</p>
+        <p className="rounded-md p-3 text-xs leading-relaxed text-foreground bg-block-soft">{steps}</p>
       )}
       {redirect && (
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-muted-foreground">{t.redirectAddress}</span>
           <div className="flex items-center gap-2">
             {/* D'un seul tenant : elle défile plutôt que de passer à la ligne au milieu (R161). */}
-            <code tabIndex={0} className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-muted/40 px-2 py-1.5 font-mono text-xs text-foreground">
+            <code tabIndex={0} className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md px-2 py-1.5 font-mono text-xs text-foreground bg-block-soft">
               {redirect}
             </code>
             <CopyButton text={redirect} label={t.copy} name={t.copyRedirect} />
@@ -398,7 +398,7 @@ function CompanyAppForm({ slug, tool, instructions, onSaved, onUseKey }: Readonl
           {instructions && <CopyButton text={instructions} label={t.copySteps} />}
           {guide && (
             <a href={guide} target="_blank" rel="noopener noreferrer"
-               className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground rounded-full bg-soft hover:bg-soft-hover">
               {fillText(t.companyAppGuide, { name: tool.name })} <ExternalLink className="size-3" />
             </a>
           )}
@@ -548,7 +548,7 @@ function ConnectedView({ slug, tool, manager, onChanged, onWide }: PanelProps) {
   return (
     <div className="flex flex-col gap-3">
       {failure && <FailureNote failure={failure} name={tool.name} />}
-      <div ref={head} tabIndex={-1} className="flex items-center gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-sm text-ink-green outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+      <div ref={head} tabIndex={-1} className="flex items-center gap-2 rounded-md bg-tint-green p-3 text-sm text-ink-green outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <Check className="size-4 shrink-0" />
         <span>
           {tool.accountLabel ? fillText(t.connectedAs, { account: tool.accountLabel })
@@ -564,7 +564,7 @@ function ConnectedView({ slug, tool, manager, onChanged, onWide }: PanelProps) {
         </p>
       )}
       {changed.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-md border border-shape-yellow/25 bg-shape-yellow/10 p-3 text-xs text-ink-yellow">
+        <div className="flex flex-col gap-2 rounded-md bg-tint-yellow p-3 text-xs text-ink-yellow">
           <span>{changed.length === 1 ? t.toolChanged : fillText(t.toolsChanged, { count: changed.length })}</span>
           <ul className="list-disc pl-4 text-foreground">
             {changed.map((name) => <li key={name}>{toolLabel(name, tool.name)}</li>)}
@@ -590,7 +590,7 @@ function ConnectedView({ slug, tool, manager, onChanged, onWide }: PanelProps) {
       {showConsole && <McpActionConsole slug={slug} connectorKey={tool.key} connectorName={tool.name} />}
       <DialogFooter className="sm:justify-between">
         {mayChange ? (
-          <Button variant="outline" size="sm" className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+          <Button variant="outline" size="sm" className="h-8 text-xs text-destructive hover:bg-tint-red"
                   onClick={() => setConfirming(true)} disabled={busy}>
             {t.disconnect}
           </Button>

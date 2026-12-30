@@ -372,7 +372,7 @@ function WorkflowBoard({ slug, projectId, load, retry }: Readonly<{
   // sur le squelette, sans élément, et ne revenait jamais : l'inspecteur ne devenait jamais une feuille).
   if (load === "loading" || !model) {
     return (
-      <div ref={rootRef} className="relative flex h-full min-h-0 flex-col border border-border">
+      <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-card shadow-card">
         {load === "error" ? <LoadFailed t={t} retry={retry} /> : <BoardSkeleton density={density} label={t.loading} />}
       </div>
     )
@@ -385,7 +385,7 @@ function WorkflowBoard({ slug, projectId, load, retry }: Readonly<{
   const agent = selected ? agentView(selected, agentOf) : null
 
   return (
-    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col border border-border">
+    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-card shadow-card">
       <ObjectiveHeader
         slug={slug}
         projectId={projectId}

@@ -154,7 +154,7 @@ export function Bars3D({
       <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
       {hover && (
         <div
-          className="pointer-events-none absolute z-10 rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg"
+          className="pointer-events-none absolute z-10 rounded-lg bg-popover px-3 py-2 text-xs shadow-window"
           style={{ left: hover.x + 14, top: hover.y + 14 }}
         >
           <p className="font-medium text-popover-foreground">{hover.label}</p>

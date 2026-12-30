@@ -146,7 +146,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2.5">
+    <div className="flex flex-col gap-2 rounded-md p-2.5 bg-block-soft">
       <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <KeyRound className="size-3.5 text-muted-foreground" /> Claude Code in your terminal
       </span>
@@ -207,7 +207,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
 function ToolRow({ ok, name, detail, children }: Readonly<{ ok: boolean; name: string; detail: string; children?: ReactNode }>) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border/60 px-2.5 py-2">
+    <div className="flex flex-col gap-2 rounded-md px-2.5 py-2 bg-block-soft">
       <p className="flex items-center gap-2 text-xs">
         {ok ? <CircleCheck className="size-3.5 shrink-0 text-ink-green" /> : <CircleAlert className="size-3.5 shrink-0 text-ink-yellow" />}
         <span className="font-medium text-foreground">{name}</span>

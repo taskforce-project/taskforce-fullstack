@@ -177,8 +177,7 @@ function SectionCard({ title, description, children, danger = false, target }: R
 }>) {
   return (
     <section ref={target?.section} className={cn(
-      "border-b pb-6 last:border-b-0 last:pb-0",
-      danger ? "border-destructive/25" : "border-border/60"
+      "border-b border-border pb-6 last:border-b-0 last:pb-0"
     )}>
       <div className="mb-4">
         <h3
@@ -204,8 +203,8 @@ function StyledInput(props: Readonly<React.InputHTMLAttributes<HTMLInputElement>
     <input
       {...props}
       className={cn(
-        "h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all",
-        props.readOnly && "bg-muted/40 text-muted-foreground cursor-default",
+        "h-control w-full rounded-md px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all border border-input bg-field",
+        props.readOnly && "bg-block-soft text-muted-foreground cursor-default",
         props.className
       )}
     />
@@ -740,7 +739,7 @@ export function AccountDeletion() {
             variant="outline"
             onClick={handleRestore}
             disabled={restoring}
-            className="h-8 shrink-0 gap-2 border-shape-yellow/50 text-xs"
+            className="h-8 shrink-0 gap-2 text-xs"
           >
             {restoring ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
             Restore account
@@ -756,8 +755,8 @@ export function AccountDeletion() {
           <label
             htmlFor="del-schedule"
             className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-              mode === "schedule" ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
+              "flex cursor-pointer items-start gap-3 rounded-md bg-block-soft p-3 transition-colors",
+              mode === "schedule" ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover"
             )}
           >
             <RadioGroupItem value="schedule" id="del-schedule" className="mt-0.5" />
@@ -777,8 +776,8 @@ export function AccountDeletion() {
           <label
             htmlFor="del-immediate"
             className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-              mode === "immediate" ? "border-destructive bg-destructive/5" : "border-border hover:bg-muted/40"
+              "flex cursor-pointer items-start gap-3 rounded-md p-3 transition-colors",
+              mode === "immediate" ? "bg-tint-red ring-1 ring-inset ring-destructive" : "bg-block-soft hover:bg-block-hover"
             )}
           >
             <RadioGroupItem value="immediate" id="del-immediate" className="mt-0.5" />
@@ -888,13 +887,13 @@ function AppearancePanel() {
               key={opt}
               onClick={() => setTheme(opt)}
               className={cn(
-                "flex flex-col items-center gap-2 rounded-lg border-2 p-3 transition-all capitalize",
-                current === opt ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground/30"
+                "flex flex-col items-center gap-2 rounded-md bg-block-soft p-3 transition-colors capitalize",
+                current === opt ? "ring-2 ring-inset ring-primary" : "hover:bg-block-hover"
               )}
             >
               <div
                 className={cn(
-                  "h-8 w-12 rounded",
+                  "h-8 w-12 rounded-sm",
                   opt === "light" && "bg-white border border-border",
                   opt === "dark" && "bg-night",
                   opt === "system" && "bg-gradient-to-r from-white to-night border border-border"
@@ -911,14 +910,14 @@ function AppearancePanel() {
           {/* Taille du texte */}
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">Text size</p>
-            <div className="inline-flex rounded-lg border border-border p-0.5">
+            <div className="inline-flex p-0.5 rounded-full bg-block">
               {FONT_SIZES.map((f) => (
                 <button
                   key={f.value}
                   type="button"
                   onClick={() => setFontSize(f.value)}
                   className={cn(
-                    "rounded-md px-3 py-1.5 text-sm transition-colors",
+                    "rounded-full px-3 py-1.5 text-sm transition-colors",
                     fontSize === f.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -1379,7 +1378,7 @@ function WorkspacePanel() {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe your workspace…"
               rows={3}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none"
+              className="w-full rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none border border-input bg-field"
             />
           </FormField>
           <FormField label="Activity" hint="What does your company / team do? It gives the AI your context." htmlFor={`${fieldId}-activity`}>
@@ -1390,7 +1389,7 @@ function WorkspacePanel() {
               placeholder="e.g. We build a CRM for independent craftspeople"
               rows={2}
               maxLength={500}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none"
+              className="w-full rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none border border-input bg-field"
             />
           </FormField>
           <FormField label="Slug" htmlFor={`${fieldId}-slug`}>
@@ -1484,7 +1483,7 @@ function AuditLogPanel() {
         </Button>
       </div>
 
-      <div className="rounded-xl border border-border bg-card overflow-hidden [box-shadow:var(--shadow-sm)]">
+      <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {logs.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs text-muted-foreground">{emptyText}</p>
         ) : (
@@ -1566,7 +1565,7 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
       </Select>
 
       {repo && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 bg-block-soft">
           <p className="text-2xs text-muted-foreground">Add this repository&apos;s issues &amp; PRs to the workspace&apos;s knowledge.</p>
           <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs shrink-0" onClick={handleSync} disabled={syncing}>
             {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
@@ -1580,16 +1579,16 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
         <p className="text-xs text-muted-foreground italic">No issues / PRs.</p>
       )}
       {issues.length > 0 && (
-        <div className="max-h-64 divide-y divide-border/50 overflow-y-auto rounded-lg border border-border">
+        <div className="max-h-64 divide-y divide-border/50 overflow-y-auto rounded-lg bg-block-soft">
           {issues.map((i) => (
             <a
               key={i.number}
               href={i.htmlUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-muted/40"
+              className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-block-soft"
             >
-              <Badge variant="outline" className={cn("h-4 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink border-shape-pink/30" : "text-muted-foreground")}>
+              <Badge variant="outline" className={cn("h-4 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink" : "text-muted-foreground")}>
                 {i.pullRequest ? "PR" : "Issue"} #{i.number}
               </Badge>
               <span className="flex-1 truncate text-foreground">{i.title}</span>
@@ -1688,7 +1687,7 @@ function IntegrationsPanel() {
       {githubStatus?.connected && (
         <SectionCard title="GitHub" description="Repositories linked to issues (PRs and commits).">
           <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
               <BrandLogo slug="github" name="GitHub" className="size-full" />
             </div>
             <div className="flex-1 min-w-0">
@@ -1698,8 +1697,8 @@ function IntegrationsPanel() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-xs text-ink-green border-shape-green/20 bg-shape-green/10">Connected</Badge>
-              <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30 hover:bg-destructive/10" onClick={() => setConfirmDisconnect("github")}>
+              <Badge variant="outline" className="text-xs text-ink-green bg-tint-green">Connected</Badge>
+              <Button variant="outline" size="sm" className="h-7 text-xs text-destructive hover:bg-tint-red" onClick={() => setConfirmDisconnect("github")}>
                 Disconnect
               </Button>
             </div>
@@ -1713,7 +1712,7 @@ function IntegrationsPanel() {
         <SectionCard title="Slack" description="Activity notifications in your Slack channels.">
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
                 <BrandLogo slug="slack" name="Slack" className="size-full" />
               </div>
               <div className="flex-1 min-w-0">
@@ -1723,8 +1722,8 @@ function IntegrationsPanel() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-xs text-ink-green border-shape-green/20 bg-shape-green/10">Connected</Badge>
-                <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30 hover:bg-destructive/10" onClick={() => setConfirmDisconnect("slack")}>
+                <Badge variant="outline" className="text-xs text-ink-green bg-tint-green">Connected</Badge>
+                <Button variant="outline" size="sm" className="h-7 text-xs text-destructive hover:bg-tint-red" onClick={() => setConfirmDisconnect("slack")}>
                   Disconnect
                 </Button>
               </div>
@@ -1738,7 +1737,7 @@ function IntegrationsPanel() {
                 <p className="text-xs text-muted-foreground">No channels configured yet.</p>
               )}
               {slackChannels.map((ch) => (
-                <div key={ch.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+                <div key={ch.id} className="flex items-center justify-between rounded-md px-3 py-2 bg-block-soft">
                   <div>
                     <p className="text-sm font-medium text-foreground">#{ch.channelName}</p>
                     <p className="text-xs text-muted-foreground">{ch.eventTypes.length === 0 ? "All events" : ch.eventTypes.join(", ")}</p>
@@ -1758,7 +1757,7 @@ function IntegrationsPanel() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-destructive hover:bg-destructive/10"
+                      className="h-7 w-7 text-destructive hover:bg-tint-red"
                       onClick={async () => {
                         try { await removeSlackChannel(slug, ch.id); toast.success("Channel removed") }
                         catch { toast.error("Couldn't remove the channel") }

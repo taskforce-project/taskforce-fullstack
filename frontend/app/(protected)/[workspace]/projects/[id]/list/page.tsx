@@ -14,6 +14,7 @@ import { toast } from "sonner"
 import { LabelChip } from "@/components/ui/label-chip"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
@@ -60,8 +61,8 @@ function IssueRow({ issue, onOpen, onToggleDone }: { readonly issue: Issue; read
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onToggleDone(issue) }}
-        title={isDone ? "Reopen task" : "Mark as done"}
-        aria-label={isDone ? "Reopen task" : "Mark as done"}
+        title={isDone ? CONSTANTS_EN.accessibility.reopenTask : CONSTANTS_EN.accessibility.markAsDone}
+        aria-label={isDone ? CONSTANTS_EN.accessibility.reopenTask : CONSTANTS_EN.accessibility.markAsDone}
         className={cn("relative z-10 -m-1.5 grid size-6.5 shrink-0 place-items-center rounded-sm transition-colors hover:bg-soft", isDone ? "text-ink-green" : "text-muted-foreground hover:text-ink-green")}
       >
         {isDone ? <CheckCircle2 className="size-3.5" /> : getCategoryIcon(issue.status.category, issue.status.color)}

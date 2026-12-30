@@ -131,7 +131,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
   if (!draft && !generating) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
+        <div className="flex size-12 items-center justify-center rounded-full bg-soft">
           <Sparkles className="size-6 text-primary" />
         </div>
         <div className="max-w-xs">
@@ -192,7 +192,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
 
       {/* « Déjà vu ? » - notes proches du Brain OS */}
       {draft && draft.similar.length > 0 && (
-        <div className="rounded-md border border-border bg-muted/30 p-3">
+        <div className="rounded-md p-3 bg-block-soft">
           <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <BrainCircuit className="size-3.5" />
             Seen before? Related notes
@@ -260,7 +260,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
 
       {/* Ce que l'IA va écrire sur l'issue */}
       {draft && (draft.labels.length > 0 || draft.storyPoints != null || draft.priority || draft.type) && (
-        <div className="rounded-md border border-border bg-muted/30 p-3">
+        <div className="rounded-md p-3 bg-block-soft">
           <div className="mb-2 text-xs font-medium text-muted-foreground">Will be applied to the issue</div>
           <div className="flex flex-wrap items-center gap-1.5">
             {draft.type && <Badge variant="outline" className="text-2xs">Type: {draft.type}</Badge>}

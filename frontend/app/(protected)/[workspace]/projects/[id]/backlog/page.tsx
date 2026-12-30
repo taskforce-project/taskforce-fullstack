@@ -12,10 +12,11 @@ import { toast } from "sonner"
 import { CreateIssueDialog } from "@/components/dialogs/create-issue-dialog"
 import { InlineIssueFilters } from "@/components/issues/issue-filters"
 import { type IssueFilterState, EMPTY_ISSUE_FILTERS, applyIssueFilters } from "@/lib/issue-filters"
-import { Badge } from "@/components/ui/badge"
+import { LabelChip } from "@/components/ui/label-chip"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
@@ -83,7 +84,7 @@ export default function ProjectBacklogPage() {
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-7 w-40" />
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="rounded-lg overflow-hidden bg-card shadow-card">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex items-center gap-3 border-b border-border/50 px-4 py-3 last:border-0">
               <Skeleton className="size-3.5 rounded-full" />
@@ -106,45 +107,46 @@ export default function ProjectBacklogPage() {
       </div>
 
       {/* List */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden [box-shadow:var(--shadow-sm)]">
+      <div className="@container overflow-hidden rounded-lg bg-card shadow-card">
         {/* Header de colonnes (QA3-9) */}
-        <div className="flex items-center gap-3 border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
+        <div className="flex items-center gap-3 bg-block-soft px-4 py-2 text-xs font-medium text-muted-foreground">
           <span className="h-2 w-2 shrink-0" aria-hidden />
           <span className="w-3.5 shrink-0" aria-hidden />
           <span className="w-14 shrink-0">ID</span>
           <span className="flex-1">Title</span>
-          <span className="hidden md:block w-36 shrink-0 text-right">Labels</span>
-          <span className="hidden lg:block w-8 shrink-0 text-center">Owner</span>
+          <span className="hidden @xl:block w-36 shrink-0 text-right">Labels</span>
+          <span className="hidden @3xl:block w-8 shrink-0 text-center">Owner</span>
           <span className="h-3.5 w-3.5 shrink-0" aria-hidden />
         </div>
         {visibleIssues.map((issue) => (
           <div
             key={issue.id}
-            role="button"
-            tabIndex={0}
             onClick={() => openIssue({ projectId, issueId: issue.id })}
-            onKeyDown={(e) => e.key === "Enter" && openIssue({ projectId, issueId: issue.id })}
-            className="group flex w-full cursor-pointer items-center gap-3 px-4 py-1.5 hover:bg-muted/40 transition-colors border-b border-border/50 last:border-0 text-left"
+            className="group relative flex w-full cursor-pointer items-center gap-3 border-b border-border px-4 py-1.5 text-left transition-colors last:border-0 hover:bg-block-soft"
           >
             <div className={cn("h-2 w-2 rounded-full shrink-0", PRIORITY_DOT[issue.priority])} />
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); handleToggleDone(issue) }}
-              title="Mark as done"
-              className="shrink-0 text-muted-foreground transition-colors hover:text-ink-green"
+              title={CONSTANTS_EN.accessibility.markAsDone}
+              aria-label={CONSTANTS_EN.accessibility.markAsDone}
+              className="relative z-10 -m-1.5 grid size-6.5 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-soft hover:text-ink-green"
             >
               <CircleDot className="h-3.5 w-3.5" />
             </button>
             <span className="text-xs text-muted-foreground font-mono w-14 shrink-0">{issue.identifier}</span>
-            <span className="flex-1 text-sm text-foreground truncate group-hover:text-ink-blue transition-colors">{issue.title}</span>
+            {/* Le titre est le bouton de la ligne, étendu à toute sa surface : un clic remonte à la ligne, Entrée aussi. */}
+            <button type="button" className="min-w-0 flex-1 cursor-[inherit] truncate text-left text-sm text-foreground outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring">
+              {issue.title}
+            </button>
 
-            <div className="hidden md:flex w-36 shrink-0 justify-end gap-1 overflow-hidden">
+            <div className="hidden @xl:flex w-36 shrink-0 justify-end gap-1 overflow-hidden">
               {issue.labels.slice(0, 2).map((l) => (
-                <Badge key={l.id} variant="secondary" className="text-2xs px-1.5 h-4 bg-muted/60 border-0 text-muted-foreground">{l.name}</Badge>
+                <LabelChip key={l.id} name={l.name} color={l.color} />
               ))}
             </div>
 
-            <div className="hidden lg:flex items-center justify-center w-8">
+            <div className="hidden @3xl:flex items-center justify-center w-8">
               {issue.assignee && (
                 <UserAvatar
                   email={issue.assignee.email}
@@ -167,7 +169,7 @@ export default function ProjectBacklogPage() {
         )}
 
         <CreateIssueDialog workspaceSlug={workspace} projectId={projectId} defaultStatusId={undefined}>
-          <button type="button" className="flex w-full items-center gap-2 px-4 py-2.5 text-muted-foreground hover:bg-muted/20 transition-colors cursor-pointer">
+          <button type="button" className="flex w-full items-center gap-2 px-4 py-2.5 text-muted-foreground hover:bg-block-soft transition-colors cursor-pointer">
             <Plus className="h-3.5 w-3.5" />
             <span className="text-xs">Add to backlog</span>
           </button>

@@ -124,9 +124,9 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+    <div className="flex flex-col gap-4 rounded-lg p-5 bg-card shadow-card">
       <div className="flex items-start gap-3">
-        <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-1.5">
+        <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg p-1.5 bg-block">
           <BrandLogo slug="github" name="GitHub" className="size-full" />
         </div>
         <div className="min-w-0">
@@ -139,7 +139,7 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
       </div>
 
       {repoFullName && !editing && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2.5 bg-block-soft">
           <a
             href={`https://github.com/${repoFullName}`}
             target="_blank"
@@ -177,7 +177,7 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
       )}
 
       {!IS_DESKTOP && !checking && !connected && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 bg-block-soft">
           <p className="text-xs text-muted-foreground">
             {repoFullName
               ? "GitHub is not connected for this workspace: connect it to change the repository."
@@ -191,14 +191,14 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
 
       {showForm && (
         <div className="flex flex-col gap-2">
-          <div className="inline-flex w-fit rounded-md border border-border p-0.5 text-xs">
+          <div className="inline-flex w-fit p-0.5 text-xs rounded-full bg-block">
             {(["link", "create"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => { setMode(m); setValue("") }}
                 className={cn(
-                  "rounded px-2.5 py-1 transition-colors",
+                  "rounded-full px-2.5 py-1 transition-colors",
                   mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >

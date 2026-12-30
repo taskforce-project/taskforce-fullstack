@@ -34,7 +34,7 @@ export default function AccountPage() {
       </section>
       <section aria-labelledby="data-section" className="flex flex-col gap-4">
         <h2 id="data-section" className="sr-only">{t.yourData}</h2>
-        <div className="rounded-xl border border-border bg-card p-5">
+        <div className="rounded-lg p-5 bg-card shadow-card">
           <DataExport description={t.exportHolds} />
         </div>
         <AccountDeletion />

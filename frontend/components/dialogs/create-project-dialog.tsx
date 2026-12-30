@@ -377,12 +377,12 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
         </DialogHeader>
 
         {/* Sélecteur de mode : vierge / import */}
-        <div className="inline-flex w-fit rounded-md border border-border p-0.5 text-sm">
+        <div className="inline-flex w-fit p-0.5 text-sm rounded-full bg-block">
           <button
             type="button"
             onClick={() => setMode("blank")}
             className={cn(
-              "rounded px-3 py-1.5 transition-colors",
+              "rounded-full px-3 py-1.5 transition-colors",
               mode === "blank" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -392,7 +392,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
             type="button"
             onClick={() => setMode("file")}
             className={cn(
-              "rounded px-3 py-1.5 transition-colors",
+              "rounded-full px-3 py-1.5 transition-colors",
               mode === "file" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -402,7 +402,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
             type="button"
             onClick={() => setMode("import")}
             className={cn(
-              "rounded px-3 py-1.5 transition-colors",
+              "rounded-full px-3 py-1.5 transition-colors",
               mode === "import" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -454,7 +454,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="What is this project about?"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-18"
+                className="w-full rounded-md px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-18 border border-input bg-field"
               />
             </div>
 
@@ -480,7 +480,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               {IS_DESKTOP && !desktopGitHub?.signedIn ? (
                 <DesktopGitHubConnect purpose="Create or link a repository so that Claude Code can work on this project and open pull requests." />
               ) : !IS_DESKTOP && githubConnected === false ? (
-                <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-md px-3 py-2.5 bg-block-soft">
                   <p className="text-xs text-muted-foreground">
                     Connect GitHub to create or link a repository for this project. You will come right back here.
                   </p>
@@ -494,14 +494,14 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                 </div>
               ) : (
                 <>
-                  <div className="inline-flex w-fit rounded-md border border-border p-0.5 text-xs">
+                  <div className="inline-flex w-fit p-0.5 text-xs rounded-full bg-block">
                     {(["none", "create", "link"] as const).map((m) => (
                       <button
                         key={m}
                         type="button"
                         onClick={() => setRepoMode(m)}
                         className={cn(
-                          "rounded px-2.5 py-1 transition-colors",
+                          "rounded-full px-2.5 py-1 transition-colors",
                           repoMode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                         )}
                       >
@@ -534,7 +534,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                       <select
                         value={linkRepoFullName}
                         onChange={(e) => setLinkRepoFullName(e.target.value)}
-                        className="h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-ring"
+                        className="h-control w-full rounded-md px-3 text-sm text-foreground outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
                       >
                         <option value="">Select a repository…</option>
                         {repoChoices.map((r) => (
@@ -553,7 +553,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
           <div className="flex flex-col gap-3 py-2">
             <label
               htmlFor="project-file"
-              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center transition-colors hover:bg-accent has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
+              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg px-4 py-6 text-center transition-colors has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50 bg-block-soft hover:bg-block-hover"
             >
               <FileArchive className="size-6 text-muted-foreground" />
               <span className="text-sm font-medium text-foreground">
@@ -591,7 +591,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                 <Loader2 className="size-4 animate-spin" /> Loading tools…
               </div>
             ) : tools.length === 0 ? (
-              <div className="rounded-md border border-border bg-muted/30 px-3 py-4 text-sm text-muted-foreground">
+              <div className="rounded-md px-3 py-4 text-sm text-muted-foreground bg-block-soft">
                 No importable tool available yet.
               </div>
             ) : (
@@ -609,7 +609,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                         onClick={() => (t.connected ? setImportSource(selected ? "" : t.key) : handleConnect(t))}
                         className={cn(
                           "flex h-9 items-center gap-2 rounded-md px-2 text-left transition-colors duration-150 motion-reduce:transition-none",
-                          selected ? "bg-primary/5 ring-1 ring-primary/40" : "hover:bg-muted",
+                          selected ? "bg-block-soft ring-1 ring-inset ring-primary" : "hover:bg-block-soft",
                           connectingKey !== null && connectingKey !== t.key && "opacity-50",
                         )}
                       >

@@ -50,7 +50,7 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
 
   return (
     <div className="flex flex-col gap-3">
-      <ul className="flex flex-col divide-y divide-border/70 rounded-md border border-border/70">
+      <ul className="flex flex-col divide-y divide-border/70 rounded-md bg-block-soft">
         {others.map((profile) => {
           const name = profile.name || t.unnamed
           const opened = dayOf(profile.lastOpened)

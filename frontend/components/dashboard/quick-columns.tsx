@@ -37,7 +37,7 @@ function ColumnEmpty({ message }: { readonly message: string }) {
 }
 
 const ROW_CLASS =
-  "flex items-center gap-2.5 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-muted/50"
+  "flex items-center gap-2.5 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-block-soft"
 
 // ---------------------------------------------------------------------------
 // Opérations - projets réels (store partagé avec les cartes santé/kpi)
@@ -76,7 +76,7 @@ function OperationsColumn() {
             <button
               type="button"
               onClick={() => openCreateProject()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border py-2 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/30 hover:text-primary"
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs text-muted-foreground transition-colors hover:text-primary bg-block-soft hover:bg-block-hover"
             >
               <Plus className="size-3.5" /> Create an operation
             </button>

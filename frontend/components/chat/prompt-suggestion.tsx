@@ -9,8 +9,8 @@ export function PromptSuggestion({
   return (
     <button type="button" onClick={onClick}
       className={cn(
-        "rounded-lg border px-3 py-2 text-left text-xs text-muted-foreground transition-colors",
-        "hover:border-foreground/20 hover:text-foreground",
+        "rounded-md bg-soft px-3 py-2 text-left text-xs text-muted-foreground transition-colors",
+        "hover:bg-soft-hover hover:text-foreground",
         className,
       )}>
       {children}
