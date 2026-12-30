@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { RecordUnavailable } from "@/components/delivery/record-unavailable"
 import { PaneLink } from "@/components/layout/pane-link"
+import { Button } from "@/components/ui/button"
 import type { MissionEvidence } from "@/lib/api/delivery-service"
 import { saveBlob } from "@/lib/api/project-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
@@ -33,8 +34,8 @@ const SUMMARY_FOLD = 6
 
 const TONE: Record<NonNullable<Line["tone"]>, string> = {
   muted: "text-xs text-muted-foreground",
-  warn: "text-amber-700 dark:text-amber-400",
-  ok: "text-emerald-800 dark:text-emerald-400",
+  warn: "text-ink-yellow",
+  ok: "text-ink-green",
   agent: "",
 }
 
@@ -74,7 +75,7 @@ function AgentSummary({ blocks, t }: Readonly<{ blocks: readonly Block[]; t: Tex
   const id = useId()
   const shown = all ? blocks : blocks.slice(0, SUMMARY_FOLD)
   return (
-    <div data-agent="true" className="flex flex-col gap-1 border-l-4 border-border pl-3 text-sm">
+    <div data-agent="true" className="flex flex-col gap-1 rounded-md bg-block-soft px-3 py-2 text-sm">
       <div id={id} className="flex flex-col gap-1">
         {shown.map((block, i) => block.kind === "heading" ? <p key={i} className="font-semibold"><Inline block={block} /></p>
           : block.kind === "item" ? <p key={i} className="pl-3 before:mr-1.5 before:content-['•']"><Inline block={block} /></p>
@@ -138,7 +139,7 @@ function SectionBlock({ section, t }: Readonly<{ section: Section; t: Texts }>) 
   const id = useId()
   const [first, ...rest] = section.lines
   return (
-    <section aria-labelledby={`verification-${section.id}`} className="flex flex-col gap-2 border-t border-border pt-4">
+    <section aria-labelledby={`verification-${section.id}`} className="flex flex-col gap-2 rounded-lg bg-card p-4 shadow-card">
       <h3 id={`verification-${section.id}`} className="text-sm font-semibold text-foreground">{section.title}</h3>
       <ul className="flex flex-col gap-1.5">
         {first && <SectionLine line={first} t={t} />}
@@ -230,7 +231,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
     if (failed) {
       return (
         <RecordUnavailable title={t.title} message={t.failed} hint={t.failedHint} back={back}
-          action={<button type="button" onClick={retry} className="w-fit px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">{t.tryAgain}</button>} />
+          action={<Button size="sm" variant="outline" onClick={retry} className="w-fit">{t.tryAgain}</Button>} />
       )
     }
     return (
@@ -250,10 +251,9 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
     return (
       <RecordUnavailable title={t.title} message={t.legacyDenied} hint={t.legacyDeniedHint} back={back}
         action={(
-          <button type="button" onClick={() => void downloadMarkdown()}
-            className="inline-flex w-fit items-center gap-1.5 px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">
+          <Button size="sm" variant="outline" onClick={() => void downloadMarkdown()} className="w-fit">
             <Download className="size-3.5" aria-hidden="true" /> {t.downloadMarkdown}
-          </button>
+          </Button>
         )} />
     )
   }
@@ -320,9 +320,9 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
   return (
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-4" aria-labelledby="verification-title">
       <header className="flex flex-col gap-2">
-        <h2 id="verification-title" className="text-base font-semibold text-foreground">{heading}</h2>
+        <h2 id="verification-title" className="text-lg font-semibold tracking-tight text-foreground">{heading}</h2>
         {alert.length > 0 && (
-          <div role="alert" className="flex flex-col gap-1 border-l-4 border-red-700 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300">
+          <div role="alert" className="flex flex-col gap-1 rounded-lg bg-tint-red px-4 py-3 text-sm text-ink-red">
             <p className="font-semibold">{alertWords.title}</p>
             <ul className="flex flex-col gap-1">
               {alert.map((line, i) => <li key={i}>{line.text}</li>)}
@@ -337,24 +337,22 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
           ))}
         </ul>
         {page.running && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-ink-yellow">
             <span>{fillText(t.running, { time: when(readAt) })}</span>
-            <button type="button" onClick={read} className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">
+            <Button size="sm" variant="outline" onClick={read}>
               <RefreshCw className="size-3.5" aria-hidden="true" /> {t.refresh}
-            </button>
+            </Button>
           </div>
         )}
         {alert.length > 0 && <p className="text-sm font-semibold text-foreground">{alertWords.says}</p>}
         <p className="text-sm text-foreground">{sentence}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={downloadPage}
-            className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-foreground disabled:opacity-50 rounded-full bg-soft hover:bg-soft-hover">
+          <Button size="sm" onClick={downloadPage}>
             <Download className="size-3.5" aria-hidden="true" /> {t.record.download}
-          </button>
-          <button type="button" onClick={() => void downloadRecord()}
-            className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-foreground rounded-full bg-soft hover:bg-soft-hover">
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void downloadRecord()}>
             <FileJson className="size-3.5" aria-hidden="true" /> {t.record.downloadRecord}
-          </button>
+          </Button>
         </div>
         <p className="text-xs text-muted-foreground">{t.record.downloads}</p>
         <p className="text-xs text-muted-foreground">{t.audience} {t.assembled} {t.scope}</p>
