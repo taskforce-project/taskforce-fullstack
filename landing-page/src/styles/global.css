@@ -499,7 +499,12 @@
     text-underline-offset: 3px;
     transition: text-decoration-color 160ms var(--ease-out);
   }
-  .link-inline:hover {
+  /* Sur une peinture, le trait gris se perd : il prend la couleur du texte. */
+  .on-paint .link-inline {
+    text-decoration-color: currentColor;
+  }
+  .link-inline:hover,
+  .on-paint .link-inline:hover {
     text-decoration-color: var(--primary);
   }
 
