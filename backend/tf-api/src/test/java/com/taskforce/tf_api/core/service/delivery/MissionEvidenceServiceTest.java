@@ -764,6 +764,32 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("dans le tableau, une espace insécable d'un texte écrit par une personne ou par TaskForce (titre, nom, raison) se lit comme une espace")
+        void a_no_break_space_in_a_written_text_reads_as_a_space() throws Exception {
+            service.append(run, "human.decision", new MissionEvidenceService.Actor("person", "ada@taskforce.dev"),
+                Map.of("decision", "DENIED", "reason", "Qui a raison\u202F? Pas\u00A0maintenant.", "request", Map.of("title", "Qui a raison\u202F?")));
+
+            String table = service.dossierMarkdown(100L).orElseThrow();
+            table = table.substring(table.indexOf("| # |"));
+            assertThat(table).contains("reason: Qui a raison ? Pas maintenant.").contains("\"title\":\"Qui a raison ?\"")
+                .doesNotContain("U+202F").doesNotContain("U+00A0").doesNotContain("\u202F").doesNotContain("\u00A0");
+        }
+
+        @Test
+        @DisplayName("dans le tableau, une espace insécable d'une commande, d'un chemin ou d'une adresse reste marquée par son code")
+        void a_no_break_space_in_a_command_stays_marked() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Bash", "npm\u00A0test", "allow", "tests", 1,
+                List.of(Map.of("action", "shell", "tool", "Bash", "command", "npm\u00A0test")), null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Read", "src/a\u202Fb.ts", "allow", "read-files", 2,
+                List.of(Map.of("action", "file.read", "tool", "Read", "path", "src/a\u202Fb.ts")), null, null, null, null, null));
+
+            String table = service.dossierMarkdown(100L).orElseThrow();
+            table = table.substring(table.indexOf("| # |"));
+            assertThat(table).contains("text: npmU+00A0test").contains("npmU+00A0test\"").contains("src/aU+202Fb.ts")
+                .doesNotContain("\u00A0").doesNotContain("\u202F");
+        }
+
+        @Test
         @DisplayName("R159 second tour, L-c : le dossier dit que le fournisseur est celui de la configuration du lancement")
         void the_provider_is_the_launch_configuration() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("agent", null, "Claude Code 2.1.300", null, null, 1, null, null,

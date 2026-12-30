@@ -1537,13 +1537,16 @@ public class MissionEvidenceService {
         }
         md.append('\n');
         md.append("| # | At (UTC) | Type | Actor | What |\n| --- | --- | --- | --- | --- |\n");
+        // Le nom d'une personne est un texte écrit par une personne : ses espaces insécables s'y lisent comme des espaces.
+        Map<String, String> spoken = new HashMap<>();
+        names.forEach((id, name) -> spoken.put(id, prose(name)));
         for (ObjectNode e : events) {
             String actor = e.get("actor").get("kind").asText() + " " + e.get("actor").get("id").asText();
             md.append("| ").append(e.get("seq").asInt())
                 .append(" | ").append(e.get("at").asText().replace('T', ' ').replace("Z", ""))
                 .append(" | ").append(e.get("type").asText())
-                .append(" | ").append(cell(named(actor, names)))
-                .append(" | ").append(cell(describe(e.get("data"))))
+                .append(" | ").append(cell(named(actor, spoken)))
+                .append(" | ").append(cell(describe(prose(e.get("data"), false))))
                 .append(" |\n");
         }
         md.append("\nTo check this file without TaskForce: each `hash` is the SHA-256 of `prev`, a line feed, then the ")
@@ -1938,6 +1941,35 @@ public class MissionEvidenceService {
     private static final java.util.regex.Pattern ISSUE_KEY = java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9]{0,19}-\\d{1,9}$");
     private static final java.util.regex.Pattern INSTANT =
         java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$");
+
+    /** Les champs d'un texte écrit par une personne ou par TaskForce : un titre, un nom, une raison. */
+    private static final Set<String> PROSE = Set.of("title", "name", "reason", "description", "comment");
+
+    /**
+     * Un texte écrit par une personne ou par TaskForce : ses espaces insécables (U+00A0, U+202F, celle d'avant « ? » en
+     * français) se lisent comme des espaces. Dans une commande, un chemin ou une adresse, elles changent le sens : elles y
+     * restent marquées par leur code ({@link #cell}), comme tout autre caractère qui ne se voit pas.
+     */
+    static String prose(String text) {
+        return text.replace('\u00A0', ' ').replace('\u202F', ' ');
+    }
+
+    /** Les données d'un événement, chaque texte d'un champ de {@link #PROSE} (et ce qu'il contient) lu comme un texte écrit. */
+    private static JsonNode prose(JsonNode node, boolean written) {
+        if (node == null) return null;
+        if (node.isTextual()) return written ? JsonNodeFactory.instance.textNode(prose(node.asText())) : node;
+        if (node.isObject()) {
+            ObjectNode copy = JSON.createObjectNode();
+            node.properties().forEach(entry -> copy.set(entry.getKey(), prose(entry.getValue(), written || PROSE.contains(entry.getKey()))));
+            return copy;
+        }
+        if (node.isArray()) {
+            ArrayNode copy = JSON.createArrayNode();
+            node.forEach(item -> copy.add(prose(item, written)));
+            return copy;
+        }
+        return node;
+    }
 
     /**
      * Une cellule du tableau : rien ne s'y lit comme une colonne ou une ligne de plus, et chaque caractère qui ne se voit pas
