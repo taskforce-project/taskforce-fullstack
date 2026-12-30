@@ -243,17 +243,24 @@ export default function SiteNav() {
     };
   }, [open, mobile, closeAll]);
 
-  // menu mobile : la page derrière ne défile plus, et le composeur flottant s'efface (global.css)
+  // menu mobile : la page derrière ne défile plus et sort du parcours du clavier, et le composeur flottant s'efface
+  // (global.css). À la largeur du menu de bureau il se referme : caché, il laisserait la page bloquée.
   useEffect(() => {
     if (!mobile) return;
     const root = document.documentElement;
     root.style.overflow = "hidden";
     root.dataset.menuOpen = "";
+    const behind = document.querySelectorAll<HTMLElement>(".skip-link, #main, body > footer");
+    behind.forEach((element) => element.toggleAttribute("inert", true));
+    const wide = window.matchMedia("(min-width: 64rem)");
+    wide.addEventListener("change", closeAll);
     return () => {
       root.style.overflow = "";
       delete root.dataset.menuOpen;
+      behind.forEach((element) => element.toggleAttribute("inert", false));
+      wide.removeEventListener("change", closeAll);
     };
-  }, [mobile]);
+  }, [mobile, closeAll]);
 
   const solid = scrolled || open !== null || mobile;
   const openMenu = panels.find((m) => m.id === open) ?? null;
