@@ -179,8 +179,9 @@ function FileDiff({ slug, runId, file, canComment, t }: Readonly<{ slug: string;
 }
 
 /** Une ligne de 36 px : le fichier, ses lignes, le retour en arrière au survol ; un clic ouvre le diff sur place. */
-function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonly<{
+function FileRow({ slug, issueId, runId, file, canRevert, canComment, error, t }: Readonly<{
   slug: string
+  issueId: number
   runId: number
   file: MissionFileChange
   canRevert: boolean
@@ -244,7 +245,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.revert.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void revertFile(slug, runId, file.path)}>{t.revert.confirm}</AlertDialogAction>
+            <AlertDialogAction onClick={() => void revertFile(slug, issueId, runId, file.path)}>{t.revert.confirm}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -361,7 +362,7 @@ export function MissionChanges({ run }: Readonly<{ run: DeliveryRun }>) {
       ) : (
         <ul className="flex flex-col rounded-md bg-block-soft p-1" aria-label={t.title}>
           {files.map((file) => (
-            <FileRow key={file.path} slug={slug} runId={run.id} file={file} canRevert={changes.canRevert} canComment={changes.canComment}
+            <FileRow key={file.path} slug={slug} issueId={run.issueId} runId={run.id} file={file} canRevert={changes.canRevert} canComment={changes.canComment}
               error={fileError(file)} t={t} />
           ))}
         </ul>

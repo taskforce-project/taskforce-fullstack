@@ -48,6 +48,9 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
   const markRunDone = useDeliveryStore((s) => s.markRunDone)
   const retryRun = useDeliveryStore((s) => s.retryRun)
   const downloadEvidence = useDeliveryStore((s) => s.downloadEvidence)
+  // Un geste a pu changer la mission (un fichier remis) : tant qu'elle n'est pas relue, la carte ne dit pas ses tests passés.
+  const reread = useDeliveryStore((s) => (run ? s.missionRereads[run.id] : undefined))
+  const rereadMission = useDeliveryStore((s) => s.rereadMission)
   // `id` est typé `string` mais l'API /users/me le sérialise en `number` : comparer en chaînes.
   const viewerId = useUserStore((s) => s.user?.id)
   const [busy, setBusy] = useState<Gesture | null>(null)
@@ -60,7 +63,9 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
 
   if (!run || run.status !== "DONE" || run.outcome) return null
   const r = t.result
-  const card = resultCard(run, activity, issueKey, r)
+  const card = resultCard(run, activity, issueKey, r, reread)
+  // Apply, Apply anyway et Mark as done attendent une mission relue : ils jugent sur ses tests.
+  const held = reread !== undefined
   const decides = run.startedById !== null && viewerId !== undefined && String(run.startedById) === String(viewerId)
   // Des tests lancés par le runner et en échec : « Apply » s'éteint, le serveur exige une raison pour passer outre.
   const testsFailed = run.tests?.ran === true && !run.tests.passed
@@ -127,6 +132,15 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
             </li>
           ))}
         </ul>
+        {reread === "unread" && (
+          <p role="alert" className="flex flex-wrap items-baseline gap-x-2 text-ink-red">
+            {r.unread}
+            <button type="button" className="text-foreground underline underline-offset-2"
+              onClick={() => void rereadMission(slug, issueId, run.id)}>
+              {r.reload}
+            </button>
+          </p>
+        )}
         {/* La page de vérification, là où l'on juge (R208, R161 M8) : ce qui a été demandé, jugé, vérifié et décidé. */}
         <PaneLink href={verificationPath(slug, run.id)} open={() => openVerification(run.id)} title={page.openHint}
           className="mt-1 inline-flex w-fit items-center gap-1 text-foreground underline underline-offset-2">
@@ -168,7 +182,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
             <Textarea aria-label={r.applyAnyway} placeholder={r.applyAnywayReason} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000}
               className="min-h-14 text-xs md:text-xs" />
             <div className="flex gap-2">
-              <Button variant="destructive" size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null || !reason.trim()} onClick={() => void act("apply")}>
+              <Button variant="destructive" size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null || held || !reason.trim()} onClick={() => void act("apply")}>
                 {busy === "apply" ? <Loader2 className="size-3 animate-spin" /> : r.applyAnyway}
               </Button>
               <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null} onClick={() => setOverriding(false)}>
@@ -190,11 +204,11 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
               </Button>
               {card.noChange ? (
                 // Rien à appliquer : le travail était déjà fait, l'issue se termine.
-                <Button size="sm" className="h-8 text-xs" disabled={busy !== null} onClick={() => void act("done")}>
+                <Button size="sm" className="h-8 text-xs" disabled={busy !== null || held} onClick={() => void act("done")}>
                   {busy === "done" ? <Loader2 className="size-3 animate-spin" /> : r.markDone}
                 </Button>
               ) : (
-                <Button size="sm" className="h-8 text-xs" disabled={busy !== null || !card.pr || testsFailed} onClick={() => void act("apply")}>
+                <Button size="sm" className="h-8 text-xs" disabled={busy !== null || held || !card.pr || testsFailed} onClick={() => void act("apply")}>
                   {busy === "apply" ? <Loader2 className="size-3 animate-spin" /> : r.apply}
                 </Button>
               )}
@@ -203,7 +217,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
               <p className="flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
                 {r.testsFailedApplyOff}
                 <button type="button" className="text-foreground underline underline-offset-2 hover:text-ink-red disabled:opacity-50"
-                  disabled={busy !== null} onClick={() => setOverriding(true)}>
+                  disabled={busy !== null || held} onClick={() => setOverriding(true)}>
                   {r.applyAnyway}
                 </button>
               </p>

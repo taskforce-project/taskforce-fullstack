@@ -65,8 +65,16 @@ export function workMinutes(run: Pick<DeliveryRun, "claimedAt" | "createdAt" | "
   return Math.max(0, Math.ceil(ms / 60_000));
 }
 
-function testsCheck(run: DeliveryRun, t: ResultTexts): Check {
+/**
+ * Où en est la lecture de la mission après un geste qui a pu la changer : en cours, ou échouée. Absent : elle est à jour.
+ * Tant qu'elle n'est pas à jour, les tests ne se disent pas passés : ils ont pu devenir périmés.
+ */
+export type Reread = "reading" | "unread";
+
+function testsCheck(run: DeliveryRun, t: ResultTexts, reread?: Reread): Check {
   const tests = run.tests;
+  if (reread === "reading") return { label: t.testsRereading, value: "", ok: null };
+  if (reread === "unread") return { label: t.testsUnread, value: "", ok: null };
   if (!tests) return { label: t.noTestCommand, value: "", ok: null };
   if (!tests.ran) return { label: t.testsNotRun, value: t.testsNotRunValue, ok: false };
   // Un fichier remis comme avant après leur passage : leur résultat porte sur une version qui n'existe plus (R139).
@@ -83,12 +91,13 @@ export function resultCard(
   activity: DeliveryRunActivity | undefined,
   issueKey: string | null,
   t: ResultTexts,
+  reread?: Reread,
 ): ResultCardModel {
   const pr = pullRequestOf(run.resultUrl);
   const approvals = activity?.approvals ?? [];
   const asked = approvals.length;
   const answered = approvals.filter((a) => a.status === "ALLOWED" || a.status === "DENIED").length;
-  const checks: Check[] = [testsCheck(run, t)];
+  const checks: Check[] = [testsCheck(run, t, reread)];
   if (asked > 0) checks.push({ label: t.requestsAnswered, value: fill(t.requestsCount, { answered, asked }), ok: answered === asked });
   const noChange = changedNothing(run);
   const move: Change[] = issueKey ? [{ text: fill(t.moveChange, { key: issueKey }), final: false }] : [];

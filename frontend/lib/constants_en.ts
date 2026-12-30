@@ -3718,6 +3718,11 @@ export const CONSTANTS_EN = {
       testsNotRun: "Tests not run",
       testsNotRunValue: "not allowed on this computer",
       testsStale: "The tests ran before you put a file back",
+      // After a gesture that may change the mission (a file put back), until TaskForce has read it again.
+      testsRereading: "Reading the mission again after your change",
+      testsUnread: "The tests may be out of date",
+      unread: "TaskForce couldn't read this mission again after your change, so this card may be out of date.",
+      reload: "Read it again",
       noTestCommand: "No test command for this project",
       requestsAnswered: "Requests answered",
       requestsCount: "{answered} of {asked}",
