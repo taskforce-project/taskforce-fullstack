@@ -486,6 +486,21 @@ describe("remettre un fichier comme avant (R139), sur un vrai dépôt", () => {
     }
   });
 
+  it("seul ce chemin change avant le commit : sinon rien ne se commite, le disque revient, et le message le dit", async () => {
+    const { wt, cleanup } = await mission();
+    try {
+      const base = commitFiles(wt.path, { "d/x.txt": "x\n", "d/y.txt": "y\n" });
+      const head = commitFiles(wt.path, { "d/x.txt": "x, changed\n", "d/y.txt": "y, changed\n" });
+      await assert.rejects(revertFile(wt.path, base, "d"), /would have touched other files, so nothing was changed/);
+      assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
+      assert.equal(readFileSync(join(wt.path, "d", "x.txt"), "utf8"), "x, changed\n");
+      assert.equal(readFileSync(join(wt.path, "d", "y.txt"), "utf8"), "y, changed\n");
+      assert.equal(git(wt.path, "status", "--porcelain"), "");
+    } finally {
+      cleanup();
+    }
+  });
+
   it("un fichier suivi nommé HEAD~1 ne gêne pas le retour", async () => {
     const { wt, cleanup } = await mission();
     try {
