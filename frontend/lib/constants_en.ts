@@ -3534,6 +3534,7 @@ export const CONSTANTS_EN = {
         commits: "{count} commits",
         fileOne: "1 file",
         files: "{count} files",
+        filesUnknown: "TaskForce couldn't count the files of this pull request.",
         into: "into {base} on {repo}",
         // The branch the push sends, and the base the pull request asks to merge it into: nothing goes onto the base.
         fromInto: "from {branch} into {base} on {repo}",
@@ -3603,6 +3604,8 @@ export const CONSTANTS_EN = {
       command: "If you made this change yourself, accept it: run {command} in the runner's folder. Missions then start again with your current settings.",
     },
     commandUnseen: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
+    // The text of a pull request: only what doesn't show is marked, a visible symbol stays itself.
+    textUnseen: "Characters that don't show on screen, direction marks included, are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",
     allowedForMission: "Allowed for this mission",

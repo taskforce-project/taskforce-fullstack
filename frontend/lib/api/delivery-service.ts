@@ -362,6 +362,8 @@ export interface PullRequestDelivery {
   visibility: string | null;
   /** How many files the pull request changes, as the runner counts them; absent from an older runner. */
   files?: number | null;
+  /** True when the runner couldn't count them: the card says so rather than staying silent. */
+  filesUnknown?: boolean | null;
   /** The branch the push sends, as the facts of the push say it; absent from an older server. */
   branch?: string | null;
 }

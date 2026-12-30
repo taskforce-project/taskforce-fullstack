@@ -33,13 +33,13 @@ const NAME = "min-w-0 wrap-anywhere [unicode-bidi:bidi-override]"
  * Ce qui part, en tête d'une carte de livraison (R161 de #614) : la branche et la base où la pull request propose de la
  * fusionner, le dépôt et qui peut le lire, les commits, les fichiers. Des pastilles pour l'œil ; un lecteur d'écran lit la
  * phrase entière (`leavesLine`), qui dit exactement les mêmes faits. Une visibilité publique ou inconnue se remarque : c'est
- * ce qui change la décision. Un nombre que personne n'a dit ne s'affiche pas. Un caractère d'un nom qui ne se voit pas se
+ * ce qui change la décision. Un nombre que personne n'a dit ne s'affiche pas ; un nombre que le runner n'a pas pu compter se dit. Un caractère d'un nom qui ne se voit pas se
  * montre par son code, comme dans une commande.
  */
 export function DeliveryRoute({ delivery, unshown }: Readonly<{ delivery: PullRequestDelivery; unshown?: number | null }>) {
   const t = usePreferencesStore((s) => s.t.missions)
   const w = t.delivery.leaves
-  const { commits, files, visibility } = leavesParts(delivery, t, unshown)
+  const { commits, files, uncounted, visibility } = leavesParts(delivery, t, unshown)
   const known = delivery.visibility === "private" ? Lock : delivery.visibility === "public" ? Globe : CircleHelp
   return (
     <div>
@@ -60,6 +60,8 @@ export function DeliveryRoute({ delivery, unshown }: Readonly<{ delivery: PullRe
         {commits && <Fact icon={GitCommitHorizontal}>{commits}</Fact>}
         {files && <Fact icon={FileDiff}>{files}</Fact>}
       </div>
+      {/* Le runner n'a pas pu compter les fichiers : la carte le dit, elle ne se tait pas. */}
+      {uncounted && <p className="mt-1 text-xs text-ink-yellow">{uncounted}</p>}
     </div>
   )
 }

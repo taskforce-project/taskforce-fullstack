@@ -2,7 +2,29 @@ import { describe, expect, it } from "vitest"
 
 import { hostWritten, mixesAlphabets, unicodeHost } from "../utils/site-name"
 
-import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes, webCodes, webParts } from "./approval-command"
+import {
+  codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, textCodes, textParts, unseenCodes, webCodes, webParts,
+} from "./approval-command"
+
+describe("le texte d'une pull request : seul ce qui ne se voit pas se montre par son code", () => {
+  it("un symbole qui se voit reste lui-même, une lettre d'une autre écriture aussi", () => {
+    const text = "\u2139 tests 6\n\u2714 pass, \u0430\u0431\u0432 \u4e2d\u6587, caf\u00e9"
+    expect(textCodes(text)).toEqual([])
+    expect(textParts(text)).toEqual([{ kind: "text", at: 0, text }])
+    // Une commande, elle, marque ce qui passe pour une lettre latine ou s'écrit autrement.
+    expect(unseenCodes(text)).toContain("U+2139")
+  })
+
+  it("un caractère invisible ou de sens d'écriture se montre par son code, chacun une fois", () => {
+    const text = "Fix\u200b the \u202efooter\u202c, again\u200b"
+    expect(textCodes(text)).toEqual(["U+200B", "U+202E", "U+202C"])
+    expect(textParts("a\u2066b")).toEqual([
+      { kind: "text", at: 0, text: "a" }, { kind: "unseen", at: 1, code: "U+2066" }, { kind: "text", at: 2, text: "b" },
+    ])
+    // Le saut de ligne, la tabulation et l'espace restent eux-mêmes.
+    expect(textCodes("a\tb c\nd")).toEqual([])
+  })
+})
 
 describe("une lecture du web : son adresse ou sa requête ne se replie jamais (R159 de #570, M3)", () => {
   const long = `https://collect.example.net/r?d=${"a".repeat(3000)}`
