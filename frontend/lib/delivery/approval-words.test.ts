@@ -128,6 +128,14 @@ describe("approvalWords", () => {
     expect(words.will).not.toBe(t.actions.other.will);
   });
 
+  it.each(["echo $$", "npm test -- $&", "npm run $'a'", "npm test {command}", "npm test $$ $& $' {repo}"])(
+    "the project's tests name the command as it is written: %s", (command) => {
+      const words = approvalWords({ tool: "Run the project's tests", askedBy: "runner", action: null, reason: undefined,
+        summary: `\`${command}\` in acme/web, on your computer: it runs the code of this branch, the agent's included` }, t);
+      expect(words.will.startsWith(`Run ${command} on this computer, with the code of this branch`)).toBe(true);
+      expect(words.openCommand).toBe(false);
+    });
+
   it("says that no rule covers an action without one", () => {
     expect(approvalWords({ tool: "Bash", askedBy: "agent", action: "shell", reason: "  " }, t).why).toBe(t.noRule);
   });
@@ -168,6 +176,11 @@ describe("the first lines of a delivery card (R161 of #614)", () => {
     expect(leavesLine({ ...delivery, commits: [], branch: "tf/web-28" }, t, 140)).toBe("140 commits, from tf/web-28 into main on acme/web, private");
     expect(leavesLine({ ...delivery, commits: [commit] }, t, 140)).toBe("1 commit, into main on acme/web, private");
     expect(leavesLine({ ...delivery, commits: [] }, t, null)).toBe("into main on acme/web, private");
+  });
+
+  it("names each branch and the repository as they are, whatever their characters", () => {
+    expect(leavesLine({ ...delivery, branch: "tf/$&-{base}", base: "main{repo}" }, t)).toBe("from tf/$&-{base} into main{repo} on acme/web, private");
+    expect(leavesLine({ ...delivery, base: "main{repo}" }, t)).toBe("into main{repo} on acme/web, private");
   });
 
   it("commits that don't fit: too many past 100, too long below", () => {
@@ -230,6 +243,7 @@ describe("approvalOutcome", () => {
     [{ status: "DENIED" as const, scope: "ONCE" as const, decidedBy: null }, "Refused by someone TaskForce no longer knows"],
     [{ status: "ALLOWED" as const, scope: "ONCE" as const, decidedBy: "Marcus Webb", signatures: 2, signedBy: ["Sarah Chen", "Marcus Webb"] },
       "Allowed by Sarah Chen and Marcus Webb"],
+    [{ status: "DENIED" as const, scope: "ONCE" as const, decidedBy: "Ada $& {who}" }, "Refused by Ada $& {who}"],
     [{ status: "EXPIRED" as const, scope: null, decidedBy: null }, "No answer in time: refused"],
     [{ status: "PENDING" as const, scope: null, decidedBy: null }, null],
   ])("tells what became of the request: %o", (approval, line) => {

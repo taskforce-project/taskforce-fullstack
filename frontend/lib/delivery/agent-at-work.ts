@@ -1,4 +1,5 @@
 import type { DeliveryRun } from "@/lib/api/delivery-service";
+import { fillText } from "@/lib/delivery/result-card";
 
 // ---------------------------------------------------------------------------
 // Pendant une mission, l'issue montre l'agent qui y travaille au nom de la personne qui l'a déléguée (« Claude Code,
@@ -27,5 +28,5 @@ export function agentAtWork(
   if (!working) return null;
   const agent = agents.find((a) => a.key === run.providerKey)?.displayName ?? fallback(run.providerKey);
   const who = run.startedByName?.trim();
-  return who ? template.replace("{agent}", agent).replace("{who}", who) : agent;
+  return who ? fillText(template, { agent, who }) : agent;
 }

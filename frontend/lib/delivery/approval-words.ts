@@ -194,7 +194,7 @@ export function visibilityAgainLine(approval: Pick<DeliveryRunApproval, "action"
 
 /** Le délai avant qu'une demande sans réponse vaille refus, en minutes entières. */
 export function deadlineText(minutesLeft: number, t: MissionTexts): string {
-  return minutesLeft <= 1 ? t.noAnswerSoon : t.noAnswerMeansNo.replace("{minutes}", String(minutesLeft));
+  return minutesLeft <= 1 ? t.noAnswerSoon : fillText(t.noAnswerMeansNo, { minutes: minutesLeft });
 }
 
 /** Ce qu'une demande dit des personnes qu'une règle de l'entreprise lui demande (R98). */
@@ -244,9 +244,9 @@ export function approvalOutcome(
   const who = namesText(decidersOf(approval, t), t.and);
   switch (approval.status) {
     case "ALLOWED":
-      return (approval.scope === "MISSION" ? t.outcomeAllowedForMission : t.outcomeAllowed).replace("{who}", who);
+      return fillText(approval.scope === "MISSION" ? t.outcomeAllowedForMission : t.outcomeAllowed, { who });
     case "DENIED":
-      return t.outcomeRefused.replace("{who}", who);
+      return fillText(t.outcomeRefused, { who });
     case "EXPIRED":
       return t.outcomeNoAnswer;
     default:

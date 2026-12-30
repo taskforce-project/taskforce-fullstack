@@ -71,7 +71,7 @@ function lineText(line: Line): string {
   const text = escapeHtml(line.text)
   if (!line.link || !linkable(line.link)) return text
   const link = escapeHtml(line.link)
-  return text.replace(link, `<a href="${link}">${link}</a>`)
+  return text.replace(link, () => `<a href="${link}">${link}</a>`)
 }
 
 function blocksHtml(blocks: readonly Block[]): string {

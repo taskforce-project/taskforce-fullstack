@@ -19,6 +19,7 @@ describe("agentAtWork : l'agent qui travaille sur l'issue au nom de la personne"
     ["another agent", { providerKey: "github-copilot" }, "GitHub Copilot, for Pierre"],
     ["no delegator known", { startedByName: null }, "Claude Code"],
     ["a blank delegator name", { startedByName: "  " }, "Claude Code"],
+    ["a delegator whose name looks like a key", { startedByName: "{agent} $&" }, "Claude Code, for {agent} $&"],
   ] as const)("names the agent while %s", (_label, over, expected) => {
     expect(agentAtWork({ ...RUN, ...over } as DeliveryRun, AGENTS, TEMPLATE, fallback)).toBe(expected);
   });

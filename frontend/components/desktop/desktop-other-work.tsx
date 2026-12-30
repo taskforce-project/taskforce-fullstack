@@ -8,6 +8,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { fillText } from "@/lib/delivery/result-card"
 import type { DesktopProfileSummary } from "@/lib/desktop"
 import { desktopAccountsOn } from "@/lib/desktop-accounts"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
@@ -99,7 +100,7 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>{t.openLinkedTitle.replace("{email}", confirming?.email ?? "")}</AlertDialogTitle>
+            <AlertDialogTitle>{fillText(t.openLinkedTitle, { email: confirming?.email ?? "" })}</AlertDialogTitle>
             <AlertDialogDescription>{t.openLinked}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

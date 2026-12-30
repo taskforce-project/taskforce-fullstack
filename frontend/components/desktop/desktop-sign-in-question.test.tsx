@@ -58,6 +58,7 @@ describe("the question a sign-in asks before opening the work it found (R159, B1
       body: "The work on this computer is linked to bob@example.com. It stays here, and ada@example.com gets a separate space.",
     })
     expect(questionWords(t, { ...SAME_EMAIL, kind: "unlinked", workName: "" }).body).toMatch(/^The work on this computer was started by Unnamed work\./)
+    expect(questionWords(t, { ...SAME_EMAIL, kind: "unlinked", workName: "{email} $&" }).body).toMatch(/^The work on this computer was started by \{email\} \$&\./)
     expect(dayOf("")).toBe("")
     expect(dayOf("not a date")).toBe("")
   })

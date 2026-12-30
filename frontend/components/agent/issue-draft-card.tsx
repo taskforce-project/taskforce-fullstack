@@ -8,6 +8,7 @@ import { listCycles, type Cycle } from "@/lib/api/cycle-service"
 import { listStatuses, type IssueStatus } from "@/lib/api/issue-service"
 import { listLabels, type ProjectLabel } from "@/lib/api/label-service"
 import { listProjectMembers, type ProjectMember } from "@/lib/api/project-service"
+import { fillText } from "@/lib/delivery/result-card"
 import {
   DRAFT_PRIORITIES, draftColumn, draftCycle, draftLabels, draftProblem, findDraftMember, findDraftProject, formatDraftDay,
   issueDraftInput, localDay, memberName, namedColumn, openCycles, readIssueDraft,
@@ -277,7 +278,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
             )}
             {columnByDefault && column && (
               <p className="mt-0.5 text-muted-foreground">
-                {t.issueColumnByDefault.replace("{asked}", draft.status.trim()).replace("{column}", column.name)}
+                {fillText(t.issueColumnByDefault, { asked: draft.status.trim(), column: column.name })}
               </p>
             )}
           </dd>
@@ -372,7 +373,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                 ))}
               </select>
             ) : points ? (
-              (points === "1" ? t.issueOnePoint : t.issuePointsValue).replace("{points}", points)
+              fillText(points === "1" ? t.issueOnePoint : t.issuePointsValue, { points })
             ) : (
               empty(t.issueNoPoints)
             )}

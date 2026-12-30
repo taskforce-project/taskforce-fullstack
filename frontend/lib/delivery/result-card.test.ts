@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DeliveryRun, DeliveryRunActivity, DeliveryRunApproval } from "@/lib/api/delivery-service";
 import { CONSTANTS_EN } from "@/lib/constants_en";
-import { agentWords, changedNothing, deliveredLine, missionAgentName, pullRequestOf, resultCard, resultLine, workMinutes } from "./result-card";
+import { agentWords, changedNothing, deliveredLine, fillText, missionAgentName, pullRequestOf, resultCard, resultLine, workMinutes } from "./result-card";
 
 const t = CONSTANTS_EN.missions.result;
 
@@ -174,6 +174,17 @@ describe("deliveredLine : ce que la mission a rendu (recette 1.13, étape 8)", (
 
   it("is on the card", () => {
     expect(resultCard(nothing, made(COMMENT), "SOLO-151", t).delivered).toBe("Delivered a comment on SOLO-151.");
+  });
+});
+
+describe("fillText", () => {
+  it.each(["$$", "$&", "$'", "$`", "$1", "{base}", "{repo}", "{unknown}", "a\\b", ""])("writes the value %j as it is", (value) => {
+    expect(fillText("from {branch} into {base} on {repo}, {branch}", { branch: value, base: "main", repo: "acme/web" }))
+      .toBe("from " + value + " into main on acme/web, " + value);
+  });
+
+  it("keeps a key without a value, and a value of 0", () => {
+    expect(fillText("{count} of {total}, {toString}", { count: 0 })).toBe("0 of {total}, {toString}");
   });
 });
 
