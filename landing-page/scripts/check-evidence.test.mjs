@@ -19,6 +19,12 @@ describe("check-evidence", () => {
 
   it("ne prend pas un paquet et sa version, la ligne de npm dans la sortie des tests, pour une adresse", () => {
     assert.deepEqual(findings("> demo-lims@0.1.0 test\n> node --test"), []);
-    assert.deepEqual(findings("added left-pad@1.3.0 and @scope/pkg@10.2.3-beta.1"), []);
+    assert.deepEqual(findings("added left-pad@1.3.0 and @scope/pkg@10.2.3-beta.1 and pkg@2.0.0-rc.1"), []);
+  });
+
+  it("seule une version semver entière passe : une adresse sur une IPv4, ou finie par un chiffre, se refuse", () => {
+    assert.deepEqual(findings("ssh deploy@10.0.0.5"), ["an email address at 10.0.0.5"]);
+    assert.deepEqual(findings("postgres://u:p@192.168.1.10:5432/db"), ["an email address at 192.168.1.10"]);
+    assert.deepEqual(findings("by x@host.lan.2"), ["an email address at host.lan.2"]);
   });
 });
