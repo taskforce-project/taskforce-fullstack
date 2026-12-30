@@ -591,3 +591,17 @@ describe("aucun signe qu'Unicode rattache à quelques écritures ne fait perdre 
     }
   })
 })
+
+describe("ce qui se rend en blanc se marque, avec la même liste partout : commande, adresse, texte d'une pull request, nom", () => {
+  it.each([["U+1D159", "\u{1D159}"], ["U+FFFC", "\uFFFC"], ["U+E000", "\uE000"], ["U+F0000", "\u{F0000}"], ["U+10FFFD", "\u{10FFFD}"],
+    ["U+16FE4", "\u{16FE4}"], ["U+0378", "\u0378"]])(
+    "%s", (code, char) => {
+      const text = `src/a${char}b.js`
+      expect(unseenCodes(text)).toEqual([code])
+      expect(webCodes(text)).toEqual([code])
+      expect(textCodes(text)).toEqual([code])
+      for (const parts of [commandParts(text), webParts(text), textParts(text)]) {
+        expect(parts.filter((part) => part.kind === "unseen")).toEqual([{ kind: "unseen", at: 5, code }])
+      }
+    })
+})
