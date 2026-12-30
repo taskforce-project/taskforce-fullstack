@@ -83,4 +83,21 @@ describe("DataTable", () => {
 
     expect(screen.getAllByRole("listitem")).toHaveLength(25)
   })
+
+  it("une colonne de pastilles se trie sous son nom, et une colonne sans titre ni tri n'est pas un bouton", () => {
+    render(
+      <DataTable
+        columns={[
+          { key: "dot", header: "", name: "Priority", render: () => null, sortValue: () => 0 },
+          { key: "actions", header: "", render: () => null },
+        ]}
+        data={[{ id: 1 }]}
+        rowKey={(row) => row.id}
+        pageSize={0}
+      />,
+    )
+
+    const table = screen.getByRole("table")
+    expect(within(table).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Priority"])
+  })
 })

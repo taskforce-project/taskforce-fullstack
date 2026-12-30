@@ -611,7 +611,7 @@ export default function ProjectsPage() {
       <div className="flex flex-wrap items-center gap-3">
         {/* Ces onglets filtrent la liste, ils n'ouvrent pas de panneau : ils n'en annoncent aucun. */}
         <Tabs value={filter} onValueChange={(v) => setFilter(v as FilterTab)}>
-          <TabsList>
+          <TabsList variant="filter">
             <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
             <TabsTrigger value="active" aria-controls={undefined}>Active</TabsTrigger>
             <TabsTrigger value="archived" aria-controls={undefined}>Archived</TabsTrigger>

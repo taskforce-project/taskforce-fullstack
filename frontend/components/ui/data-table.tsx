@@ -25,6 +25,8 @@ export interface DataTableColumn<T> {
   readonly key: string
   /** Libellé de l'en-tête. */
   readonly header: React.ReactNode
+  /** Le nom lu de l'en-tête, quand il ne montre rien (une colonne de pastilles). */
+  readonly name?: string
   /** Icône affichée avant le libellé (cohérence entre tableaux). */
   readonly icon?: React.ReactNode
   readonly align?: "left" | "right" | "center"
@@ -179,6 +181,7 @@ export function DataTable<T>({
                     {sortable ? (
                       <button
                         type="button"
+                        aria-label={col.name}
                         onClick={() => toggleSort(col.key)}
                         className={cn(
                           "inline-flex items-center gap-1.5 transition-colors hover:text-foreground",

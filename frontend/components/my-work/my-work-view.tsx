@@ -121,7 +121,7 @@ const CYCLE_STATUS: Record<CycleStatus, { label: string; dot: string }> = {
 
 const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
   {
-    key: "priority", header: "", align: "center", className: "w-10",
+    key: "priority", header: "", name: CONSTANTS_EN.accessibility.priority, align: "center", className: "w-10",
     render: (i) => <span className={cn("inline-block size-2 rounded-full", PRIORITY_DOT[i.priority])} title={i.priority} />,
     sortValue: (i) => PRIORITY_ORDER[i.priority],
   },
@@ -394,7 +394,7 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
 
       {/* Onglets de tri (All / Issues / Sprints) - QA2-23 */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as QueueTab)}>
-        <TabsList>
+        <TabsList variant="filter">
           <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
           <TabsTrigger value="issues" aria-controls={undefined} className="gap-1.5">Issues<span className="font-normal tabular-nums">{myIssues.length}</span></TabsTrigger>
           {/* Compteur = nombre de lignes affichées, comme les deux autres onglets. Il montrait le
