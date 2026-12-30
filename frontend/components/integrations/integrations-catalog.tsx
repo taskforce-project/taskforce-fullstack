@@ -60,12 +60,13 @@ function CatPill({ active, onClick, children }: Readonly<{ active: boolean; onCl
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
+        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-soft px-3 py-1 text-xs font-medium transition-colors",
         active
-          ? "bg-primary text-primary-foreground"
-          : "bg-soft text-muted-foreground hover:bg-soft-hover hover:text-foreground",
+          ? "text-foreground ring-1 ring-inset ring-primary"
+          : "text-muted-foreground hover:bg-soft-hover hover:text-foreground",
       )}
     >
       {children}
@@ -451,9 +452,9 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
           groups.map((group) => {
             const folded = folds(filters, group.tools.length)
             return (
-              <section key={group.category} className="flex flex-col gap-3">
+              <section key={group.category} className="@container flex flex-col gap-3">
                 <h4 className="text-xs font-semibold text-muted-foreground">{group.label}</h4>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2 @min-[860px]:grid-cols-3">
                   {(folded ? group.tools.slice(0, FOLDED_COUNT) : group.tools).map((tool) => (
                     <ConnectorCard key={tool.key} tool={tool} manager={manager} onOpenDetail={() => setDetailKey(tool.key)}
                                    onConnect={() => openConnection(tool)} />

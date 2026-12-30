@@ -915,10 +915,11 @@ function AppearancePanel() {
                 <button
                   key={f.value}
                   type="button"
+                  aria-pressed={fontSize === f.value}
                   onClick={() => setFontSize(f.value)}
                   className={cn(
                     "rounded-full px-3 py-1.5 text-sm transition-colors",
-                    fontSize === f.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    fontSize === f.value ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {f.label}

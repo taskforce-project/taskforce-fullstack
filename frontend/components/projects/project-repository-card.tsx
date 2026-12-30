@@ -199,7 +199,7 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
                 onClick={() => { setMode(m); setValue("") }}
                 className={cn(
                   "rounded-full px-2.5 py-1 transition-colors",
-                  mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                  mode === m ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {m === "link" ? "Link existing" : "New repository"}

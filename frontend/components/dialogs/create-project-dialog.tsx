@@ -502,7 +502,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                         onClick={() => setRepoMode(m)}
                         className={cn(
                           "rounded-full px-2.5 py-1 transition-colors",
-                          repoMode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                          repoMode === m ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         {m === "none" ? "None" : m === "create" ? "New repo" : "Link existing"}
