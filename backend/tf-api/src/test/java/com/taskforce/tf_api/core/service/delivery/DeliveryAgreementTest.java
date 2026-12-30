@@ -265,6 +265,40 @@ class DeliveryAgreementTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("des fichiers que le runner n'a pas pu compter : la carte et le dossier le disent, et l'accord le couvre")
+    void files_the_runner_could_not_count_are_said_and_covered() {
+        RunnerApprovalRequest.Delivery uncounted = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS,
+            null, true);
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(uncounted));
+        DeliveryRunApproval agreement = saved.getLast();
+        assertThat(card(agreement).delivery().filesUnknown()).isTrue();
+        assertThat(card(agreement).delivery().files()).isNull();
+        Map<String, Object> said = (Map<String, Object>) evidence("action.decided").getLast().get("delivery");
+        assertThat(said).containsEntry("filesUnknown", true).doesNotContainKey("files");
+        when(approvalRepository.findByIdAndRunIdForUpdate(agreement.getId(), 100L)).thenReturn(Optional.of(agreement));
+        service.decide("acme", 100L, agreement.getId(), true, true, null, DeliveryRunApproval.PUSH_AND_OPEN, 7L);
+
+        // Une carte qui dit un nombre n'est plus celle que la personne a lue : la pull request se demande.
+        RunnerApprovalRequest.Delivery counted = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS, 3);
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), counted)).status()).isEqualTo("PENDING");
+        assertThat(card(saved.getLast()).notCovered().reason()).isEqualTo("changed");
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), uncounted)).status()).isEqualTo("ALLOWED");
+    }
+
+    @Test
+    @DisplayName("l'empreinte d'une pull request ne change pas pour un runner qui ne dit rien de ses fichiers non comptés")
+    void the_digest_of_an_older_card_stays() {
+        List<DeliveryRunApproval.Commit> commits = List.of(new DeliveryRunApproval.Commit(HEAD, "WEB-12: Fix"));
+        String older = DeliveryAgreements.digest("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", commits, 3);
+        assertThat(DeliveryAgreements.digest("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", commits, 3, false)).isEqualTo(older);
+        assertThat(DeliveryAgreements.digest("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", commits, null, true)).isNotEqualTo(
+            DeliveryAgreements.digest("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", commits, null, null));
+    }
+
+    @Test
     @DisplayName("une pull request qui se demande seule garde le titre et le corps qu'elle montre, sans commits")
     void a_pull_request_asked_alone_shows_its_text() {
         RunnerApprovalRequest.Delivery alone = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", List.of());

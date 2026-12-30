@@ -168,12 +168,18 @@ public class DeliveryRunApproval extends AuditableEntity {
      * serveur calcule sur ce qu'il garde ({@code DeliveryAgreements.digest}).
      */
     public record Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
-                           String visibility, Map<String, String> facts, String digest, Integer files) {
+                           String visibility, Map<String, String> facts, String digest, Integer files, Boolean filesUnknown) {
+
+        /** Une pull request dont le runner a compté les fichiers, ou ne dit pas qu'il n'a pas pu. */
+        public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
+                        String visibility, Map<String, String> facts, String digest, Integer files) {
+            this(title, body, head, base, repo, commits, visibility, facts, digest, files, null);
+        }
 
         /** Une pull request sans le nombre de ses fichiers, comme la gardait le serveur avant V145. */
         public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
                         String visibility, Map<String, String> facts, String digest) {
-            this(title, body, head, base, repo, commits, visibility, facts, digest, null);
+            this(title, body, head, base, repo, commits, visibility, facts, digest, null, null);
         }
     }
 

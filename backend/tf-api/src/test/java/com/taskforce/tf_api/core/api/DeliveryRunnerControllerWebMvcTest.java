@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.taskforce.tf_api.core.dto.request.RunnerApprovalRequest;
 import com.taskforce.tf_api.core.dto.request.RunnerChangesRequest;
+import com.taskforce.tf_api.core.dto.request.RunnerEventsRequest;
 import com.taskforce.tf_api.core.dto.request.RunnerResultRequest;
 import com.taskforce.tf_api.core.dto.request.RunnerReadinessRequest;
 import com.taskforce.tf_api.core.config.DeliverySessionFilterConfig;
@@ -233,6 +234,60 @@ class DeliveryRunnerControllerWebMvcTest {
             .andExpect(status().isBadRequest());
 
         verify(localRunnerService, never()).appendEvents(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("POST /events : des tests sous un oui gardé, tels que le runner les envoie, arrivent avec leur origine")
+    void the_tests_say_under_which_yes_they_ran() throws Exception {
+        mockMvc.perform(post("/api/delivery/runner/runs/100/events").with(runner())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"events\":[{\"kind\":\"test\",\"tool\":\"npm test\",\"text\":\"Tests passed\",\"test\":{\"command\":\"npm test\","
+                    + "\"ran\":true,\"passed\":true,\"configured\":true,\"allowedEarlier\":{\"run\":7,\"issue\":\"WEB-12\","
+                    + "\"at\":\"2026-12-20T09:30:00.000Z\"}}},{\"kind\":\"test\",\"tool\":\"npm test\",\"text\":\"Tests passed\","
+                    + "\"test\":{\"command\":\"npm test\",\"ran\":true,\"passed\":true,\"kept\":false}}]}"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<RunnerEventsRequest> sent = ArgumentCaptor.forClass(RunnerEventsRequest.class);
+        verify(localRunnerService).appendEvents(eq(100L), any(RunnerIdentity.class), sent.capture());
+        RunnerEventsRequest.Test earlier = sent.getValue().events().get(0).test();
+        assertThat(earlier.allowedEarlier()).isEqualTo(new RunnerEventsRequest.AllowedEarlier(7L, "WEB-12", "2026-12-20T09:30:00.000Z"));
+        assertThat(earlier.kept()).isNull();
+        assertThat(sent.getValue().events().get(1).test().kept()).isFalse();
+    }
+
+    @ParameterizedTest(name = "POST /events : une origine de oui qui n'est pas une clé, une mission et une date est refusée (400) : {0}")
+    @ValueSource(strings = {
+        "{\"issue\":\"The secret plan\"}",
+        "{\"at\":\"yesterday\"}",
+        "{\"run\":0}",
+    })
+    void the_origin_of_a_yes_carries_only_a_key_a_mission_and_a_date(String origin) throws Exception {
+        mockMvc.perform(post("/api/delivery/runner/runs/100/events").with(runner())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"events\":[{\"kind\":\"test\",\"tool\":\"npm test\",\"text\":\"Tests passed\",\"test\":{\"command\":\"npm test\","
+                    + "\"ran\":true,\"passed\":true,\"allowedEarlier\":" + origin + "}}]}"))
+            .andExpect(status().isBadRequest());
+
+        verify(localRunnerService, never()).appendEvents(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("validations : une pull request dont le runner n'a pas pu compter les fichiers le dit, dans le format qu'il envoie")
+    void a_delivery_says_its_files_were_not_counted() throws Exception {
+        when(localRunnerService.requestApproval(eq(100L), any(RunnerIdentity.class), any()))
+            .thenReturn(new RunnerApprovalResponse(9L, "PENDING", LocalDateTime.now().plusMinutes(10), null));
+        String head = "a".repeat(40);
+        mockMvc.perform(post("/api/delivery/runner/runs/100/approvals").with(runner())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tool\":\"git push\",\"summary\":\"Push the branch\",\"askedBy\":\"runner\","
+                    + "\"action\":\"git.push\",\"covers\":[\"pr.open\"],\"delivery\":{\"title\":\"WEB-12: Fix\",\"body\":\"Done.\","
+                    + "\"head\":\"" + head + "\",\"base\":\"main\",\"repo\":\"acme/web\",\"commits\":[{\"sha\":\"" + head + "\","
+                    + "\"message\":\"WEB-12: Fix\"}],\"filesUnknown\":true}}"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<RunnerApprovalRequest> sent = ArgumentCaptor.forClass(RunnerApprovalRequest.class);
+        verify(localRunnerService).requestApproval(eq(100L), any(RunnerIdentity.class), sent.capture());
+        assertThat(sent.getValue().delivery().filesUnknown()).isTrue();
+        assertThat(sent.getValue().delivery().files()).isNull();
     }
 
     @Test

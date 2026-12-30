@@ -615,6 +615,8 @@ public class MissionEvidenceService {
      * runner a lancée : le réglage a changé pendant la mission (R159, second tour, L-b).
      */
     static final String TEST_SETTING = "taskforce:test-command";
+    /** Ce que le runner met dans `definitionChanged` quand il n'a pas pu lire ce que la branche change (`CHANGES_UNREAD`). */
+    static final String CHANGES_UNREAD = "taskforce:changes-unread";
 
     /** Des chemins tels que le runner les envoie, nettoyés et bornés. */
     private static List<String> paths(List<String> paths) {
@@ -705,6 +707,17 @@ public class MissionEvidenceService {
             if (!changed.isEmpty()) data.put("definitionChanged", changed);
             // La liste que le runner a regardée : « aucun de ces fichiers n'a changé », pas « les tests sont les mêmes ».
             if (test.definitions() != null && !test.definitions().isEmpty()) data.put("definitions", paths(test.definitions()));
+            // Sous quel oui ils ont tourné, comme le runner le rapporte : celui de cette mission, gardé ou non sur le poste, ou un
+            // oui gardé plus tôt, avec la clé de la tâche, la mission et la date, sans rien d'autre de cette mission-là.
+            if (test.kept() != null) data.put("kept", test.kept());
+            if (test.allowedEarlier() != null) {
+                RunnerEventsRequest.AllowedEarlier earlier = test.allowedEarlier();
+                Map<String, Object> origin = new LinkedHashMap<>();
+                if (earlier.run() != null) origin.put("run", earlier.run());
+                if (earlier.issue() != null) origin.put("issue", earlier.issue());
+                if (earlier.at() != null) origin.put("at", earlier.at());
+                data.put("allowedEarlier", origin);
+            }
         }
         return data;
     }
@@ -1476,13 +1489,23 @@ public class MissionEvidenceService {
             if (!"test.result".equals(e.get("type").asText())) continue;
             JsonNode changed = e.get("data").path("definitionChanged");
             JsonNode looked = e.get("data").path("definitions");
-            if (changed.isArray() && !changed.isEmpty()) {
-                List<String> what = new ArrayList<>();
-                changed.forEach(p -> what.add(TEST_SETTING.equals(p.asText()) ? "the project's test command in TaskForce" : "`" + p.asText() + "`"));
+            List<String> what = new ArrayList<>();
+            boolean unread = false;
+            for (JsonNode p : changed) {
+                if (CHANGES_UNREAD.equals(p.asText())) unread = true;
+                else what.add(TEST_SETTING.equals(p.asText()) ? "the project's test command in TaskForce" : "`" + p.asText() + "`");
+            }
+            if (unread) {
+                // Le runner n'a pas pu lire ce que la branche change : le dossier ne dit pas que rien n'a changé.
+                md.append("- Not checked: the runner could not read which files the branch changes, so it cannot say whether what ")
+                    .append("defines how the tests run changed: the tests' result only says that the branch's version of the tests ")
+                    .append("passes (event ").append(e.get("seq").asInt()).append(").\n");
+            }
+            if (!what.isEmpty()) {
                 md.append("- Not checked: what defines how the tests run changed during the mission (").append(String.join(", ", what))
                     .append("), so the tests' result only says that the agent's version of the tests passes (event ")
                     .append(e.get("seq").asInt()).append(").\n");
-            } else if (looked.isArray() && !looked.isEmpty()) {
+            } else if (!unread && looked.isArray() && !looked.isEmpty()) {
                 // Une liste de ce que TaskForce cherche, pas la preuve que les tests sont les mêmes (R159, second tour, L-b).
                 List<String> paths = new ArrayList<>();
                 looked.forEach(p -> paths.add("`" + p.asText() + "`"));

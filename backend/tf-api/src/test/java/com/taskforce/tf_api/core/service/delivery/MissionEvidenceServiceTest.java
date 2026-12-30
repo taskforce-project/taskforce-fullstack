@@ -646,6 +646,46 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("des tests sous un oui : celui de la mission, gardé ou non sur le poste, ou un oui gardé plus tôt et son origine")
+        void the_tests_say_under_which_yes_they_ran() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), true, null)));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 2,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(7L, "WEB-12", "2026-12-20T09:30:00.000Z"))));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 3,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(null, null, null))));
+
+            assertThat(data(0).get("kept").asBoolean()).isTrue();
+            assertThat(data(0).has("allowedEarlier")).isFalse();
+            assertThat(data(1).has("kept")).isFalse();
+            assertThat(data(1).get("allowedEarlier").get("run").asLong()).isEqualTo(7L);
+            assertThat(data(1).get("allowedEarlier").get("issue").asText()).isEqualTo("WEB-12");
+            assertThat(data(1).get("allowedEarlier").get("at").asText()).isEqualTo("2026-12-20T09:30:00.000Z");
+            assertThat(data(1).get("allowedEarlier").size()).isEqualTo(3);
+            // Un oui gardé avant que le poste n'en note l'origine : le dossier dit qu'il vient de plus tôt, sans rien inventer.
+            assertThat(data(2).get("allowedEarlier").isEmpty()).isTrue();
+        }
+
+        @Test
+        @DisplayName("des fichiers que le runner n'a pas pu lire : le Markdown le dit, jamais « rien n'a changé », sans montrer le repère")
+        void unread_changes_are_said() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, List.of(MissionEvidenceService.CHANGES_UNREAD), List.of("package.json"))));
+
+            assertThat(data(0).get("definitionChanged")).extracting(JsonNode::asText).containsExactly(MissionEvidenceService.CHANGES_UNREAD);
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("the runner could not read which files the branch changes, so it cannot say whether what defines how "
+                + "the tests run changed").doesNotContain("None of these files").doesNotContain("changed during the mission (")
+                .doesNotContain("`taskforce:");
+        }
+
+        @Test
         @DisplayName("R159 second tour, L-b : rien de changé, le Markdown dit une liste, jamais que les tests sont les mêmes")
         void nothing_changed_is_said_as_a_list() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,

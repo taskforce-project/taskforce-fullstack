@@ -68,11 +68,17 @@ final class DeliveryAgreements {
     /**
      * L'empreinte d'une pull request, que le serveur calcule sur ce qu'il garde : le SHA-256 du JSON canonique de son titre,
      * de son corps, de sa tête, de sa base, de son dépôt, de ses commits, chacun son SHA et son message, et du nombre de ses
-     * fichiers, que la carte dit en tête : rien de ce que la personne lit en haut de la carte ne change sans que l'accord
-     * cesse de couvrir. Elle reste sur la demande, jamais dans la chaîne, qui ne porte des textes que leur empreinte salée.
+     * fichiers, que la carte dit en tête, ou de ce qu'elle dit quand le runner n'a pas pu les compter : rien de ce que la
+     * personne lit en haut de la carte ne change sans que l'accord cesse de couvrir. Elle reste sur la demande, jamais dans la chaîne, qui ne porte des textes que leur empreinte salée.
      */
     static String digest(String title, String body, String head, String base, String repo, List<DeliveryRunApproval.Commit> commits,
                          Integer files) {
+        return digest(title, body, head, base, repo, commits, files, null);
+    }
+
+    /** L'empreinte d'une pull request, et ce que la carte dit quand le runner n'a pas pu compter ses fichiers (seulement vrai). */
+    static String digest(String title, String body, String head, String base, String repo, List<DeliveryRunApproval.Commit> commits,
+                         Integer files, Boolean filesUnknown) {
         ObjectNode node = JsonNodeFactory.instance.objectNode();
         node.put("base", base);
         node.put("body", body);
@@ -81,6 +87,7 @@ final class DeliveryAgreements {
             commits.forEach(c -> listed.addObject().put("message", c.message()).put("sha", c.sha()));
         }
         if (files != null) node.put("files", files);
+        if (Boolean.TRUE.equals(filesUnknown)) node.put("filesUnknown", true);
         node.put("head", head);
         node.put("repo", repo);
         node.put("title", title);
@@ -151,9 +158,16 @@ final class DeliveryAgreements {
         String body = EvidenceIntake.text(delivery.body());
         Map<String, String> pushed = facts != null && facts.size() == 1 ? facts.getFirst() : null;
         List<DeliveryRunApproval.Commit> commits = commits(delivery);
+        Boolean unknown = unknown(delivery);
         return new DeliveryRunApproval.Delivery(title, body, delivery.head(), delivery.base(), delivery.repo(), commits,
             pushed == null ? null : pushed.get("repoVisibility"), pushed,
-            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits, delivery.files()), delivery.files());
+            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits, delivery.files(), unknown),
+            delivery.files(), unknown);
+    }
+
+    /** Vrai seulement quand le runner dit qu'il n'a pas pu compter les fichiers ; null sinon, comme un runner d'avant. */
+    static Boolean unknown(RunnerApprovalRequest.Delivery delivery) {
+        return Boolean.TRUE.equals(delivery.filesUnknown()) ? Boolean.TRUE : null;
     }
 
     /**
@@ -218,7 +232,7 @@ final class DeliveryAgreements {
         }
         RunnerApprovalRequest.Delivery sent = ruling.delivery();
         String digest = digest(EvidenceIntake.text(sent.title()), EvidenceIntake.text(sent.body()), sent.head(), sent.base(),
-            sent.repo(), commits(sent), sent.files());
+            sent.repo(), commits(sent), sent.files(), unknown(sent));
         if (!digest.equals(kept.digest())) {
             return new Refusal(CHANGED, "the pull request is not the one the person approved");
         }
