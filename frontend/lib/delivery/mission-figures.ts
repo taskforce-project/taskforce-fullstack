@@ -56,7 +56,8 @@ export function missionFigure(key: MissionStepKey, { run, sequence, changes, pen
   switch (key) {
     case "understand": return sequence.filesRead ? counted(sequence.filesRead, "filesRead", t) : null
     case "do": return files ? counted(files, "filesChanged", t) : null
-    case "check": return testsPassed(run.tests, t)
+    // La mission s'est arrêtée à cette étape : sa ligne dit un échec, la roue ne dit pas de tests passés.
+    case "check": return step.state === "failed" ? null : testsPassed(run.tests, t)
     case "handover": return files && run.status === "DONE" ? counted(files, run.outcome ? "filesChanged" : "filesToReview", t) : null
     default: return null
   }

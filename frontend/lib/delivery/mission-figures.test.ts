@@ -60,6 +60,10 @@ describe("missionFigure", () => {
     expect(missionFigure("check", facts({ run: { status: "RUNNING", tests: ran, outcome: null } }), t)).toEqual(figure)
   })
 
+  it("never says passed beside a step that failed, even when its tests passed", () => {
+    expect(missionFigure("check", facts({ run: { status: "FAILED", tests: tests(), outcome: null }, states: { check: "failed" } }), t)).toBeNull()
+  })
+
   it("counts the requests of the step that waits, and says for whom", () => {
     const waiting = { states: { do: "waiting" as const }, changes: { mode: "repo" as const, files: [file("a")], more: 0 } }
     expect(missionFigure("do", facts({ ...waiting, pending: [{ canDecide: true }] }), t)).toEqual({ value: "1", caption: "request for you", unit: "request" })
