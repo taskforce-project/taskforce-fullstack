@@ -57,13 +57,15 @@ const AI_TIERS = [
     {
       release ? (
         <div class="anim-fade-up mt-10" style="--d: 200ms">
-          <HeroDownload align="center" />
-          <p class="t-label mt-4">
-            Version {release.version} · released {formatDate(release.date)}
-          </p>
+          <HeroDownload align="center">
+            <p class="t-label text-balance">
+              Latest version: {release.version}, released {formatDate(release.date)}. The Microsoft Store can take a
+              little longer to offer it.
+            </p>
+          </HeroDownload>
         </div>
       ) : (
-        <div class="anim-fade-up mt-10 flex max-w-2xl flex-col items-center gap-4 rounded-xl bg-white/80 px-6 py-6 shadow-sm ring-1 ring-black/5 backdrop-blur sm:px-8" style="--d: 200ms">
+        <div class="anim-fade-up mt-10 flex max-w-2xl flex-col items-center gap-4 rounded-xl bg-white/85 px-6 py-6 shadow-md backdrop-blur sm:px-8" style="--d: 200ms">
           <p class="flex items-center gap-2 font-medium text-ink-yellow">
             <Bell className="size-4" aria-hidden="true" /> The first desktop release is not published yet
           </p>
@@ -84,13 +86,14 @@ const AI_TIERS = [
     <div class="container-site">
       <div class="grid gap-5 lg:grid-cols-3">
         {
-          FAMILIES.map((f, i) => {
+          // un système sans fichier à prendre passe après les autres
+          [...FAMILIES].sort((a, b) => (hasMac ? 0 : Number(a.os === "mac") - Number(b.os === "mac"))).map((f, i) => {
             const files = PLATFORMS.filter((p) => p.os === f.os);
             return (
               <article class="card-white flex flex-col overflow-hidden" data-reveal style={`--d: ${i * 90}ms`}>
                 <div class={`wash ${f.wash} relative flex h-40 items-center justify-center rounded-none`}>
                   <span class="absolute top-5 left-5"><Pill tone="glass">{f.os === "mac" && !hasMac ? "Coming soon" : f.files}</Pill></span>
-                  <BrandMark brand={f.brand} className="anim-float h-14 w-auto" />
+                  <BrandMark brand={f.brand} className="anim-float mt-7 h-14 w-auto" />
                 </div>
                 <div class="flex flex-1 flex-col p-7">
                   <p class="t-h3">{f.name}</p>
@@ -134,7 +137,7 @@ const AI_TIERS = [
                             )}
                           </div>
                           {asset ? (
-                            <a href={asset.url} class:list={["btn btn-sm", f.os === "windows" ? "btn-secondary" : "btn-primary"]} aria-label={`Download for ${f.name}, ${p.detail}`}>
+                            <a href={asset.url} class="btn btn-secondary btn-sm" aria-label={`Download for ${f.name}, ${p.detail}`}>
                               <Download aria-hidden="true" />
                             </a>
                           ) : (
@@ -192,7 +195,7 @@ const AI_TIERS = [
           <tbody>
             {
               AI_TIERS.map((t, i) => (
-                <tr class="transition-colors hover:bg-paper">
+                <tr class="transition-colors hover:bg-muted">
                   <td class:list={["px-6 py-4 font-medium", i < AI_TIERS.length - 1 && "border-b border-border"]}>{t.pc}</td>
                   <td class:list={["px-6 py-4 text-muted-foreground", i < AI_TIERS.length - 1 && "border-b border-border"]}>{t.model}</td>
                   <td class:list={["px-6 py-4 text-muted-foreground", i < AI_TIERS.length - 1 && "border-b border-border"]}>{t.good}</td>
@@ -373,8 +376,8 @@ const AI_TIERS = [
     margin: 0.45rem 0;
     padding: 0.5rem 0.75rem;
     overflow-x: auto;
-    border-radius: 8px;
-    background: var(--muted);
+    border-radius: var(--radius-lg);
+    background: var(--background);
     color: var(--foreground);
     font-size: 12.5px !important;
     white-space: nowrap;

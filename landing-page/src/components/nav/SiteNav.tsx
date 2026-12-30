@@ -1,10 +1,11 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ArrowUpRight, ChevronDown, Download, Menu as MenuIcon, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BrandMark } from "@/components/visuals/brand";
 import { toneFill, toneWash } from "@/components/visuals/shapes";
 import { LINKS, MENUS, type Menu, type MenuItem } from "@/lib/site";
+import { useReduced } from "@/lib/use-reduced";
 import { cn } from "@/lib/utils";
 import { LogoMark } from "./LogoMark";
 import { MenuArt } from "./MenuArt";
@@ -58,12 +59,12 @@ function Panel({
                       onMouseEnter={() => setHover(item)}
                       onFocus={() => setHover(item)}
                       onClick={onNavigate}
-                      className="relative flex items-start gap-3 rounded-lg px-3 py-2.5 outline-none"
+                      className="relative flex items-start gap-3 rounded-lg px-3 py-2.5"
                     >
                       {on && (
                         <motion.span
                           layoutId={`nav-item-${menu.id}`}
-                          className="absolute inset-0 rounded-lg bg-card"
+                          className="absolute inset-0 rounded-lg bg-muted"
                           transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 42 }}
                         />
                       )}
@@ -181,7 +182,7 @@ function MobileMenu({ path, onNavigate }: Readonly<{ path: string; onNavigate: (
 }
 
 export default function SiteNav() {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const [path, setPath] = useState<string>("/");
   const [open, setOpen] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
@@ -189,6 +190,7 @@ export default function SiteNav() {
   const header = useRef<HTMLElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
+  const burger = useRef<HTMLButtonElement>(null);
 
   const cancelClose = () => window.clearTimeout(closeTimer.current);
   const scheduleClose = () => {
@@ -218,7 +220,7 @@ export default function SiteNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // clic hors de l'en-tête, Échap
+  // clic hors de l'en-tête, Échap : le clavier revient au bouton qui avait ouvert le menu
   useEffect(() => {
     if (!open && !mobile) return;
     const onDown = (e: PointerEvent) => {
@@ -231,6 +233,7 @@ export default function SiteNav() {
       const id = open;
       closeAll();
       if (id) triggers.current[id]?.focus();
+      else burger.current?.focus();
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -240,13 +243,24 @@ export default function SiteNav() {
     };
   }, [open, mobile, closeAll]);
 
-  // menu mobile : la page derrière ne défile plus
+  // menu mobile : la page derrière ne défile plus et sort du parcours du clavier, et le composeur flottant s'efface
+  // (global.css). À la largeur du menu de bureau il se referme : caché, il laisserait la page bloquée.
   useEffect(() => {
-    document.documentElement.style.overflow = mobile ? "hidden" : "";
+    if (!mobile) return;
+    const root = document.documentElement;
+    root.style.overflow = "hidden";
+    root.dataset.menuOpen = "";
+    const behind = document.querySelectorAll<HTMLElement>(".skip-link, #main, body > footer");
+    behind.forEach((element) => element.toggleAttribute("inert", true));
+    const wide = window.matchMedia("(min-width: 64rem)");
+    wide.addEventListener("change", closeAll);
     return () => {
-      document.documentElement.style.overflow = "";
+      root.style.overflow = "";
+      delete root.dataset.menuOpen;
+      behind.forEach((element) => element.toggleAttribute("inert", false));
+      wide.removeEventListener("change", closeAll);
     };
-  }, [mobile]);
+  }, [mobile, closeAll]);
 
   const solid = scrolled || open !== null || mobile;
   const openMenu = panels.find((m) => m.id === open) ?? null;
@@ -264,7 +278,7 @@ export default function SiteNav() {
       }}
       className={cn(
         "fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter] duration-300",
-        solid ? "border-black/[0.06] bg-white/80 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent",
+        solid ? "border-border/70 bg-canvas/85 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent",
       )}
     >
       <div className="container-wide flex h-16 items-center gap-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
@@ -286,7 +300,7 @@ export default function SiteNav() {
                   }}
                   className={cn(
                     "relative rounded-full px-3.5 py-2 text-[15px] transition-colors hover:text-foreground",
-                    active ? "text-foreground" : "text-foreground/70",
+                    active ? "bg-foreground/[0.07] text-foreground" : "text-foreground/75",
                   )}
                 >
                   {menu.label}
@@ -319,13 +333,13 @@ export default function SiteNav() {
                 }}
                 className={cn(
                   "relative inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-[15px] transition-colors",
-                  isOpen ? "text-white" : active ? "text-foreground hover:text-foreground" : "text-foreground/70 hover:text-foreground",
+                  isOpen ? "text-solid-foreground" : active ? "bg-foreground/[0.07] text-foreground" : "text-foreground/75 hover:text-foreground",
                 )}
               >
                 {isOpen && (
                   <motion.span
                     layoutId="nav-trigger"
-                    className="absolute inset-0 rounded-full bg-foreground"
+                    className="absolute inset-0 rounded-full bg-solid"
                     transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 40 }}
                   />
                 )}
@@ -340,7 +354,7 @@ export default function SiteNav() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-self-end">
-          <a href={LINKS.github} target="_blank" rel="noopener" className="btn btn-secondary btn-sm hidden sm:inline-flex">
+          <a href={LINKS.github} target="_blank" rel="noopener" className="btn btn-outline btn-sm hidden sm:inline-flex">
             <BrandMark brand="github" className="size-4" />
             GitHub
           </a>
@@ -349,6 +363,7 @@ export default function SiteNav() {
             Download
           </a>
           <button
+            ref={burger}
             type="button"
             className="inline-flex size-9 items-center justify-center text-foreground lg:hidden"
             aria-label={mobile ? "Close the menu" : "Open the menu"}
@@ -368,7 +383,7 @@ export default function SiteNav() {
             <motion.div
               key="panel"
               id={`menu-${openMenu.id}`}
-              className="pointer-events-auto mt-2 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-black/[0.05]"
+              className="pointer-events-auto mt-2 overflow-hidden rounded-2xl bg-white shadow-xl"
               initial={reduce ? false : { opacity: 0, y: -6, width: PANEL_WIDTH[openMenu.id] }}
               animate={{ opacity: 1, y: 0, width: PANEL_WIDTH[openMenu.id] }}
               exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -6, transition: { duration: 0.14 } }}
@@ -398,7 +413,7 @@ export default function SiteNav() {
       {mobile && (
         <motion.div
           id="mobile-menu"
-          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto border-t border-border bg-white lg:hidden"
+          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto border-t border-border bg-canvas lg:hidden"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.15 } }}

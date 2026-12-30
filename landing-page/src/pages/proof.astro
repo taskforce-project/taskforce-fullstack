@@ -17,6 +17,7 @@ const SHOWS = [
   "The events are the ones the service wrote, in their order. Changing, adding or removing one breaks the chain at that point.",
   "Each decision of the rules is judged again here, from the rules the record carries, and must come out the same.",
   "Who answered the agent, what they answered and when, as the service recorded it.",
+  "Whether it was changed after the mission, when TaskForce left its comment on the pull request: anyone who can read that comment can check the record against it.",
 ];
 
 const DOES_NOT_SHOW = [
@@ -28,15 +29,15 @@ const DOES_NOT_SHOW = [
 
 <BaseLayout
   title="Change a mission record and watch the check catch it | TaskForce"
-  description="An example of the record TaskForce keeps of an agent's mission. Change a file, an approval or a date, and check it again in your browser, with the same verifier as the app. Nothing is sent."
+  description="An example of the record TaskForce keeps of a Claude Code mission. Change a file, an approval or a date, and check it again in your browser, with the same verifier as the app. Nothing is sent."
   composer={false}
 >
   <PageHero
-    bg="security"
+    bg="migrate"
     label="Proof"
-    lead="When an agent works on a task, TaskForce keeps a record of what it did: each action, each answer you gave it, each result, chained by hashes. So once an agent has worked on your code, you can show your team what TaskForce saw it do and what you allowed. Anyone who can see the pull request can check whether that record was changed after the mission, using the comment TaskForce leaves there. Below is an example written by the service. Change something in it and check it again, here in your browser."
+    lead="When Claude Code works on a task, TaskForce keeps a record of what it saw it do, what you allowed and what came out, chained by hashes. Below is an example: change something in it, and check it again here, in your browser."
   >
-    <Fragment slot="title">Change the record. <span class="t-word">Watch the check catch it.</span></Fragment>
+    <Fragment slot="title"><span class="block">Change the record.</span> <span class="t-word block">Watch the check catch it.</span></Fragment>
   </PageHero>
 
   <section class="section">
@@ -51,7 +52,7 @@ const DOES_NOT_SHOW = [
     </div>
   </section>
 
-  <section class="section">
+  <section class="pb-24 sm:pb-32">
     <div class="container-site grid gap-12 lg:grid-cols-2">
       <div>
         <SectionHead label="What it shows">
@@ -61,7 +62,7 @@ const DOES_NOT_SHOW = [
           {SHOWS.map((text) => <li class="t-body border-l-2 border-ink-green pl-4">{text}</li>)}
         </ul>
       </div>
-      <div>
+      <div id="limits" class="scroll-mt-24">
         <SectionHead label="What it does not show">
           <Fragment slot="title">What it <span class="t-word">does not.</span></Fragment>
         </SectionHead>
@@ -84,5 +85,5 @@ const DOES_NOT_SHOW = [
     </div>
   </section>
 
-  <CtaBand title="Records like this one, for your own missions." text="Install TaskForce, type your name, and hand your first task to an agent." />
+  <CtaBand title="Records like this one, for your own missions." text="Install TaskForce, type your name, and hand your first task to Claude Code." />
 </BaseLayout>

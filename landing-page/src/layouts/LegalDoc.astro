@@ -34,10 +34,10 @@ const here = Astro.url.pathname.replace(/\/$/, "");
                 href={d.href}
                 aria-current={here === d.href ? "page" : undefined}
                 class:list={[
-                  "block border px-3 py-1.5 text-[14.5px] transition-colors lg:border-0 lg:border-l-2 lg:py-1.5",
+                  "block rounded-lg px-3 py-1.5 text-[14.5px] transition-colors",
                   here === d.href
-                    ? "border-primary text-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground lg:border-transparent",
+                    ? "bg-solid font-medium text-solid-foreground"
+                    : "bg-card text-muted-foreground hover:bg-block hover:text-foreground lg:bg-transparent",
                 ]}
               >
                 {d.label}
@@ -88,10 +88,10 @@ const here = Astro.url.pathname.replace(/\/$/, "");
     flex-direction: column;
     gap: 0.5rem;
     padding-left: 1.25rem;
-    list-style: square;
+    list-style: disc;
   }
   .legal :global(li::marker) {
-    color: var(--rule);
+    color: var(--input);
   }
   .legal :global(strong) {
     font-weight: 600;
@@ -100,7 +100,7 @@ const here = Astro.url.pathname.replace(/\/$/, "");
   .legal :global(a) {
     color: var(--foreground);
     text-decoration: underline;
-    text-decoration-color: var(--rule);
+    text-decoration-color: var(--input);
     text-underline-offset: 3px;
   }
   .legal :global(a:hover) {

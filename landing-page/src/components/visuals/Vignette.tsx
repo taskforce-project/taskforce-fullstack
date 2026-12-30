@@ -1,4 +1,4 @@
-import { useReducedMotion } from "motion/react";
+import { useReduced } from "@/lib/use-reduced";
 import { useEffect, useRef, useState } from "react";
 
 import { toneWash, type Tone } from "./shapes";
@@ -7,7 +7,7 @@ import { VIGNETTES, type VignetteKey } from "./vignettes";
 import { cn } from "@/lib/utils";
 
 /**
- * Une vignette animée seule. Par défaut sur son panneau en lavis pastel ; `bare` la pose telle quelle, sans panneau,
+ * Une vignette animée seule. Par défaut sur son panneau teinté ; `bare` la pose telle quelle, sans panneau,
  * quand la carte qui la porte fait déjà le fond (cartes en paire). Elle ne joue que lorsqu'elle est à l'écran.
  */
 export default function Vignette({
@@ -16,7 +16,7 @@ export default function Vignette({
   bare = false,
   className,
 }: Readonly<{ art: VignetteKey; tone?: Tone; bare?: boolean; className?: string }>) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const host = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function Vignette({
   }, []);
   const Art = VIGNETTES[art];
   const scene = (
-    // la scène a ses propres couleurs : elle n'hérite jamais du texte de la carte qui la porte (blanc sur la carte cobalt)
+    // la scène a ses propres couleurs : elle n'hérite jamais du texte de la carte qui la porte (blanc sur l'entrée noire d'une liste)
     <div className="relative mx-auto w-full max-w-[560px] text-foreground" aria-hidden="true">
       <Fit>
         <div className="absolute inset-0">
