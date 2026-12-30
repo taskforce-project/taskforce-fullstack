@@ -3,11 +3,18 @@
  * Page ouverte par le désinstalleur de l'app desktop sous Windows (desktop/build/installer.nsh), après une vraie
  * désinstallation : ni mise à jour, ni désinstallation silencieuse. Un merci, sur la peinture de l'accueil, celle des
  * pages de connexion. Hors index et hors sitemap.
+ *
+ * Qui la lit avait l'installeur `.exe`, dont les projets restent dans `%APPDATA%\TaskForce`. Le bouton mène à la page de
+ * téléchargement, où Windows part du Microsoft Store ; la version du Store a son propre dossier (desktop/src/paths.ts),
+ * que Windows efface avec elle. Le lien vers le `.exe` mène donc droit au fichier.
  */
 import { ArrowRight } from "lucide-react";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Backdrop from "@/components/site/Backdrop.astro";
+import { downloadTargets, getDesktopRelease } from "@/lib/release";
 import { LINKS } from "@/lib/site";
+
+const installer = downloadTargets(await getDesktopRelease()).windows ?? "/download";
 ---
 
 <BaseLayout
@@ -24,7 +31,8 @@ import { LINKS } from "@/lib/site";
         <span class="block t-word">TaskForce.</span>
       </h1>
       <p class="t-lead anim-fade-up mt-8 max-w-[38rem]" style="--d: 140ms">
-        Your projects stay on this computer: run the installer from this site again and they are right where you left them.
+        Your projects stay on this computer. Run <a href={installer} class="link-inline">the .exe installer</a> again and they
+        are right where you left them.
       </p>
       <div class="anim-fade-up mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4" style="--d: 210ms">
         <a href="/download" class="btn btn-primary">Download TaskForce</a>
@@ -33,7 +41,8 @@ import { LINKS } from "@/lib/site";
         </a>
       </div>
       <p class="t-small anim-fade-up mt-12 max-w-[34rem] text-muted-foreground" style="--d: 280ms">
-        To remove your projects as well, delete the <code>%APPDATA%\TaskForce</code> folder.
+        The Microsoft Store version won't show them: it keeps its projects in a folder of its own, which Windows erases with
+        it. To remove yours as well, delete the <code>%APPDATA%\TaskForce</code> folder.
       </p>
     </div>
   </section>

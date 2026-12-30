@@ -93,7 +93,7 @@ function sentence(verdict: Verdict, change: Change | null, stop: Stop): string {
   if (verdict.ok) {
     const holds = change === "hand" ? "Every hash still holds after your edit" : "Every hash holds";
     if (verdict.seal === "self") {
-      return `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against the key in TaskForce's comment on the pull request.`;
+      return `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against a key shown outside the file, such as the one in TaskForce's comment on the pull request.`;
     }
     if (verdict.seal === "none") return `${holds}, but the record is not sealed. What the verifier says, below, tells what that leaves to check.`;
     return `${holds}. What the verifier says, below, tells what its seal is worth.`;

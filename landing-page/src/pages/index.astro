@@ -83,7 +83,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can an agent break things on my computer?",
-    a: "Each run works in its own copy, on its own branch, under your rules. What they don't allow, like a command they don't know, waits for you to allow or refuse it, and is refused if you don't answer. The agent never runs the project's scripts: TaskForce runs the tests. Agents never delete anything in TaskForce, and nothing is merged without you.",
+    a: "Each run works in its own copy, on its own branch, under your rules. What they don't cover, like installing a package, waits for you to allow or refuse it, and is refused if you don't answer. The agent can't run the project's npm scripts, tests included: TaskForce runs the tests. Agents never delete anything in TaskForce, and nothing is merged without you.",
     link: { label: "How agents work", href: "/agents" },
   },
   {
@@ -154,7 +154,7 @@ const FAQ: FaqItem[] = [
       <div class="duo grid gap-2.5 p-2.5 lg:grid-cols-[1fr_1.08fr]" data-reveal>
         <div class="flex flex-col items-start justify-center px-5 py-9 sm:px-9 sm:py-12 lg:py-16 lg:pr-10">
           <h2 class="t-h2" data-words>
-            <span class="block">Every mission leaves a record.</span>
+            <span class="block">Every Claude Code mission leaves a record.</span>
             <span class="t-word block">Anyone can check it.</span>
           </h2>
           <p class="t-lead mt-6 max-w-lg">
@@ -239,7 +239,7 @@ const FAQ: FaqItem[] = [
       <div class="mt-14 grid gap-x-6 gap-y-12 sm:mt-16 md:grid-cols-3">
         <BentoCard
           title="Allow or refuse"
-          text="What your rules don't allow, like a command they don't know, waits for your answer. No answer in 10 minutes means no."
+          text="What your rules don't cover, like installing a package, waits for your answer. No answer in 10 minutes means no."
           art="approve"
           tone="yellow"
         />

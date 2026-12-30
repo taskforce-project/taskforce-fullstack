@@ -40,7 +40,7 @@ const STAGES: Stage[] = [
   },
   {
     title: "It works on its own branch",
-    text: "Claude Code works in a separate copy of your repository, so your checkout is never touched. What your rules don't allow waits for your answer, and no answer in 10 minutes means no.",
+    text: "Claude Code works in a separate copy of your repository, so your checkout is never touched. What your rules don't cover waits for your answer, and no answer in 10 minutes means no.",
     big: "3",
     note: "files changed",
     chip: (
@@ -57,7 +57,7 @@ const STAGES: Stage[] = [
   },
   {
     title: "TaskForce runs the tests",
-    text: "The app runs your project's tests itself. By default, the agent can't run your project's scripts.",
+    text: "The app runs your project's tests itself. By default, the agent can't run your project's npm scripts, tests included.",
     big: "12/12",
     note: "tests passed",
     chip: (
