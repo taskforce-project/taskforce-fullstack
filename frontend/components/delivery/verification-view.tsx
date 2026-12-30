@@ -32,8 +32,11 @@ type Texts = typeof CONSTANTS_EN.verification
 /** Au-delà, le résumé de l'agent se replie : la page ne le coupe pas dans une boîte qui défile (R161 M2). */
 const SUMMARY_FOLD = 6
 
-/** Un texte de l'agent dans une liste : à part, comme son résumé. */
-const AGENT_ITEM = "w-fit rounded bg-block-soft px-1.5 font-mono text-xs"
+/** Un texte de l'agent dans une liste : à part, comme son résumé ; un long nom passe à la ligne, jamais hors de la page. */
+const AGENT_ITEM = "w-fit max-w-full [overflow-wrap:anywhere] rounded bg-block-soft px-1.5 font-mono text-xs"
+
+/** Le bouton d'un dépliant : son focus se voit au clavier. */
+const FOLD_BUTTON = "w-fit rounded-sm text-xs text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 const TONE: Record<NonNullable<Line["tone"]>, string> = {
   muted: "text-xs text-muted-foreground",
@@ -94,25 +97,42 @@ function AgentSummary({ blocks, t }: Readonly<{ blocks: readonly Block[]; t: Tex
   )
 }
 
-/** Une longue liste (les fichiers) : les premières lignes, les autres à un clic (R161 M1). */
+/**
+ * Une ligne d'une liste. Un texte de l'agent seul sur sa ligne (un nom de fichier, une action refusée) : marqué comme le sien,
+ * isolé (`bdi`), les mots de TaskForce après lui, à part.
+ */
+function ListItem({ line }: Readonly<{ line: Line }>) {
+  if (line.tone !== "agent") return <li className={cn("break-words", line.tone && TONE[line.tone])}><LineText line={line} /></li>
+  if (!line.note) return <li data-agent="true" className={AGENT_ITEM}><LineText line={line} /></li>
+  return (
+    <li className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span data-agent="true" className={AGENT_ITEM}><bdi><LineText line={line} /></bdi></span>
+      <span className={TONE.muted}>{line.note}</span>
+    </li>
+  )
+}
+
+/**
+ * Une longue liste (les fichiers) : les premières lignes, puis le bouton, puis les autres, cachées jusqu'au clic (R161 M1) ;
+ * le bouton reste à sa place, et son focus avec lui.
+ */
 function FoldedList({ list, t }: Readonly<{ list: NonNullable<Line["list"]>; t: Texts }>) {
   const [all, setAll] = useState(false)
   const id = useId()
-  const shown = all ? list.lines : list.lines.slice(0, list.fold)
+  const first = list.lines.slice(0, list.fold)
+  const rest = list.lines.slice(list.fold)
   return (
-    <div className="flex flex-col gap-0.5">
-      <ul id={id} className="flex flex-col gap-0.5">
-        {shown.map((line, i) => (
-          // Un texte de l'agent seul sur sa ligne (un nom de fichier qu'il a lu) : marqué comme le sien.
-          <li key={i} data-agent={line.tone === "agent" ? "true" : undefined}
-            className={cn("break-words", line.tone === "agent" ? AGENT_ITEM : line.tone && TONE[line.tone])}><LineText line={line} /></li>
-        ))}
-      </ul>
-      {list.lines.length > list.fold && (
-        <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)}
-          className="w-fit text-xs text-foreground underline underline-offset-2">
-          {all ? t.showFewerFiles : list.show}
-        </button>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      {first.length > 0 && <ul className="flex flex-col gap-0.5">{first.map((line, i) => <ListItem key={i} line={line} />)}</ul>}
+      {rest.length > 0 && (
+        <>
+          <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)} className={FOLD_BUTTON}>
+            {all ? (list.hide ?? t.showFewerFiles) : list.show}
+          </button>
+          <ul id={id} hidden={!all} className="flex flex-col gap-0.5">
+            {rest.map((line, i) => <ListItem key={i} line={line} />)}
+          </ul>
+        </>
       )}
     </div>
   )

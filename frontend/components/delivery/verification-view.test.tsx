@@ -134,13 +134,46 @@ describe("VerificationView", () => {
 
     const read = screen.getByRole("region", { name: t.sections.read })
     fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
-    expect(within(read).getByText("Claude Code read 2 files of its copy with its reading tool. Their names are as the agent wrote them.")).toBeInTheDocument()
-    expect(within(read).queryByText("src/results.js")).toBeNull()
-    fireEvent.click(within(read).getByRole("button", { name: "Show the 2 files it read" }))
+    expect(within(read).getByText(/^Claude Code opened 2 files of its copy of the repository with its file-reading tool\./)).toBeInTheDocument()
+    // Repliée : le bouton d'abord, la liste cachée après lui, jamais une liste vide.
+    const button = within(read).getByRole("button", { name: "Show the 2 files it opened" })
+    const list = document.getElementById(button.getAttribute("aria-controls") ?? "")
+    expect(list?.tagName).toBe("UL")
+    expect(list).not.toBeVisible()
+    expect(button.compareDocumentPosition(list as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(button.parentElement?.querySelectorAll("ul:empty")).toHaveLength(0)
+    expect(within(read).getByText("src/results.js")).not.toBeVisible()
+    fireEvent.click(button)
+    expect(within(read).getByText("src/results.js")).toBeVisible()
+    // Le bouton reste à sa place, son focus avec lui, et dit ce qu'il fait.
+    expect(button).toHaveTextContent(t.showFewerFiles)
+    expect(button).toHaveAttribute("aria-expanded", "true")
+    expect(button).toHaveClass("focus-visible:ring-2")
     const name = within(read).getByText("src/results.js").closest("li")
     expect(name).toHaveAttribute("data-agent", "true")
-    expect(name).toHaveClass("font-mono")
+    // Un long nom passe à la ligne, jamais hors de la page.
+    expect(name).toHaveClass("font-mono", "max-w-full", "[overflow-wrap:anywhere]")
     expect(within(read).getByText("U+202E")).toHaveClass("text-ink-yellow")
+  })
+
+  it("une action refusée se nomme sous le compte : le texte de l'agent marqué, la raison de TaskForce à part ; au-delà de cinq, repliées", async () => {
+    const refused = (i: number) => ({ type: "action.decided", actor: { kind: "rule", id: "no-agent-gh" }, data: { kind: "decision",
+      tool: "Bash", effect: "deny", text: `gh issue view ${i} --repo acme/${"web".repeat(60)}`, facts: [{ action: "shell", actor: "agent", command: "gh" }] } })
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme", agent: { kind: "claude-code" } } },
+      ...[1, 2, 3, 4, 5, 6].map(refused),
+    ], { format: "taskforce-evidence/2", rules: { rules: [{ id: "no-agent-gh", class: "irreversible", reason: "The GitHub CLI acts outside the copy." }] } }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const section = screen.getByRole("region", { name: t.sections.classification })
+    fireEvent.click(within(section).getByRole("button", { name: `Show the details of ${t.sections.classification}` }))
+    const button = within(section).getByRole("button", { name: "Show the 6 refused actions" })
+    fireEvent.click(button)
+    expect(button).toHaveTextContent("Hide the refused actions")
+    const chip = within(section).getByText(/^gh issue view 1 --repo/).closest("[data-agent='true']")
+    expect(chip).toHaveClass("max-w-full", "[overflow-wrap:anywhere]")
+    expect(chip?.parentElement?.lastElementChild).toHaveTextContent("event 2, refused by the rule “The GitHub CLI acts outside the copy”")
+    expect(chip?.parentElement?.lastElementChild).not.toHaveAttribute("data-agent")
   })
 
   it("R159 de #598, M1 : un nom tout en cyrillique, de la liste large, se marque lettre par lettre sous .com", async () => {
@@ -255,10 +288,12 @@ describe("VerificationView", () => {
 
     const changed = screen.getByRole("region", { name: t.sections.changed })
     fireEvent.click(within(changed).getByRole("button", { name: `Show the details of ${t.sections.changed}` }))
-    const agent = document.querySelectorAll("[data-agent='true']")
-    expect(agent).toHaveLength(1)
-    expect(agent[0]?.textContent).toContain("What I did")
-    expect(agent[0]?.textContent).not.toMatch(/##|`/)
+    // Le résumé de l'agent, et le nom du fichier qu'il a changé, chacun marqué comme le sien.
+    const agent = [...document.querySelectorAll("[data-agent='true']")].map((node) => node.textContent ?? "")
+    expect(agent).toHaveLength(2)
+    expect(agent[0]).toBe("src/components/footer.tsx")
+    expect(agent[1]).toContain("What I did")
+    expect(agent[1]).not.toMatch(/##|`/)
     expect(within(changed).getByRole("link", { name: "https://github.com/acme/website/pull/212" }))
       .toHaveAttribute("href", "https://github.com/acme/website/pull/212")
     expect(document.body.textContent).not.toMatch(/complian|conforme|Checked off|Class of the change/i)
@@ -269,11 +304,11 @@ describe("VerificationView", () => {
     await screen.findByText(/^Checked in this app on/)
 
     const changed = screen.getByRole("region", { name: t.sections.changed })
-    expect(within(changed).getByText("src/file-9.ts", { exact: false })).toBeInTheDocument()
-    expect(within(changed).queryByText("src/file-11.ts", { exact: false })).not.toBeInTheDocument()
+    expect(within(changed).getByText("src/file-9.ts", { exact: false })).toBeVisible()
+    expect(within(changed).getByText("src/file-11.ts", { exact: false })).not.toBeVisible()
     const files = within(changed).getByRole("button", { name: "Show all 12 files" })
     fireEvent.click(files)
-    expect(within(changed).getByText("src/file-11.ts", { exact: false })).toBeInTheDocument()
+    expect(within(changed).getByText("src/file-11.ts", { exact: false })).toBeVisible()
     expect(within(changed).getByRole("button", { name: t.showFewerFiles })).toHaveAttribute("aria-expanded", "true")
 
     fireEvent.click(within(changed).getByRole("button", { name: `Show the details of ${t.sections.changed}` }))

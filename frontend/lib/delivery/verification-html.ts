@@ -104,7 +104,11 @@ function folded(summary: string, content: string, printed: string): string {
 }
 
 function lineHtml(line: Line): string {
-  // Un texte de l'agent seul sur sa ligne (un nom de fichier qu'il a lu) : marqué comme le sien, sans mot de TaskForce.
+  // Un texte de l'agent seul sur sa ligne (un nom de fichier, une action refusée) : marqué comme le sien, isolé, les mots de
+  // TaskForce après lui, à part.
+  if (line.tone === "agent" && line.note) {
+    return `<p><span class="agent" data-agent="true"><bdi>${lineText(line)}</bdi></span> <span class="muted">${escapeHtml(line.note)}</span></p>`
+  }
   const cls = line.tone === "agent" ? ` class="agent" data-agent="true"` : line.tone ? ` class="${line.tone}"` : ""
   // Un long texte du dossier (la description, le brief) se replie sous sa ligne.
   if (line.body) {

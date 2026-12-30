@@ -160,6 +160,20 @@ export interface PageFloorExit {
 }
 
 /**
+ * 3. Une action refusée : ce que l'agent voulait faire, dans ses mots (`what`, nul pour une action de TaskForce lui-même,
+ * que son outil dit), et ce qui l'a refusée : une règle, un plafond de TaskForce, ou une personne.
+ */
+export interface PageRefusal {
+  readonly seq: number
+  readonly what: string | null
+  readonly tool: string | null
+  readonly by: "rule" | "tooLong" | "gitSettings" | "person"
+  readonly rule: PageRule | null
+  readonly ruleId: string | null
+  readonly who: Who | null
+}
+
+/**
  * 3. La classe : TaskForce ne calcule pas encore de classe sur le changement lui-même (R210) ; la page nomme les règles qui
  * ont jugé sa sortie de la copie (la branche poussée, la pull request ouverte), et l'action la plus lourde de la mission,
  * sous ce nom-là.
@@ -175,6 +189,8 @@ export interface PageClass {
   readonly judged: number
   readonly asked: number
   readonly refused: number
+  /** Les refus, nommés ; une lecture de fichier ou du web refusée se nomme déjà en rubrique 2. */
+  readonly refusals: readonly PageRefusal[]
 }
 
 /** Une vérification : ce qui a été vérifié, son résultat, qui ou quoi l'a vérifié, l'empreinte de sa preuve. */
@@ -298,6 +314,17 @@ export interface PageTestsYes {
   readonly decisionSeq: number | null
   readonly kept: boolean | null
   readonly earlier: { readonly run: number | null; readonly issue: string | null; readonly at: string | null } | null
+  /**
+   * Le dossier contredit ce oui plus ancien : cette mission a aussi demandé ce oui (`asked`, l'événement de la demande), ou ce
+   * oui viendrait de cette mission même (`sameMission`). Nul sinon.
+   */
+  readonly disagrees: { readonly asked: number | null; readonly sameMission: boolean } | null
+}
+
+/** 4. Des tests qui ne comptent pas comme une vérification : ce qui a tourné, et leur résultat, que la rubrique dit quand même. */
+export interface PageUncountedTests {
+  readonly label: string
+  readonly result: "passed" | "failed"
 }
 
 /** Une décision d'une personne, ou de ce qui en tient lieu (une demande échue, la fusion sur GitHub). */
@@ -463,6 +490,8 @@ export interface VerificationPage {
   readonly decisions: readonly PageDecision[]
   /** Sous quel oui les tests ont tourné, selon le runner ; nul quand le dossier ne le dit pas. */
   readonly testsYes: PageTestsYes | null
+  /** Des tests qui ont tourné sans compter comme une vérification ; nul sinon. */
+  readonly uncountedTests: PageUncountedTests | null
   /** La décision de fin : la dernière sur le résultat ; nulle tant que personne n'a tranché. */
   readonly end: PageDecision | null
   readonly model: PageModel
@@ -519,7 +548,7 @@ const GIT_SETTINGS = "cap:git-settings"
  * Les outils par lesquels le runner nomme ce que TaskForce fait lui-même : le départ de la mission, la poussée, la pull
  * request. Jamais le nom d'un outil de l'agent (`Bash`, `Read`, `mcp__...`).
  */
-const TASKFORCE_TOOLS: ReadonlySet<string> = new Set(["mission.start", "git push", "gh pr create"])
+export const TASKFORCE_TOOLS: ReadonlySet<string> = new Set(["mission.start", "git push", "gh pr create"])
 
 /** Ce que demande le runner avant de lancer les tests du projet (`approvals.ts` du runner) : l'outil de sa demande. */
 export const PROJECT_TESTS = "Run the project's tests"
@@ -803,7 +832,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       }
     }
   }
-  const pageClass: PageClass = {
+  const pageClass: Omit<PageClass, "refusals"> = {
     exits,
     floorExits,
     heaviest: top.value,
@@ -899,6 +928,30 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       : { kind: "allowed" }
     fileReads.push({ seq: e.seq, path, decision, outside: facts.some((f) => f.action === undefined) })
   }
+  // 3. Ce qui a été refusé, nommé : ce que l'agent voulait faire, dans ses mots, et ce qui l'a refusé. Une lecture de fichier ou
+  // du web refusée se nomme déjà en rubrique 2 ; une sortie de TaskForce refusée se dit par son outil.
+  const refusals: PageRefusal[] = []
+  for (const e of events) {
+    const d = data(e)
+    if (e.type === "exit.result" && d.effect === "deny") {
+      refusals.push({ seq: e.seq, what: null, tool: str(d.tool), by: "rule", rule: ruleOf(str(d.rule)), ruleId: str(d.rule), who: null })
+      continue
+    }
+    if (e.type !== "action.decided" || d.kind !== "decision" || e.actor.kind !== "rule") continue
+    const facts = Array.isArray(d.facts) ? d.facts.filter(isObj) : []
+    const action = str(facts[0]?.action)
+    if (action === "file.read" || action === "web.search" || action === "web.fetch") continue
+    const tool = str(d.tool)
+    const ours = tool !== null && TASKFORCE_TOOLS.has(tool)
+    const what = ours ? null : str(d.text) ?? str(facts[0]?.command) ?? str(facts[0]?.path) ?? str(facts[0]?.query)
+    const answer = typeof d.approval === "number" ? answers.get(d.approval) : undefined
+    if (d.effect === "deny") {
+      const by = TOO_LONG.has(e.actor.id) ? "tooLong" as const : e.actor.id === GIT_SETTINGS ? "gitSettings" as const : "rule" as const
+      refusals.push({ seq: e.seq, what, tool, by, rule: ruleOf(e.actor.id), ruleId: e.actor.id, who: null })
+    } else if (d.effect === "ask" && answer?.answer === "DENIED") {
+      refusals.push({ seq: e.seq, what, tool, by: "person", rule: null, ruleId: e.actor.id, who: answer.who })
+    }
+  }
   const fromTaskForce = originCheck(String(file.format), events)
   const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads,
     commands, taskforce: fromTaskForce.reads?.tools ?? null, unsaid: fromTaskForce.unsaid, files: fileReads }
@@ -910,6 +963,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const running = started !== undefined && ended === undefined && predicate === null && endMissing(events) === null
   const checks: PageCheck[] = []
   const notChecked: NotChecked[] = []
+  let uncountedTests: PageUncountedTests | null = null
   const tests = events.filter((e) => e.type === "test.result")
   const lastTest = tests.at(-1)
   const t = lastTest ? data(lastTest) : null
@@ -925,6 +979,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       // changé. Le résultat ne compte pas non plus.
       // La branche a changé ce qui dit comment ses tests tournent : leur résultat ne compte pas comme une vérification.
       notChecked.push({ kind: "testsOwnDefinition", paths: ownDefinition })
+      uncountedTests = { label: str(t.command) ?? str(t.tool) ?? "tests", result: t.passed === true ? "passed" : "failed" }
     } else {
       checks.push({ what: "tests", label: str(t.command) ?? str(t.tool) ?? "tests", result: t.passed === true ? "passed" : "failed",
         by: "runner", proof: output ? str(output.sha256) : null, passedCount: num(t.passedCount), total: num(t.total),
@@ -1029,12 +1084,18 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const earlier = t && isObj(t.allowedEarlier) ? t.allowedEarlier : null
   const testsAsk = lastTest ? [...decisions].reverse().find((d) => d.kind === "approval" && d.decision === "ALLOWED" && d.askedBy === "runner"
     && d.tool === PROJECT_TESTS && d.seq < lastTest.seq) : undefined
+  // Un oui plus ancien que le dossier contredit : cette mission a aussi demandé ce oui (la demande, comme le vérificateur), ou il
+  // viendrait d'elle.
+  const askedToo = events.find((e) => e.type === "action.decided" && e.actor.kind === "server" && data(e).askedBy === "runner"
+    && data(e).tool === PROJECT_TESTS)
+  const sameMission = earlier !== null && num(earlier.run) !== null && num(earlier.run) === num(s.mission)
   const testsYes: PageTestsYes | null = earlier ? {
     decisionSeq: null,
     kept: null,
     earlier: { run: num(earlier.run), issue: str(earlier.issue) !== null && ISSUE_KEY.test(String(earlier.issue)) ? String(earlier.issue) : null,
       at: str(earlier.at) !== null && INSTANT.test(String(earlier.at)) ? String(earlier.at) : null },
-  } : t && typeof t.kept === "boolean" && testsAsk ? { decisionSeq: testsAsk.seq, kept: t.kept, earlier: null } : null
+    disagrees: askedToo || sameMission ? { asked: askedToo?.seq ?? null, sameMission } : null,
+  } : t && typeof t.kept === "boolean" && testsAsk ? { decisionSeq: testsAsk.seq, kept: t.kept, earlier: null, disagrees: null } : null
 
   // 7. Le modèle.
   const agentNote = notes("agent").at(-1)
@@ -1124,11 +1185,12 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     request: pageRequest,
     reading,
     changes,
-    classOf: pageClass,
+    classOf: { ...pageClass, refusals },
     checks,
     notChecked,
     decisions,
     testsYes,
+    uncountedTests,
     end: final,
     model,
     record,
