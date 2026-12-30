@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>TaskForce is a free, open source desktop app to hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.</b><br />
-  Agents work on their own branch, ask before anything risky, and never merge without you.
+  Each mission Claude Code runs leaves that record. Agents work on their own branch, ask before anything risky, and never merge without you.
 </p>
 
 <p align="center">
@@ -58,11 +58,11 @@ TaskForce puts the plan, the project's memory and the agents in one app, on your
 
 1. **Write the issue.** Plan it on the board or in a cycle. The decisions kept in your notes travel with it.
 2. **Assign it to an agent.** Pick Claude Code or GitHub Copilot in the assignee menu, the way you assign a teammate.
-3. **Answer when it asks.** The run shows up live on the issue. What the rules don't cover, such as a command they
-   don't know, waits for you to allow or deny it, and is denied after ten minutes without an answer.
-4. **Review the pull request.** Once the agent is done, TaskForce runs the project's tests, if you accepted their
-   command on this computer. It then pushes the agent's branch and opens the pull request, under your rules. Nothing is
-   merged without you.
+3. **Answer when it asks.** A Claude Code run shows up live on the issue. What the rules don't cover, such as
+   installing a package, waits for you to allow or refuse it, and is refused after ten minutes without an answer.
+4. **Review the pull request.** Once Claude Code is done, TaskForce runs the project's tests, if you accepted their
+   command on this computer. It then pushes the agent's branch and opens the pull request, under your rules. Copilot
+   opens its own. Nothing is merged without you.
 
 ## A look inside
 
@@ -121,9 +121,10 @@ working.
   repository's releases for a new version, and downloads its speech model once from Hugging Face. Every other one is
   something you set up. The app sends no usage data.
 - **Secrets stay in your system's keychain.** API keys and tokens are never stored in plain text.
-- **Agents run inside fixed limits.** Each run works on its own branch. By default, reading, editing and committing in
-  its copy are allowed, a command the rules don't know waits for your approval, and running the project's scripts or
-  pushing is always refused. Agents never delete anything in TaskForce. Missions don't start on public repositories yet.
+- **Agents run inside fixed limits.** Each run works on its own branch. By default, Claude Code may read, edit and
+  commit in its copy. What the rules don't cover, such as installing a package, waits for your approval. It can't push,
+  or run the project's npm scripts, tests included. Agents never delete anything in TaskForce. Missions don't start on
+  public repositories yet.
 - **Your data is copied before an update changes it.** The app keeps the three most recent copies of its database.
 
 The full picture, connection by connection, is on the [security page](https://taskforce-project.fr/security).
