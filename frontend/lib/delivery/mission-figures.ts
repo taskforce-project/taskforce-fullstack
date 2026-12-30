@@ -31,11 +31,12 @@ function changedFiles(changes: FigureFacts["changes"]): number | null {
 }
 
 /**
- * Les tests passés, sur combien : seulement quand leur sortie donne les deux nombres. Des tests d'avant un fichier remis en
- * arrière ne disent rien de ce qui reste : pas de nombre.
+ * Les tests passés, sur combien : seulement quand ils ont réussi et que leur sortie donne les deux nombres. Un essai en échec
+ * n'a pas de nombre : « 45/48 tests passed » démentirait la ligne d'à côté, et ce qui manque n'a pas toujours échoué (des tests
+ * sautés comptent aussi). Des tests d'avant un fichier remis en arrière ne disent rien de ce qui reste : pas de nombre non plus.
  */
 function testsPassed(tests: FigureFacts["run"]["tests"], t: FigureTexts): MissionFigure | null {
-  if (!tests?.ran || tests.stale || tests.passedCount == null || tests.total == null || tests.total === 0) return null
+  if (!tests?.ran || !tests.passed || tests.stale || tests.passedCount == null || tests.total == null || tests.total === 0) return null
   if (tests.passedCount === tests.total) return counted(tests.total, "tests", t)
   return { value: `${tests.passedCount}/${tests.total}`, caption: t.tests.many, unit: t.tests.unitMany }
 }

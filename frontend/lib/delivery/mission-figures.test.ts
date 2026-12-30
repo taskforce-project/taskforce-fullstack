@@ -48,8 +48,10 @@ describe("missionFigure", () => {
   it.each([
     ["all of them", tests(), { value: "48", caption: "tests passed", unit: "tests" }],
     ["one test", tests({ passedCount: 1, total: 1 }), { value: "1", caption: "test passed", unit: "test" }],
-    ["some of them", tests({ passed: false, passedCount: 45 }), { value: "45/48", caption: "tests passed", unit: "tests" }],
-    ["none of them", tests({ passed: false, passedCount: 0 }), { value: "0/48", caption: "tests passed", unit: "tests" }],
+    ["a success with skipped tests", tests({ passedCount: 45 }), { value: "45/48", caption: "tests passed", unit: "tests" }],
+    ["a failure", tests({ passed: false, passedCount: 45 }), null],
+    ["a failure of them all", tests({ passed: false, passedCount: 0 }), null],
+    ["a failure though every test passed", tests({ passed: false }), null],
     ["an unknown count", tests({ passedCount: null, total: null }), null],
     ["tests that did not run", tests({ ran: false }), null],
     ["tests older than the files", tests({ stale: true }), null],
