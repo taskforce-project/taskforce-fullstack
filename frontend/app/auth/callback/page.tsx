@@ -150,7 +150,7 @@ function OAuthCallbackInner() {
   if (erreur) {
     return (
       <div className="auth-panel text-center">
-        <AlertCircle className="mx-auto h-8 w-8" style={{ color: "var(--accent-red)" }} />
+        <AlertCircle className="mx-auto h-8 w-8 text-ink-red" />
         <h1 className="auth-title mt-3">{t.auth.ui.callbackFailedTitle}</h1>
         <p className="auth-subtitle">{erreur}</p>
         {/* Le bouton suit le refus : sans compte, on s'inscrit par son adresse (GitHub et Google n'en créent pas) ;

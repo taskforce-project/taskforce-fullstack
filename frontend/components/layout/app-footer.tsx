@@ -30,8 +30,8 @@ export function AppFooter({ bleed = true }: AppFooterProps) {
   return (
     <footer
       className={cn(
-        "flex shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-6 py-2 text-2xs text-muted-foreground md:px-8",
-        bleed && "-mx-6 -mb-6 mt-auto md:-mx-8 md:-mb-8"
+        "flex shrink-0 items-center justify-between gap-3 bg-background px-6 py-2 text-2xs text-muted-foreground md:px-8",
+        bleed && "-mx-6 -mb-6 mt-auto border-t border-border md:-mx-8 md:-mb-8"
       )}
     >
       <span className="truncate" title={versionTitle}>© {year} TaskForce · {version}</span>

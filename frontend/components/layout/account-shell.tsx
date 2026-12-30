@@ -1,8 +1,7 @@
 "use client"
 
-import Image from "next/image"
-
 import { AppFooter } from "@/components/layout/app-footer"
+import { BrandMark } from "@/components/ui/brand-mark"
 import { Button } from "@/components/ui/button"
 import { SITE_URL } from "@/lib/config/urls"
 import { useAuth } from "@/lib/contexts/auth-context"
@@ -21,13 +20,7 @@ export function AccountShell({ children }: Readonly<{ children: React.ReactNode 
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <a href={SITE_URL} className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-foreground">
-          <Image
-            src="/assets/logo/logo_taskforce_tp.png"
-            alt=""
-            width={48}
-            height={32}
-            className="h-6 w-auto dark:invert"
-          />
+          <BrandMark />
           {t.name}
         </a>
         <div className="flex items-center gap-2">

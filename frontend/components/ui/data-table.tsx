@@ -175,25 +175,28 @@ export function DataTable<T>({
                     key={col.key}
                     className={cn("text-xs font-medium text-muted-foreground", alignClass(col.align), col.className)}
                   >
-                    <button
-                      type="button"
-                      disabled={!sortable}
-                      onClick={sortable ? () => toggleSort(col.key) : undefined}
-                      className={cn(
-                        "inline-flex items-center gap-1.5",
-                        col.align === "right" && "flex-row-reverse",
-                        sortable && "transition-colors hover:text-foreground",
-                        !sortable && "cursor-default"
-                      )}
-                    >
-                      {col.icon}
-                      <span>{col.header}</span>
-                      {sortable && (
-                        active
+                    {/* Un bouton seulement là où l'on trie : une colonne d'actions, sans titre, en faisait un bouton sans nom. */}
+                    {sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col.key)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 transition-colors hover:text-foreground",
+                          col.align === "right" && "flex-row-reverse",
+                        )}
+                      >
+                        {col.icon}
+                        <span>{col.header}</span>
+                        {active
                           ? (sort!.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)
-                          : <ChevronsUpDown className="size-3 opacity-40" />
-                      )}
-                    </button>
+                          : <ChevronsUpDown className="size-3 opacity-40" />}
+                      </button>
+                    ) : (
+                      <span className={cn("inline-flex items-center gap-1.5", col.align === "right" && "flex-row-reverse")}>
+                        {col.icon}
+                        <span>{col.header}</span>
+                      </span>
+                    )}
                   </TableHead>
                 )
               })}

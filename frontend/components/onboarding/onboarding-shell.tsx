@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import { Check, Menu } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { desktopBridge, IS_DESKTOP, isLocalAddress } from "@/lib/desktop";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useFocusReturn } from "@/lib/hooks/use-focus-return";
+import { DESKTOP_TITLE_BAR_HEIGHT } from "@/components/layout/title-line";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   Sheet,
@@ -60,14 +61,12 @@ export interface OnboardingShellProps {
   readonly footer: React.ReactNode;
 }
 
-const LOGO_SRC = "/assets/logo/logo_taskforce_tp.png";
-
 /** Lockup de marque : le mark seul rendait mal en petit → on l'accompagne du mot « TaskForce ». */
 function BrandLockup() {
   return (
-    <div className="flex items-center gap-2.5">
-      <Image src={LOGO_SRC} alt="" width={144} height={94} priority className="h-9 w-auto dark:invert" />
-      <span className="text-lg font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
+    <div className="flex items-center gap-2">
+      <BrandMark priority />
+      <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
     </div>
   );
 }
@@ -81,7 +80,7 @@ function StepBadge({ n, done, isCurrent }: { readonly n: number; readonly done: 
         done
           ? "bg-tint-green text-ink-green"
           : isCurrent
-            ? "bg-primary text-primary-foreground"
+            ? "bg-primary-foreground text-primary"
             : "bg-block text-muted-foreground"
       )}
     >
@@ -103,16 +102,16 @@ export function OnboardingShell({
   const focusReturn = useFocusReturn(menuOpen);
   const theme = usePreferencesStore((s) => s.theme);
 
-  // App desktop : la barre du haut (56 px) sert de barre de titre, les boutons du système s'y posent à droite.
+  // App desktop : la barre du haut, à la hauteur de celle de l'app, sert de barre de titre, les boutons du système s'y posent à droite.
   useEffect(() => {
-    desktopBridge()?.setTitleBarTheme?.(theme === "dark", 56);
+    desktopBridge()?.setTitleBarTheme?.(theme === "dark", DESKTOP_TITLE_BAR_HEIGHT);
   }, [theme]);
 
   return (
     <SidebarProvider className="h-svh">
       {/* ── Sidebar RÉELLE de l'app (desktop) : marque · étapes · compte ───────────── */}
-      <Sidebar collapsible="none" className="max-md:hidden border-r border-sidebar-border">
-        <SidebarHeader className={cn("h-14 justify-center border-b border-sidebar-border px-4 py-0", IS_DESKTOP && "desktop-drag")}>
+      <Sidebar collapsible="none" className="bg-transparent max-md:hidden">
+        <SidebarHeader className={cn("h-11 justify-center px-4 py-0", IS_DESKTOP && "desktop-drag")}>
           <BrandLockup />
         </SidebarHeader>
 
@@ -143,7 +142,7 @@ export function OnboardingShell({
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="h-16 justify-center border-t border-sidebar-border px-2 py-0">
+        <SidebarFooter className="h-16 justify-center px-2 py-0">
           {/* Miroir visuel de NavUser (compte en bas), non interactif : rien à naviguer pendant le setup. */}
           <div className="flex items-center gap-2 rounded-md p-2">
             <UserAvatar email={account.email} name={account.name} avatarUrl={account.avatarUrl} className="size-8" />
@@ -159,9 +158,9 @@ export function OnboardingShell({
       {/* ── Menu MOBILE : les mêmes étapes en overlay (n'occupe pas la place du contenu) ─── */}
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
-          <SheetHeader className="h-14 shrink-0 justify-center border-b border-sidebar-border px-4 py-0">
+          <SheetHeader className="h-14 shrink-0 justify-center px-4 py-0">
             <SheetTitle className="flex items-center gap-2.5 text-left text-base">
-              <Image src={LOGO_SRC} alt="" width={96} height={62} className="h-6 w-auto dark:invert" />
+              <BrandMark />
               TaskForce
             </SheetTitle>
             <SheetDescription className="sr-only">Onboarding steps and your account.</SheetDescription>
@@ -190,9 +189,9 @@ export function OnboardingShell({
                     className={cn(
                       "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
                       isCurrent
-                        ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                        ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground"
                         : reachable
-                          ? "text-sidebar-foreground hover:bg-sidebar-accent/50"
+                          ? "text-sidebar-foreground hover:bg-sidebar-accent"
                           : "cursor-default text-subtle"
                     )}
                   >
@@ -204,7 +203,7 @@ export function OnboardingShell({
             </nav>
           </div>
 
-          <div className="flex h-16 shrink-0 flex-col justify-center border-t border-sidebar-border px-2 py-0">
+          <div className="flex h-16 shrink-0 flex-col justify-center px-2 py-0">
             <div className="flex items-center gap-2 p-2">
               <UserAvatar email={account.email} name={account.name} avatarUrl={account.avatarUrl} className="size-8" />
               <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
@@ -217,8 +216,8 @@ export function OnboardingShell({
       </Sheet>
 
       {/* ── Canevas principal : topbar · contenu centré · footer ──────────────────── */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        <header className={cn("flex h-14 shrink-0 items-center border-b border-border px-4 md:px-6", IS_DESKTOP && "desktop-titlebar")}>
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:m-2 md:ml-0 md:rounded-xl md:shadow-raised">
+        <header className={cn("flex h-11 shrink-0 items-center px-4 md:px-6", IS_DESKTOP && "desktop-titlebar")}>
           {/* Mobile : bouton MENU (libellé = étape courante) qui ouvre les étapes en overlay. */}
           <button
             type="button"
@@ -249,8 +248,8 @@ export function OnboardingShell({
           </div>
         </div>
 
-        {/* Footer ancré - même hauteur que la barre profil pour que les bordures s'alignent. */}
-        <div className="flex h-16 shrink-0 items-center border-t border-border px-5 sm:px-6 md:px-10">
+        {/* Footer ancré : les gestes restent à la même place d'une étape à l'autre. */}
+        <div className="flex h-16 shrink-0 items-center px-5 sm:px-6 md:px-10">
           <div className="mx-auto flex w-full max-w-2xl items-center justify-between">{footer}</div>
         </div>
       </main>

@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
 import {
@@ -12,6 +11,7 @@ import {
 import { PaneLink } from "@/components/layout/pane-link"
 import { NavUser } from "@/components/layout/sidebar/nav-user"
 import { RunDot, WorkDot } from "@/components/layout/work-dot"
+import { BrandMark } from "@/components/ui/brand-mark"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
 import { ProjectIcon } from "@/components/ui/project-icon"
@@ -56,7 +56,6 @@ import { liveRuns, runLabel, type WorkState } from "@/lib/window/missions"
 import { PROGRESS, boardPath, paneOf } from "@/lib/window/pane"
 import { unreadMentions, waitingCount } from "@/lib/window/waiting"
 
-const LOGO_SRC = "/assets/logo/logo_taskforce_tp.png"
 /** Les conversations montrées sous un projet, puis sans projet, avant « N more ». */
 const UNDER_PROJECT = 5
 const LOOSE = 10
@@ -256,10 +255,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       <nav aria-label={t.sidebar} className="flex min-h-0 w-full flex-1 flex-col">
         {/* La marque, sur la hauteur de la ligne du haut ; dans l'app desktop, elle déplace la fenêtre. */}
         <SidebarHeader className={cn("h-11 flex-row items-center gap-2 px-4 py-0", IS_DESKTOP && "desktop-drag")}>
-          {/* Le dessin n'occupe que le tiers du milieu de son image : elle dépasse sa case, vide autour. */}
-          <span className="flex size-[18px] shrink-0 items-center justify-center">
-            <Image src={LOGO_SRC} alt="" width={612} height={408} className="h-10 w-auto max-w-none dark:invert" />
-          </span>
+          <BrandMark />
           <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
         </SidebarHeader>
 

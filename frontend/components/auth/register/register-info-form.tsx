@@ -103,12 +103,12 @@ export function SignupForm({
   const strengthLabel =
     strength >= 75 ? t.auth.ui.strengthStrong : strength >= STRENGTH_FLOOR ? t.auth.ui.strengthFair : t.auth.ui.strengthWeak;
 
-  const strengthColor =
+  const strengthTone =
     strength >= 75
-      ? "var(--accent-green)"
+      ? { bar: "bg-shape-green", word: "text-ink-green" }
       : strength >= STRENGTH_FLOOR
-        ? "var(--accent-orange)"
-        : "var(--accent-red)";
+        ? { bar: "bg-shape-yellow", word: "text-ink-yellow" }
+        : { bar: "bg-shape-red", word: "text-ink-red" };
 
   // Deux vérifications, une seule sollicitation de l'utilisateur. Turnstile juge le visiteur et le
   // fait mieux qu'une case à cocher : dès qu'il est actif, il la remplace à l'écran. Le défi signé
@@ -245,18 +245,14 @@ export function SignupForm({
             style={{ visibility: formData.password.length > 0 ? "visible" : "hidden" }}
           >
             <div
-              className="h-0.5 flex-1 overflow-hidden rounded-full"
-              style={{ background: "var(--fill-secondary)" }}
+              className="h-0.5 flex-1 overflow-hidden rounded-full bg-block"
             >
               <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${Math.min(strength, 100)}%`,
-                  background: strengthColor,
-                }}
+                className={cn("h-full rounded-full transition-all duration-300", strengthTone.bar)}
+                style={{ width: `${Math.min(strength, 100)}%` }}
               />
             </div>
-            <span className="text-2xs font-medium" style={{ color: strengthColor }}>
+            <span className={cn("text-2xs font-medium", strengthTone.word)}>
               {strengthLabel}
             </span>
           </div>
@@ -285,8 +281,7 @@ export function SignupForm({
             Le libellé dit ce qui est réellement vérifié - « je confirme » et non « prouvez-le » : le
             mécanisme filtre les envois automatisés, il ne prouve pas l'humanité. */}
         <div
-          className="mt-3 rounded-md border px-3 py-2"
-          style={{ borderColor: "var(--separator)", background: "var(--fill-tertiary)" }}
+          className="mt-3 rounded-md bg-block-soft px-3 py-2"
         >
           {/* Turnstile juge le VISITEUR (empreinte navigateur, réputation). Quand il est actif, il
               remplace la case à cocher : les deux poseraient la même question à l'utilisateur, et
@@ -308,8 +303,7 @@ export function SignupForm({
                 />
                 <label
                   htmlFor="isHuman"
-                  className="cursor-pointer text-xs font-medium select-none"
-                  style={{ color: "var(--label-secondary)" }}
+                  className="cursor-pointer text-xs font-medium text-muted-foreground select-none"
                 >
                   {t.auth.ui.notRobot}
                 </label>
@@ -323,10 +317,9 @@ export function SignupForm({
           <p
             className={
               afficheCaseACocher
-                ? "mt-1.5 pl-6 text-2xs leading-snug"
-                : "mt-2 text-2xs leading-snug"
+                ? "mt-1.5 pl-6 text-2xs leading-snug text-subtle"
+                : "mt-2 text-2xs leading-snug text-subtle"
             }
-            style={{ color: "var(--label-quaternary)" }}
           >
             {/* Formulation resserrée pour tenir sur UNE ligne : sur deux, elle coûtait dix-huit
                 pixels au budget de hauteur de l'écran. Le sens est intact. */}
@@ -347,7 +340,7 @@ export function SignupForm({
         </Button>
       </form>
 
-      <p className="mt-3 text-center text-xs" style={{ color: "var(--label-tertiary)" }}>
+      <p className="mt-3 text-center text-xs text-subtle">
         {t.auth.ui.alreadyHaveAccount}{" "}
         <Link href="/auth/login" className="auth-link">
           {t.auth.ui.signIn}
