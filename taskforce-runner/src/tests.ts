@@ -31,6 +31,20 @@ export interface TestRun {
    * dossier la porte (R212, rubrique 4). Absente quand les tests n'ont pas tourné.
    */
   output?: { sha256: string; bytes: number };
+  /** Demandés dans cette mission et acceptés : le oui s'est gardé sur ce poste (vrai), ou ne s'est pas écrit (faux). */
+  kept?: boolean;
+  /** Lancés sous un oui gardé plus tôt sur ce poste, sans rien demander : son origine, quand le fichier la garde. */
+  earlier?: YesOrigin;
+}
+
+/**
+ * D'où vient un oui gardé : la clé de la tâche, le numéro de la mission et la date du oui. Rien d'autre, ni titre ni résumé :
+ * le dossier qui le porte se partage, et ne raconte rien d'une autre mission. Un oui gardé avant cette origine n'en a pas.
+ */
+export interface YesOrigin {
+  run?: number;
+  issue?: string;
+  at?: string;
 }
 
 export interface TestCounts {
@@ -97,7 +111,26 @@ export function seconds(ms: number): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
-/** Les commandes déjà acceptées sur ce poste, par dépôt. Un fichier illisible vaut une liste vide : on redemande. */
+/** Un oui gardé : la commande seule (un oui d'avant son origine), ou la commande et d'où vient le oui. */
+type KeptYes = string | ({ command: string } & YesOrigin);
+
+const ISSUE_KEY = /^[A-Za-z][A-Za-z0-9]{0,19}-\d{1,9}$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+/** L'origine telle que le fichier la garde, réduite à ce qu'elle doit être : un champ d'une autre forme ne se lit pas. */
+function originOf(entry: Record<string, unknown>): YesOrigin {
+  const { run, issue, at } = entry;
+  return {
+    ...(typeof run === "number" && Number.isSafeInteger(run) && run > 0 ? { run } : {}),
+    ...(typeof issue === "string" && ISSUE_KEY.test(issue) ? { issue } : {}),
+    ...(typeof at === "string" && INSTANT.test(at) ? { at } : {}),
+  };
+}
+
+/**
+ * Les commandes déjà acceptées sur ce poste, par dépôt, chacune avec l'origine de son oui quand il en a une. Un fichier
+ * illisible vaut une liste vide : on redemande. Les commandes gardées sans origine, d'avant elle, restent acceptées.
+ */
 export class ApprovedTests {
   constructor(private readonly file: string) {}
 
@@ -105,25 +138,57 @@ export class ApprovedTests {
     return new ApprovedTests(join(home, "approved-tests.json"));
   }
 
-  private read(): Record<string, string[]> {
+  private read(): Record<string, KeptYes[]> {
     if (!existsSync(this.file)) return {};
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, "utf8"));
-      return parsed && typeof parsed === "object" ? (parsed as Record<string, string[]>) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      const all: Record<string, KeptYes[]> = {};
+      for (const [repo, list] of Object.entries(parsed as Record<string, unknown>)) {
+        if (!Array.isArray(list)) continue;
+        all[repo] = list.flatMap((entry): KeptYes[] => {
+          if (typeof entry === "string") return [entry];
+          if (entry && typeof entry === "object" && typeof (entry as { command?: unknown }).command === "string") {
+            const kept = entry as Record<string, unknown>;
+            return [{ command: kept.command as string, ...originOf(kept) }];
+          }
+          return [];
+        });
+      }
+      return all;
     } catch {
       return {};
     }
   }
 
-  has(repo: string, command: string): boolean {
-    return (this.read()[repo] ?? []).includes(command);
+  /** Le oui gardé pour cette commande dans ce dépôt : son origine, vide quand il n'en a pas ; null sans oui. */
+  find(repo: string, command: string): YesOrigin | null {
+    for (const entry of this.read()[repo] ?? []) {
+      if (entry === command) return {};
+      if (typeof entry !== "string" && entry.command === command) {
+        const { command: _command, ...origin } = entry;
+        return origin;
+      }
+    }
+    return null;
   }
 
-  add(repo: string, command: string): void {
-    const all = this.read();
-    all[repo] = [...new Set([...(all[repo] ?? []), command])];
-    mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(this.file, JSON.stringify(all, null, 2), { encoding: "utf8", mode: 0o600 });
+  has(repo: string, command: string): boolean {
+    return this.find(repo, command) !== null;
+  }
+
+  /** Garde le oui, avec son origine ; faux quand il ne s'écrit pas (disque, droits) : la même commande se redemandera. */
+  add(repo: string, command: string, origin: YesOrigin = {}): boolean {
+    try {
+      const all = this.read();
+      const others = (all[repo] ?? []).filter((entry) => (typeof entry === "string" ? entry : entry.command) !== command);
+      all[repo] = [...others, { command, ...originOf({ ...origin }) }];
+      mkdirSync(dirname(this.file), { recursive: true });
+      writeFileSync(this.file, JSON.stringify(all, null, 2), { encoding: "utf8", mode: 0o600 });
+      return this.has(repo, command);
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -135,6 +200,10 @@ export interface TestDeps {
   shell?: (commandLine: string, options: ProcOptions) => Promise<ProcResult>;
   /** Où garder la sortie entière sur ce poste ; le dossier n'en porte que l'empreinte. */
   outputFile?: string;
+  /** La mission qui demande : l'origine que garde un oui donné maintenant, avec sa date. */
+  origin?: Pick<YesOrigin, "run" | "issue">;
+  /** L'heure du oui (l'horloge du poste, ou une fausse dans les tests). */
+  now?: () => Date;
 }
 
 /** La sortie entière telle que le dossier l'empreinte : stdout, un saut de ligne, stderr. */
@@ -146,15 +215,19 @@ export function fullOutput(result: Pick<ProcResult, "stdout" | "stderr">): strin
 export async function runProjectTests(
   command: string, repo: string, cwd: string, timeoutMs: number, deps: TestDeps, signal?: AbortSignal,
 ): Promise<TestRun> {
-  if (!deps.approved.has(repo, command)) {
+  const earlier = deps.approved.find(repo, command);
+  // Le oui de cette mission, et s'il s'est gardé : le dossier le dit, la page aussi, jamais comme une promesse.
+  let kept: boolean | undefined;
+  if (earlier === null) {
     // Sans point final, comme les autres demandes : l'écran ajoute « : Allowed by ... » une fois la réponse donnée.
     const ok = await deps.ask("Run the project's tests",
       `\`${command}\` in ${repo}, on your computer: it runs the code of this branch, the agent's included`);
     if (!ok) {
       return { command, ran: false, passed: false, summary: `Tests not run: \`${command}\` was not allowed on this computer.`, tail: "" };
     }
-    deps.approved.add(repo, command);
+    kept = deps.approved.add(repo, command, { ...deps.origin, at: (deps.now ?? (() => new Date()))().toISOString() });
   }
+  const yes = earlier !== null ? { earlier } : kept !== undefined ? { kept } : {};
   const started = Date.now();
   const result = await (deps.shell ?? runShell)(command, { cwd, timeoutMs, signal });
   const took = seconds(Date.now() - started);
@@ -171,7 +244,7 @@ export async function runProjectTests(
     }
   }
   if (result.timedOut) {
-    return { command, ran: true, passed: false, summary: `Tests stopped after ${took}: \`${command}\` took too long.`, tail, output };
+    return { command, ran: true, passed: false, summary: `Tests stopped after ${took}: \`${command}\` took too long.`, tail, output, ...yes };
   }
   const passed = result.code === 0;
   const counts = testCounts(all);
@@ -181,5 +254,6 @@ export async function runProjectTests(
     tail,
     ...(counts ? { counts } : {}),
     output,
+    ...yes,
   };
 }

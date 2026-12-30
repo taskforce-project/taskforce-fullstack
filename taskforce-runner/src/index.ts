@@ -250,7 +250,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           let testFacts: RunResult["tests"];
           if (commits > 0 && claim.testCommand) {
             const tests = await runProjectTests(claim.testCommand, repoName, open.path, TEST_TIMEOUT_MS,
-              { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log") }, signal);
+              { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log"),
+                origin: { run: claim.runId, issue: claim.issueKey } }, signal);
             log.info(tests.summary);
             // La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
             // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
@@ -282,6 +283,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 ...(tests.output ? { output: tests.output.sha256, outputBytes: tests.output.bytes } : {}),
                 ...(definitions.length > 0 ? { definitions } : {}),
                 ...(definitionChanged.length > 0 ? { definitionChanged } : {}),
+                ...(tests.kept !== undefined ? { kept: tests.kept } : {}),
+                ...(tests.earlier ? { allowedEarlier: tests.earlier } : {}),
               },
             }]);
             await relay.flush();
