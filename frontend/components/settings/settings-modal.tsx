@@ -1,6 +1,6 @@
 "use client"
 
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useSettingsStore } from "@/lib/store/settings-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import {
@@ -43,6 +43,7 @@ export function SettingsModal() {
         }}
       >
         <DialogTitle className="sr-only">{t.settings.title}</DialogTitle>
+        <DialogDescription className="sr-only">{t.settings.description}</DialogDescription>
         {/* min-w-0 : DialogContent est en display:grid ; sans lui, ce grid-item flex gonfle à la
             largeur min-content de son contenu (ex. catalogue d'intégrations) et déborde/coupe à droite. */}
         <div className="flex h-full min-h-0 min-w-0 flex-col sm:flex-row">
@@ -59,7 +60,7 @@ export function SettingsModal() {
               value={active}
               onChange={(e) => setSection(e.target.value as SettingsSection)}
               aria-label={activeSection?.label ?? "Settings section"}
-              className="h-control w-full rounded-md border border-input bg-card px-2 text-sm text-foreground outline-none focus:border-ring"
+              className="h-control w-full rounded-md px-2 text-sm text-foreground outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
             >
               {SECTIONS.map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>
