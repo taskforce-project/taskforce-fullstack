@@ -1,6 +1,6 @@
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Columns2, FileText, Folder, GitPullRequest, MousePointer2, Plus, Search, ShieldCheck } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 import { AppButton, Chip, CommandRequest, MiniSteps, StepRows, type ChipTone } from "./app";
 import { BrandMark } from "./brand";
@@ -16,6 +16,10 @@ import { cn } from "@/lib/utils";
  * du dépôt : règle no-agent-scripts), la pull request arrive avec le relevé de la mission, puis la caméra recule sur le
  * board où la carte passe en revue. Libellés de l'app (étapes d'une mission, délai de 10 minutes). Données d'exemple.
  * Hors écran ou onglet caché : pause. Mouvement réduit : l'état final, immobile.
+ *
+ * La page servie porte déjà la scène, dans ses deux formats : le CSS montre le bon et le met à l'échelle (`.hero-fit`,
+ * global.css), donc l'app se voit dès la première image, sans attendre le JavaScript. Une fois la largeur mesurée, il n'en
+ * reste qu'un, et l'histoire commence.
  */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -50,10 +54,13 @@ const B = {
 const AT = [0, 700, 1550, 1800, 2700, 3400, 3900, 4600, 5200, 5800, 6500, 7300, 7900, 8600, 9600, 10350, 10550, 11300, 12000, 13000, 13600, 15900, 16600, 19400];
 const FINAL = B.REVIEW; // état montré quand l'utilisateur réduit les animations
 
-// Taille intérieure fixe de la scène (mise à l'échelle par CSS) et place de la fenêtre dedans.
-const STAGE = { w: 1320, h: 706 };
+// Les deux formats : l'app entière, ou, au téléphone, la tâche seule. Taille intérieure fixe de chaque scène (mise à
+// l'échelle par CSS), et place de la fenêtre dans la plus grande.
+type Format = "phone" | "wide";
+const SIZE: Record<Format, { w: number; h: number }> = { phone: { w: 460, h: 704 }, wide: { w: 1320, h: 706 } };
 const WIN = { x: 100, y: 40, w: 1120, h: 610 };
-const COMPACT = { w: 460, h: 704 };
+/** Sous cette largeur, le format du téléphone. Avant la mesure, le CSS le dit d'après l'écran : 776 px, marges comprises. */
+const PHONE_BELOW = 720;
 
 const TITLE = "Add dark mode to the settings page";
 const SHORT_TITLE = "Dark mode in settings"; // sur une ligne, au téléphone
@@ -116,17 +123,17 @@ function usePlaying(ref: RefObject<HTMLElement | null>) {
   return inView && visible;
 }
 
-/** Facteur d'échelle : la scène garde sa taille intérieure et se réduit pour tenir dans son conteneur. */
-function useFit(ref: RefObject<HTMLElement | null>, width: number) {
-  const [k, setK] = useState<number | null>(null);
+/** La largeur donnée à la scène, `null` tant qu'elle n'est pas mesurée. */
+function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setK(Math.min(1, e.contentRect.width / width)));
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref, width]);
-  return k;
+  }, [ref]);
+  return width;
 }
 
 /* ───────────────────────────── barre latérale ───────────────────────────── */
@@ -510,16 +517,14 @@ function Badge({ show, className, delay = "0s", children }: Readonly<{ show: boo
 
 /* ───────────────────────────── la scène ───────────────────────────── */
 
-export default function HeroApp({ className }: Readonly<{ className?: string }>) {
-  const reduce = useReduced();
-  const host = useRef<HTMLDivElement>(null);
+type SceneProps = { format: Format; width: number | null; beat: number; cycle: number; reduce: boolean };
+
+/** La scène dans un format. Sans largeur mesurée, son échelle vient du CSS, et l'écran dit si elle se montre. */
+function Scene({ format, width, beat, cycle, reduce }: Readonly<SceneProps>) {
   const stage = useRef<HTMLDivElement>(null);
-  const playing = usePlaying(host);
-  const fitWide = useFit(host, STAGE.w);
-  const compact = fitWide !== null && fitWide * STAGE.w < 720;
-  const size = compact ? COMPACT : STAGE;
-  const k = fitWide === null ? null : compact ? Math.min(1, (fitWide * STAGE.w) / COMPACT.w) : fitWide;
-  const { beat, cycle } = useBeat(playing, reduce);
+  const compact = format === "phone";
+  const size = SIZE[format];
+  const k = width === null ? null : Math.min(1, width / size.w);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const handRef = useRef<HTMLSpanElement>(null);
@@ -527,7 +532,7 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
   const allowRef = useRef<HTMLSpanElement>(null);
 
   // le curseur : vers la cible du temps fort, mesurée dans la scène (coordonnées intérieures)
-  const rest = compact ? { x: COMPACT.w - 70, y: COMPACT.h - 60 } : { x: WIN.x + WIN.w - 90, y: WIN.y + WIN.h - 70 };
+  const rest = compact ? { x: size.w - 70, y: size.h - 60 } : { x: WIN.x + WIN.w - 90, y: WIN.y + WIN.h - 70 };
   const [cursor, setCursor] = useState(rest);
   useLayoutEffect(() => {
     const target: RefObject<HTMLElement | null> | null =
@@ -609,65 +614,82 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
     </div>
   );
 
+  // Le format du téléphone se centre : en tablette, la page est plus large que lui.
+  return (
+    <div
+      className={cn("hero-fit relative mx-auto", k === null && (compact ? "min-[776px]:hidden" : "max-[776px]:hidden"))}
+      style={{ aspectRatio: `${size.w} / ${size.h}`, maxWidth: compact ? size.w : undefined }}
+      aria-hidden="true"
+    >
+      <div
+        ref={stage}
+        className="hero-stage absolute top-0 left-0 origin-top-left"
+        data-unmeasured={k === null ? "" : undefined}
+        style={{ width: size.w, height: size.h, "--hero-size": `${size.w}px`, transform: k === null ? undefined : `scale(${k})` } as CSSProperties}
+      >
+        {window_}
+
+        {!compact && (
+          <>
+            <Badge show={running} className="top-[500px] left-0" delay="-1.2s">
+              <BrandMark brand="claude-code" className="size-5" />
+              <span className="font-medium">Claude Code</span>
+              <Chip tone="sky">Working</Chip>
+            </Badge>
+            <Badge show={waiting} className="top-[392px] right-0" delay="-3s">
+              <span className="relative flex size-2.5">
+                <span className="anim-pulse-ring absolute inline-flex size-full rounded-full bg-shape-yellow" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-shape-yellow" />
+              </span>
+              <span className="font-medium">It asks you first</span>
+            </Badge>
+            <Badge show={beat >= B.REVIEW && beat < B.BACK} className="top-[560px] right-[10px]" delay="-2.2s">
+              <CircleCheck className="size-[18px] text-ink-green" />
+              <span className="font-medium">Tests passed</span>
+              <span className="text-muted-foreground">run by TaskForce</span>
+            </Badge>
+          </>
+        )}
+
+        {/* le curseur */}
+        <motion.div
+          className="pointer-events-none absolute top-0 left-0 z-40"
+          initial={false}
+          animate={{ x: cursor.x, y: cursor.y, opacity: cursorShown ? 1 : 0, scale: pressing ? 0.86 : 1 }}
+          transition={{
+            x: { duration: 0.75, ease: EASE },
+            y: { duration: 0.75, ease: EASE },
+            opacity: { duration: 0.3 },
+            scale: { duration: 0.12 },
+          }}
+        >
+          <MousePointer2 className="size-6 -translate-x-1 -translate-y-1 fill-foreground text-white drop-shadow-md" strokeWidth={1.4} />
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────────── le héros ───────────────────────────── */
+
+export default function HeroApp({ className }: Readonly<{ className?: string }>) {
+  const reduce = useReduced();
+  const host = useRef<HTMLDivElement>(null);
+  const playing = usePlaying(host);
+  const width = useWidth(host);
+  const { beat, cycle } = useBeat(playing, reduce);
+  const formats: Format[] = width === null ? ["phone", "wide"] : [width < PHONE_BELOW ? "phone" : "wide"];
+
   return (
     <div
       ref={host}
       className={cn("w-full", className)}
       role="img"
-      aria-label="The TaskForce desktop app at work: you hand a task to Claude Code, a wheel of five steps follows it, it asks before running a command, you allow it once, TaskForce runs the tests, and a pull request comes back for your review with the record of the mission."
+      aria-label="The TaskForce desktop app at work: you hand a task to Claude Code, a wheel of five steps follows it, it asks before running a command, you allow it, TaskForce runs the tests, and a pull request comes back for your review with the record of the mission."
     >
-      {/* La place de la scène, juste dès le premier rendu (classes), puis à la mesure. Le format du téléphone se centre :
-          en tablette, la page est plus large que lui. */}
-      <div
-        className={cn("relative mx-auto", fitWide === null && "aspect-[460/704] max-w-[460px] min-[792px]:aspect-[1320/706] min-[792px]:max-w-none")}
-        style={fitWide === null ? undefined : { aspectRatio: `${size.w} / ${size.h}`, maxWidth: compact ? COMPACT.w : undefined }}
-      >
-        <div
-          ref={stage}
-          className="absolute top-0 left-0 origin-top-left transition-opacity duration-500"
-          style={{ width: size.w, height: size.h, transform: `scale(${k ?? 1})`, opacity: k === null ? 0 : 1 }}
-          aria-hidden="true"
-        >
-          {window_}
-
-          {!compact && (
-            <>
-              <Badge show={running} className="top-[500px] left-0" delay="-1.2s">
-                <BrandMark brand="claude-code" className="size-5" />
-                <span className="font-medium">Claude Code</span>
-                <Chip tone="sky">Working</Chip>
-              </Badge>
-              <Badge show={waiting} className="top-[392px] right-0" delay="-3s">
-                <span className="relative flex size-2.5">
-                  <span className="anim-pulse-ring absolute inline-flex size-full rounded-full bg-shape-yellow" />
-                  <span className="relative inline-flex size-2.5 rounded-full bg-shape-yellow" />
-                </span>
-                <span className="font-medium">It asks you first</span>
-              </Badge>
-              <Badge show={beat >= B.REVIEW && beat < B.BACK} className="top-[560px] right-[10px]" delay="-2.2s">
-                <CircleCheck className="size-[18px] text-ink-green" />
-                <span className="font-medium">Tests passed</span>
-                <span className="text-muted-foreground">run by TaskForce</span>
-              </Badge>
-            </>
-          )}
-
-          {/* le curseur */}
-          <motion.div
-            className="pointer-events-none absolute top-0 left-0 z-40"
-            initial={false}
-            animate={{ x: cursor.x, y: cursor.y, opacity: cursorShown ? 1 : 0, scale: pressing ? 0.86 : 1 }}
-            transition={{
-              x: { duration: 0.75, ease: EASE },
-              y: { duration: 0.75, ease: EASE },
-              opacity: { duration: 0.3 },
-              scale: { duration: 0.12 },
-            }}
-          >
-            <MousePointer2 className="size-6 -translate-x-1 -translate-y-1 fill-foreground text-white drop-shadow-md" strokeWidth={1.4} />
-          </motion.div>
-        </div>
-      </div>
+      {formats.map((format) => (
+        <Scene key={format} format={format} width={width} beat={beat} cycle={cycle} reduce={reduce} />
+      ))}
     </div>
   );
 }

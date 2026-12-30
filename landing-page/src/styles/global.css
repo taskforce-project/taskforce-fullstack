@@ -775,6 +775,23 @@
       scale(calc(0.95 + 0.05 * var(--tilt, 1))) translate3d(0, calc((1 - var(--tilt, 1)) * 24px), 0);
   }
 
+  /* L'app du héros (visuals/HeroApp) garde sa taille intérieure, réduite à la largeur de la page. Tant que le JavaScript
+     n'a rien mesuré, l'échelle se calcule ici, pour que l'app se voie dès la première image : tan(atan2()) rend le rapport
+     de deux longueurs, et --hero-width, enregistrée, donne celle de la page en pixels. */
+  .hero-fit {
+    container-type: inline-size;
+  }
+  .hero-stage {
+    --hero-width: 100cqw;
+    transform: scale(min(1, tan(atan2(var(--hero-width), var(--hero-size)))));
+  }
+  /* Un navigateur qui ne sait pas faire ce calcul attend la mesure. */
+  @supports not (transform: scale(min(1, tan(atan2(1px, 2px))))) {
+    .js .hero-stage[data-unmeasured] {
+      opacity: 0;
+    }
+  }
+
   /* Défilé continu (logos) : deux copies de la liste ; la piste glisse de la moitié, puis recommence. */
   .marquee {
     overflow: hidden;
@@ -807,6 +824,10 @@
     .js [data-reveal] {
       opacity: 1;
       transform: none;
+    }
+    /* L'histoire du héros se montre finie : on n'en montre pas le début pour le remplacer aussitôt. */
+    .js .hero-stage[data-unmeasured] {
+      opacity: 0;
     }
     .mwi {
       transition-delay: 0s !important;
@@ -857,6 +878,13 @@
   .faq details::details-content {
     transition: none;
   }
+}
+
+/* La largeur donnée à l'app du héros, en pixels (`.hero-stage`). */
+@property --hero-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 
 /* ─────────────────────────────  Composeur flottant (Composer.astro)  ───────────────────────────── */
