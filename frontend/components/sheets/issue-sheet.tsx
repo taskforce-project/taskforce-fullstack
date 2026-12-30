@@ -146,7 +146,7 @@ function MetaRow({ icon, label, children }: Readonly<{ icon: React.ReactNode; la
   // libellé sur les contrôles h-8 ; une valeur multi-ligne (labels, échéance en retard) reste lisible.
   return (
     <div className="flex items-center gap-3 min-h-9 py-1.5">
-      <div className="flex w-[92px] shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex w-23 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="shrink-0">{icon}</span>
         <span className="truncate">{label}</span>
       </div>
@@ -1107,7 +1107,7 @@ function RelationsTab({
 
       <div className="mt-1 flex items-center gap-2">
         <Select value={type} onValueChange={(v) => setType(v as IssueRelationType)}>
-          <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.relationType} className="w-[132px] shrink-0 text-xs">
+          <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.relationType} className="w-33 shrink-0 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

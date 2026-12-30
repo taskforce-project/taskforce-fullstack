@@ -117,7 +117,7 @@ export function MissionSteps({ steps, showCommands, waiting, waitingLabel, point
         const row = (
           <>
             <MissionStepIcon state={step.state} label={stateName} className={here ? "text-primary-foreground" : undefined} />
-            <span className={cn("w-[72px] shrink-0 font-medium", here ? "text-primary-foreground" : "text-foreground")}>{step.name}</span>
+            <span className={cn("w-18 shrink-0 font-medium", here ? "text-primary-foreground" : "text-foreground")}>{step.name}</span>
             <span
               title={step.sentence}
               className={cn("min-w-0 flex-1 truncate", sentenceInk(step))}
