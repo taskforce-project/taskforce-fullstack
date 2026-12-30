@@ -83,7 +83,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can an agent break things on my computer?",
-    a: "Each run works in its own copy, on its own branch, under your rules. What they don't cover, like installing a package, waits for you to allow or refuse it, and is refused if you don't answer. The agent can't run the project's npm scripts, tests included: TaskForce runs the tests. Agents never delete anything in TaskForce, and nothing is merged without you.",
+    a: "Each run works in its own copy, on its own branch, under your rules. What they don't cover, like installing a package, waits for you to allow or refuse it, and is refused if you don't answer. TaskForce runs the project's tests once the agent is done: the agent can't start them itself with npm test or npm run. Agents never delete anything in TaskForce, and nothing is merged without you.",
     link: { label: "How agents work", href: "/agents" },
   },
   {

@@ -62,7 +62,7 @@ const OUTBOUND = [
 const AGENT_LIMITS = [
   "Each run works in a separate copy of your repository, on its own branch",
   "What your rules don't cover, like installing a package, waits for your answer",
-  "The agent can't run the project's npm scripts, tests included: TaskForce runs your tests once it is done",
+  "The agent can't run npm test or npm run, nor their yarn and pnpm forms: TaskForce runs your tests once it is done",
   "Pushing is always refused: TaskForce opens the pull request itself",
   "Missions don't start on public repositories yet",
   "A cloned repository can't change how the agent runs: its own agent settings are ignored",

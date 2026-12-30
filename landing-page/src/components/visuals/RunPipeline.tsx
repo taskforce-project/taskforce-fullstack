@@ -57,7 +57,7 @@ const STAGES: Stage[] = [
   },
   {
     title: "TaskForce runs the tests",
-    text: "The app runs your project's tests itself. By default, the agent can't run your project's npm scripts, tests included.",
+    text: "The app runs your project's tests itself. By default, the agent can't run npm test or npm run, nor their yarn and pnpm forms.",
     big: "12/12",
     note: "tests passed",
     chip: (

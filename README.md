@@ -123,8 +123,8 @@ working.
 - **Secrets stay in your system's keychain.** API keys and tokens are never stored in plain text.
 - **Agents run inside fixed limits.** Each run works on its own branch. By default, Claude Code may read, edit and
   commit in its copy. What the rules don't cover, such as installing a package, waits for your approval. It can't push,
-  or run the project's npm scripts, tests included. Agents never delete anything in TaskForce. Missions don't start on
-  public repositories yet.
+  or run `npm test` or `npm run` (nor their yarn and pnpm forms). Agents never delete anything in TaskForce. Missions
+  don't start on public repositories yet.
 - **Your data is copied before an update changes it.** The app keeps the three most recent copies of its database.
 
 The full picture, connection by connection, is on the [security page](https://taskforce-project.fr/security).
