@@ -62,12 +62,18 @@ function fromDir(dir: string, path: string): string | null {
  * du dépôt. `path` : le chemin du `package.json` ; `text` : son contenu. Un fichier illisible n'en nomme aucun.
  */
 export function scriptFiles(path: string, text: string): string[] {
-  let scripts: unknown;
+  return scriptsOf(path, text) ?? [];
+}
+
+/** Comme {@link scriptFiles}, mais null quand le JSON ne se lit pas : le runner le dit, plutôt que de n'y trouver aucun script. */
+export function scriptsOf(path: string, text: string): string[] | null {
+  let parsed: unknown;
   try {
-    scripts = (JSON.parse(text) as { scripts?: unknown }).scripts;
+    parsed = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
+  const scripts = parsed !== null && typeof parsed === "object" ? (parsed as { scripts?: unknown }).scripts : undefined;
   if (!scripts || typeof scripts !== "object") return [];
   const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   return Object.values(scripts as Record<string, unknown>)
@@ -105,6 +111,10 @@ export const CHANGES_UNREAD = "taskforce:changes-unread";
  * {@link scriptFiles}). Les tests eux-mêmes n'y sont pas : l'agent en écrit, c'est son travail.
  */
 export function testDefinitions(paths: readonly string[], command: string, scripts: readonly string[] = []): string[] {
+  return definitionsAmong(paths, command, scripts);
+}
+
+function definitionsAmong(paths: readonly string[], command: string, scripts: readonly string[]): string[] {
   const names = named(command, scripts);
   return paths.filter((path) => isDefinition(path, names)).slice(0, MAX_DEFINITIONS).map(asPath);
 }

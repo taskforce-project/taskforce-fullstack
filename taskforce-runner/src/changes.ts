@@ -7,6 +7,7 @@ import { withoutTaskforce } from "./child-env.js";
 import { contentHash, sha256 } from "./harness/written.js";
 import { log } from "./log.js";
 import { run, runOrThrow } from "./proc.js";
+import { CHANGES_UNREAD, definitionFiles, scriptsOf, testDefinitions } from "./test-definitions.js";
 
 /**
  * Les changements d'une mission, sous les yeux (R139, séance n°20) : le runner lit l'état réel de son dossier de travail
@@ -337,9 +338,45 @@ export function removeLiveIndex(path: string): void {
  * Les chemins que les commits de la branche changent depuis sa base ; null s'ils ne se lisent pas, jamais une liste vide : un
  * échec ne vaut pas « rien n'a changé ».
  */
-export async function changedPaths(dir: string, base: string): Promise<string[] | null> {
-  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, base, "HEAD", NO_PATHS]).catch(() => null);
+export async function changedPaths(dir: string, base: string, head = "HEAD"): Promise<string[] | null> {
+  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, base, head, NO_PATHS]).catch(() => null);
   return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : null;
+}
+
+/** Ce qui définit les tests d'une branche : ce que le runner a trouvé, et ce que la branche en a changé. */
+export interface TestDefinitions {
+  definitions: string[];
+  definitionChanged: string[];
+}
+
+/** Au plus ce nombre de `package.json` lus pour leurs scripts. */
+const MAX_PACKAGES = 20;
+
+/**
+ * Ce qui définit les tests, lu dans l'arbre commité `head`, avant que les tests tournent : la liste des fichiers et chaque
+ * `package.json` viennent des commits, jamais du disque, que les tests peuvent réécrire. Ce qui ne se lit pas (la liste, un
+ * `package.json` ou son JSON, les fichiers que la branche change) met {@link CHANGES_UNREAD} en tête de ce qui a changé :
+ * jamais une liste vide, qui dirait que rien n'a changé.
+ */
+export async function committedTestDefinitions(dir: string, base: string, head: string, command: string): Promise<TestDefinitions> {
+  const listed = await run("git", ["-C", dir, ...PLAIN_PATHS, "ls-tree", "-r", "-z", "--name-only", "--full-tree", head, NO_PATHS])
+    .catch(() => null);
+  const files = listed?.code === 0 ? listed.stdout.split("\0").filter(Boolean) : null;
+  let unread = files === null;
+  const scripts: string[] = [];
+  for (const path of (files ?? []).filter((name) => /(^|\/)package\.json$/.test(name)).slice(0, MAX_PACKAGES)) {
+    const blob = await run("git", ["-C", dir, "cat-file", "blob", `${head}:${path}`]).catch(() => null);
+    const found = blob?.code === 0 ? scriptsOf(path, blob.stdout) : null;
+    if (found === null) unread = true;
+    else scripts.push(...found);
+  }
+  const changed = await changedPaths(dir, base, head);
+  if (changed === null) unread = true;
+  const known = changed === null ? [] : testDefinitions(changed, command, scripts);
+  return {
+    definitions: files === null ? [] : definitionFiles(files, command, scripts),
+    definitionChanged: unread ? [CHANGES_UNREAD, ...known].slice(0, 20) : known,
+  };
 }
 
 /**

@@ -13,7 +13,7 @@
  * Options : `--check` (vérifie l'installation, ne réclame rien), `--once` (traite au plus un run puis sort),
  * `--accept-settings` (accepte un changement des réglages de Claude Code qu'une alerte de la porte a vu).
  */
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -21,7 +21,7 @@ import { runAgent, type AgentOutcome } from "./agent.js";
 import { ApiError, TaskforceApi, type Claim, type Delivery, type Ruling, type RunResult } from "./api.js";
 import { askInTaskForce, requestDecision } from "./approvals.js";
 import {
-  ChangeTracker, changedPaths, countedFiles, liveIndexPath, pullRequestPaths, removeLiveIndex, repoChanges, scratchChanges, trackedFiles,
+  ChangeTracker, committedTestDefinitions, countedFiles, liveIndexPath, pullRequestPaths, removeLiveIndex, repoChanges, scratchChanges,
 } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
@@ -45,7 +45,7 @@ import { startHeartbeat } from "./heartbeat.js";
 import { log } from "./log.js";
 import { resolveCommand, run } from "./proc.js";
 import { agentProblem, PROBLEM_TEXT, Readiness, signedIn, type AgentProblem } from "./readiness.js";
-import { CHANGES_UNREAD, definitionFiles, scriptFiles, testDefinitions } from "./test-definitions.js";
+import { CHANGES_UNREAD } from "./test-definitions.js";
 import { ApprovedTests, runProjectTests } from "./tests.js";
 import { cut, cutEnd } from "./text.js";
 import { followsSettings, MIN_CLAUDE_CODE, supportsApprovals } from "./version.js";
@@ -249,30 +249,19 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           let testOutput: string | undefined;
           let testFacts: RunResult["tests"];
           if (commits > 0 && claim.testCommand) {
+            // Ce qui définit les tests, lu dans les commits avant qu'ils tournent : ce qu'ils écrivent sur le disque n'y change
+            // rien. La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
+            // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
+            const { definitions, definitionChanged } = await committedTestDefinitions(open.path, open.baseSha, head ?? "HEAD", claim.testCommand);
+            if (definitionChanged.includes(CHANGES_UNREAD)) {
+              log.warn("What defines how the tests run could not be read in the branch's commits: the evidence will say so.");
+            } else if (definitionChanged.length > 0) {
+              log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
+            }
             const tests = await runProjectTests(claim.testCommand, repoName, open.path, TEST_TIMEOUT_MS,
               { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log"),
                 origin: { run: claim.runId, issue: claim.issueKey } }, signal);
             log.info(tests.summary);
-            // La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
-            // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
-            const dir = open.path;
-            const files = await trackedFiles(dir);
-            const scripts = files.filter((path) => /(^|\/)package\.json$/.test(path)).slice(0, 20).flatMap((path) => {
-              try {
-                return scriptFiles(path, readFileSync(join(dir, path), "utf8"));
-              } catch {
-                return [];
-              }
-            });
-            const definitions = definitionFiles(files, claim.testCommand, scripts);
-            // Les fichiers que la branche change, quand ils ne se lisent pas : le dossier le dit, jamais « aucun n'a changé ».
-            const changedNow = await changedPaths(open.path, open.baseSha);
-            const definitionChanged = changedNow === null ? [CHANGES_UNREAD] : testDefinitions(changedNow, claim.testCommand, scripts);
-            if (changedNow === null) {
-              log.warn("The files the branch changes could not be read: the evidence will say so.");
-            } else if (definitionChanged.length > 0) {
-              log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
-            }
             // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
             // que ce poste garde (R212, rubrique 4). Une coupe se dit, entre deux caractères (R159, L4).
             relay.push([{

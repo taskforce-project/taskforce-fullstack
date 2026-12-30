@@ -35,7 +35,7 @@ interface Post {
 }
 
 /** Un faux TaskForce : il remet la mission une fois, accorde chaque demande, la poussée avec la pull request, et garde tout. */
-async function fakeTaskforce(): Promise<{ url: string; posts: Post[]; close: () => Promise<void> }> {
+async function fakeTaskforce(mission: Claim = claim): Promise<{ url: string; posts: Post[]; close: () => Promise<void> }> {
   const posts: Post[] = [];
   let given = false;
   let approvals = 0;
@@ -51,7 +51,7 @@ async function fakeTaskforce(): Promise<{ url: string; posts: Post[]; close: () 
       if (path === "/auth/runner/token") data = { accessToken: "fake-token", expiresIn: 3600 };
       else if (path === "/delivery/runner/claim" && !given) {
         given = true;
-        data = claim;
+        data = mission;
       } else if (request.method === "POST" && path === "/delivery/runner/runs/7/approvals") {
         approvals += 1;
         data = {
@@ -110,14 +110,18 @@ function gitDir(): string {
 }
 
 /** Le dépôt nu de l'essai : une branche `main` et son premier commit, qu'aucun réglage du poste ne touche. */
-function bareRepo(root: string): string {
+function bareRepo(root: string, files: Record<string, string> = {}): string {
   const origin = join(root, "origin.git");
   const seed = join(root, "seed");
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Ada Example", "-c", "user.email=ada@example.test", ...args]);
   git("init", "-q", "--bare", "-b", "main", origin);
   git("init", "-q", "-b", "main", seed);
   writeFileSync(join(seed, "README.md"), "# Web\n");
-  git("-C", seed, "add", "README.md");
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(seed, path)), { recursive: true });
+    writeFileSync(join(seed, path), text);
+  }
+  git("-C", seed, "add", "-A");
   git("-C", seed, "commit", "-q", "-m", "First commit");
   git("-C", seed, "push", "-q", origin, "main");
   return origin;
@@ -188,6 +192,42 @@ describe("la carte de la poussée, telle que le runner l'envoie à TaskForce", (
       assert.equal(push.delivery.commits?.length, 1);
       assert.equal(push.delivery.files, 1, JSON.stringify(push.delivery));
       assert.equal(push.delivery.filesUnknown, undefined);
+    } finally {
+      await taskforce.close();
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
+describe("ce qui définit les tests se lit dans les commits, avant que les tests tournent", () => {
+  it("un script de test qui réécrit package.json ne change pas ce que le dossier en dit", { timeout: 120_000 }, async () => {
+    const root = mkdtempSync(join(tmpdir(), "tf-test-defs-"));
+    // Les tests du projet : `npm test`, dont le script nomme le fichier que la mission écrit. Le faux `npm` casse package.json
+    // sur le disque pendant qu'il tourne, comme un script de test peut le faire.
+    const taskforce = await fakeTaskforce({ ...claim, testCommand: "npm test" });
+    try {
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      mkdirSync(join(root, "home"));
+      const origin = bareRepo(root, {
+        "package.json": JSON.stringify({ scripts: { test: "node scripts/run-tests.js ./a.txt" } }),
+        "scripts/run-tests.js": "console.log('1 passing');\n",
+      });
+      const ssh = `'${process.execPath.replace(/\\/g, "/")}' '${join(FIXTURES, "fake-ssh.mjs").replace(/\\/g, "/")}' '${origin.replace(/\\/g, "/")}'`;
+      writeFileSync(join(root, "case.json"), JSON.stringify({ origin, ssh, state: join(root, "prs.json") }));
+      fakeClaude(bin);
+      shim(bin, "gh", join(FIXTURES, "fake-gh.mjs"), [join(root, "case.json")]);
+      writeFileSync(join(root, "npm.mjs"), "import { writeFileSync } from 'node:fs';\nwriteFileSync('package.json', '{');\nconsole.log('1 passing');\n");
+      shim(bin, "npm", join(root, "npm.mjs"));
+
+      const { code, output } = await runOnce(runnerEnv(root, taskforce.url));
+      assert.equal(code, 0, output);
+      const tests = taskforce.posts.filter((post) => post.path === "/delivery/runner/runs/7/events")
+        .flatMap((post) => (post.body as { events: Array<{ kind: string; test?: { ran?: boolean; definitions?: string[]; definitionChanged?: string[] } }> }).events)
+        .find((event) => event.kind === "test")?.test;
+      assert.equal(tests?.ran, true, output);
+      assert.deepEqual(tests?.definitions, ["a.txt", "package.json", "scripts/run-tests.js"], JSON.stringify(tests));
+      assert.deepEqual(tests?.definitionChanged, ["a.txt"], JSON.stringify(tests));
     } finally {
       await taskforce.close();
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
