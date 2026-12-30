@@ -1,0 +1,273 @@
+import { describe, expect, it } from "vitest"
+
+import type { MissionEvidence } from "@/lib/api/delivery-service"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { CHANGES_UNREAD, TEST_SETTING } from "@/lib/evidence/verifier/dossier"
+import { chained } from "./__tests__/records"
+import { PROJECT_TESTS, verificationPage } from "./verification"
+import { verificationHtml } from "./verification-html"
+import { summarySentence, verificationSections, type Line } from "./verification-words"
+
+/**
+ * La page dit ce qui s'est passé, tel que le dossier le garde : qui demandait (l'agent, ou TaskForce lui-même), ce que le
+ * runner a fait d'un oui aux tests, l'action la plus lourde quand c'est TaskForce qui pousse, les fichiers que l'agent a lus,
+ * et ce que le runner n'a pas pu lire.
+ */
+
+const t = CONSTANTS_EN.verification
+const context = { runId: 42, desktop: false }
+const ADA = "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b"
+const AT = "2026-12-30T04:45:00.000Z"
+
+type Ev = { type: string; data: Record<string, unknown>; actor?: { kind: string; id: string }; at?: string }
+
+const RUNNER = { kind: "runner", id: "tf-runner" }
+const start: Ev = { type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", issue: "WEB-48", accountable: ADA, agent: { kind: "claude-code" } } }
+const end: Ev = { type: "mission.ended", at: AT, data: { status: "DONE", commits: 1 } }
+
+const testsAsk = (approval: number): Ev => ({
+  type: "action.decided", at: AT,
+  data: { approval, askedBy: "runner", effect: "ask", summary: "`npm test` in acme/web, on your computer", tool: PROJECT_TESTS },
+})
+const testsYes = (approval: number): Ev => ({
+  type: "human.decision", actor: { kind: "person", id: ADA }, at: AT,
+  data: { approval, decision: "ALLOWED", scope: "ONCE", summary: "`npm test` in acme/web, on your computer", tool: PROJECT_TESTS },
+})
+const testResult = (extra: Record<string, unknown> = {}): Ev => ({
+  type: "test.result", actor: RUNNER, at: AT,
+  data: { kind: "test", command: "npm test", tool: "npm test", ran: true, passed: true, configured: true, passedCount: 2, total: 2, ...extra },
+})
+const fileRead = (rule: string, effect: string, path: string, extra: Record<string, unknown> = {}, facts: Record<string, unknown>[] = []): Ev => ({
+  type: "action.decided", actor: { kind: "rule", id: rule }, at: AT,
+  data: { kind: "decision", tool: "Read", effect, text: path, ...extra,
+    facts: [{ action: "file.read", actor: "agent", path, sensitive: "true", tool: "Read" }, ...facts] },
+})
+
+const record = (events: Ev[], extra: Partial<MissionEvidence> = {}): MissionEvidence =>
+  chained([start, ...events, end], { format: "taskforce-evidence/2", ...extra })
+const sections = (file: MissionEvidence) => verificationSections(verificationPage(file), t, context)
+const linesOf = (file: MissionEvidence, id: string): Line[] => sections(file).find((s) => s.id === id)?.lines ?? []
+const textsOf = (file: MissionEvidence, id: string): string[] => linesOf(file, id).map((l) => l.text)
+
+describe("qui demandait : une demande de TaskForce ne se lit jamais comme un texte de l'agent", () => {
+  it("le oui aux tests dit la demande de TaskForce, sans « as the agent wrote it »", () => {
+    const decisions = textsOf(record([testsAsk(1), testsYes(1), testResult()]), "decisions")
+    const said = decisions.find((line) => line.includes("allowed"))
+    expect(said).toContain("allowed TaskForce's own request “`npm test` in acme/web, on your computer”")
+    expect(decisions.join(" ")).not.toContain("as the agent wrote it")
+  })
+
+  it("une demande de TaskForce sans texte se dit comme telle", () => {
+    const ask: Ev = { type: "action.decided", at: AT, data: { approval: 1, askedBy: "runner", effect: "ask", tool: "git push" } }
+    const yes: Ev = { type: "human.decision", actor: { kind: "person", id: ADA }, at: AT, data: { approval: 1, decision: "ALLOWED", scope: "ONCE" } }
+    expect(textsOf(record([ask, yes]), "decisions").join(" ")).toContain("allowed a request of TaskForce itself")
+  })
+
+  it("une demande de l'agent reste citée comme la sienne", () => {
+    const ask: Ev = { type: "action.decided", at: AT, data: { approval: 1, askedBy: "agent", effect: "ask", tool: "Bash", summary: "rm -rf dist" } }
+    const yes: Ev = { type: "human.decision", actor: { kind: "person", id: ADA }, at: AT, data: { approval: 1, decision: "ALLOWED", scope: "ONCE" } }
+    const decisions = textsOf(record([ask, yes]), "decisions")
+    expect(decisions.join(" ")).toContain("the command “rm -rf dist”, as the agent wrote it")
+    expect(decisions).toContain(t.decisions.scope.ONCE)
+  })
+})
+
+describe("un oui aux tests : sa vraie portée, telle que le runner la rapporte", () => {
+  it("gardé sur le poste : la page le dit, jamais « pour cette action seulement »", () => {
+    const decisions = linesOf(record([testsAsk(1), testsYes(1), testResult({ kept: true })]), "decisions")
+    expect(decisions.map((l) => l.text)).toContain(t.decisions.testsKept)
+    expect(decisions.map((l) => l.text)).not.toContain(t.decisions.scope.ONCE)
+    expect(t.decisions.testsKept).toContain("for this command and this repository")
+    expect(t.decisions.testsKept).toContain("from the agent's computer")
+  })
+
+  it("pas gardé : la question reviendra, et la page ne l'a pas promis", () => {
+    const decisions = linesOf(record([testsAsk(1), testsYes(1), testResult({ kept: false })]), "decisions")
+    const line = decisions.find((l) => l.text === t.decisions.testsNotKept)
+    expect(line?.tone).toBe("warn")
+    expect(decisions.map((l) => l.text)).not.toContain(t.decisions.testsKept)
+  })
+
+  it("un dossier d'avant ne dit rien de sa portée, plutôt que de se tromper", () => {
+    const decisions = textsOf(record([testsAsk(1), testsYes(1), testResult()]), "decisions")
+    expect(decisions).not.toContain(t.decisions.scope.ONCE)
+    expect(decisions).not.toContain(t.decisions.testsKept)
+    expect(decisions).not.toContain(t.decisions.testsNotKept)
+  })
+
+  it("le oui gardé parle de l'accord qui précède les tests, pas d'un autre", () => {
+    const page = verificationPage(record([testsAsk(1), testsYes(1), testResult({ kept: true })]))
+    expect(page.testsYes).toEqual({ decisionSeq: 3, kept: true, earlier: null })
+    // Sans accord de cette mission, `kept` ne vaut pour aucun : la page n'en dit rien.
+    expect(verificationPage(record([testResult({ kept: true })])).testsYes).toBeNull()
+  })
+
+  it("sous un oui donné plus tôt : la mission, la tâche et la date, tels que le runner les rapporte", () => {
+    const file = record([testResult({ allowedEarlier: { run: 7, issue: "WEB-12", at: "2026-12-20T09:30:00.000Z" } })])
+    const decisions = textsOf(file, "decisions")
+    expect(decisions).toContain("The tests ran without a question in this mission, under a yes given earlier on the agent's computer for this command "
+      + "and this repository: in mission 7 of WEB-12, 2026-12-20 09:30 UTC. The runner reports this, from the agent's computer.")
+  })
+
+  it.each([
+    [{ run: 7 }, "in mission 7"],
+    [{ issue: "WEB-12" }, "for WEB-12"],
+    [{ at: "2026-12-20T09:30:00Z" }, "2026-12-20 09:30 UTC"],
+  ])("une origine en partie connue dit ce qu'elle sait : %o", (earlier, origin) => {
+    expect(textsOf(record([testResult({ allowedEarlier: earlier })]), "decisions"))
+      .toContain(fillOrigin(origin))
+  })
+
+  it("un oui gardé avant qu'il n'ait d'origine : la page dit seulement qu'il vient de ce poste, sans rien inventer", () => {
+    expect(textsOf(record([testResult({ allowedEarlier: {} })]), "decisions")).toContain(t.decisions.testsEarlierUnknown)
+    // Une origine qui n'a pas la forme d'une clé de tâche ou d'une date ne se montre pas.
+    expect(textsOf(record([testResult({ allowedEarlier: { issue: "The secret plan", at: "yesterday", run: "7" } })]), "decisions"))
+      .toContain(t.decisions.testsEarlierUnknown)
+  })
+})
+
+function fillOrigin(origin: string): string {
+  return t.decisions.testsEarlier.replace("{origin}", origin)
+}
+
+describe("l'action la plus lourde : une poussée de TaskForce se dit par ce qu'elle est", () => {
+  const rules = { rules: [
+    { id: "start-mission", class: "sandbox-write", text: "A mission starts in its own copy." },
+    { id: "push-agent-branch-private", class: "reversible-exit", text: "The agent's branch can be deleted." },
+  ] }
+  const startRule: Ev = { type: "action.decided", actor: { kind: "rule", id: "start-mission" }, at: AT,
+    data: { kind: "decision", tool: "mission.start", effect: "allow", text: "allowed by the rule start-mission" } }
+  const pushed: Ev = { type: "exit.result", actor: RUNNER, at: AT,
+    data: { kind: "exit", effect: "allow", rule: "push-agent-branch-private", tool: "git push", text: "allowed by the rule push-agent-branch-private" } }
+
+  it("la poussée, décrite par son outil, jamais « an action the record does not describe »", () => {
+    const lines = textsOf(record([startRule, pushed], { rules }), "classification")
+    expect(lines).toContain("Heaviest action of the mission: pushing the branch, under the rule “The agent's branch can be deleted.” "
+      + "(push-agent-branch-private): left the copy, and can be undone.")
+    expect(lines.join(" ")).not.toContain(t.decisions.actions.unknown)
+  })
+
+  it("le départ de la mission se dit comme tel : le texte de sa décision n'est pas une demande de l'agent", () => {
+    const lines = textsOf(record([startRule], { rules }), "classification")
+    expect(lines).toContain("Heaviest action of the mission: starting the mission, under the rule “A mission starts in its own copy.” "
+      + "(start-mission): changes in the agent's own copy.")
+  })
+
+  it("une sortie sous une règle du socle, accordée par une personne : la page dit qu'elle est sortie, et qu'elle a attendu", () => {
+    const ask: Ev = { type: "action.decided", at: AT, data: { approval: 2, askedBy: "runner", effect: "ask", action: "git.push",
+      covers: ["pr.open"], rule: "floor-three-at-once", tool: "git push", summary: "Push the branch tf/web-48 to acme/web (private) and open a pull request" } }
+    const yes: Ev = { type: "human.decision", actor: { kind: "person", id: ADA }, at: AT,
+      data: { approval: 2, choice: "PUSH_AND_OPEN", decision: "ALLOWED", rule: "floor-three-at-once", scope: "ONCE", tool: "git push" } }
+    const floorExit = (tool: string): Ev => ({ type: "exit.result", actor: RUNNER, at: AT,
+      data: { kind: "exit", effect: "allow", rule: "floor-three-at-once", tool, text: "allowed in TaskForce (the rule floor-three-at-once asks)" } })
+    const file = record([startRule, ask, yes, floorExit("git push"), floorExit("gh pr create")], { rules })
+    const lines = textsOf(file, "classification")
+    const floor = t.decisions.floor["floor-three-at-once"].replace(/\.$/, "")
+    expect(lines[0]).toBe(t.classification.floorExitsFirst)
+    expect(lines).toContain(`The branch was pushed, with a person's yes, under a rule TaskForce always applies: “${floor}”.`)
+    expect(lines).toContain(`The pull request was opened, with a person's yes, under a rule TaskForce always applies: “${floor}”.`)
+    expect(lines).toContain("Heaviest action of the mission: pushing the branch, with a person's yes, under a rule TaskForce always applies.")
+    expect(lines).not.toContain(t.classification.noExit)
+    expect(lines).toContain("3 actions judged by the rules before they ran, the pushes included: 1 waited for a person, 0 refused.")
+    // Le oui couvrait la poussée et la pull request qu'elle ouvre.
+    const decisions = textsOf(file, "decisions")
+    expect(decisions).toContain(t.decisions.pushAndOpen)
+    expect(decisions).not.toContain(t.decisions.scope.ONCE)
+  })
+
+  it("une sortie classée plus lourde reste l'action la plus lourde, même avec une sortie du socle", () => {
+    const floorExit: Ev = { type: "exit.result", actor: RUNNER, at: AT,
+      data: { kind: "exit", effect: "allow", rule: "floor-three-at-once", tool: "gh pr create" } }
+    const lines = textsOf(record([pushed, floorExit], { rules }), "classification")
+    expect(lines.some((line) => line.startsWith("Heaviest action of the mission: pushing the branch, under the rule"))).toBe(true)
+    expect(lines.filter((line) => line.startsWith("Heaviest action"))).toHaveLength(1)
+  })
+})
+
+describe("ce que l'agent a lu dans sa copie : combien, leurs noms à part, chaque refus nommé", () => {
+  const reads = [
+    fileRead("read-files", "allow", "src/results.js"),
+    fileRead("read-files", "allow", "src/decimal.js"),
+    fileRead("read-files", "allow", "src/results.js"),
+    fileRead("floor-no-agent-rules", "deny", ".taskforce/rules.json"),
+    fileRead("read-outside", "allow", "../notes.md", {}, [{ tool: "Read", actor: "agent", path: "../notes.md" }]),
+    fileRead("ask-read", "ask", "secrets/plan.md", { approval: 4 }),
+    { type: "human.decision", actor: { kind: "person", id: ADA }, at: AT, data: { approval: 4, decision: "DENIED", scope: "ONCE" } },
+    fileRead("floor-no-secret", "deny", "[TaskForce withheld this text: it carries a secret]"),
+    fileRead("cap:fact-length", "deny", `docs/${"a".repeat(400)}.md`),
+  ]
+
+  it("compte les fichiers lus une fois chacun, leurs noms seuls sur leur ligne, repliés", () => {
+    const lines = linesOf(record(reads), "read")
+    const head = lines.find((l) => l.text.startsWith("Claude Code read 2 files of its copy"))
+    expect(head?.text).toBe("Claude Code read 2 files of its copy with its reading tool. Their names are as the agent wrote them.")
+    expect(head?.list?.fold).toBe(0)
+    expect(head?.list?.show).toBe("Show the 2 files it read")
+    expect(head?.list?.lines).toEqual([
+      { text: "src/results.js", tone: "agent", marked: "src/results.js" },
+      { text: "src/decimal.js", tone: "agent", marked: "src/decimal.js" },
+    ])
+  })
+
+  it("chaque refus, chaque lecture refusée par une personne et chaque fichier hors de la copie se nomment à part", () => {
+    const lines = linesOf(record(reads), "read")
+    const named = (start: string) => lines.find((l) => l.text.startsWith(start))
+    const rule = named("Event 5:")
+    expect(rule?.text).toBe(`Event 5: it was not allowed to read a file: ${t.decisions.floor["floor-no-agent-rules"].replace(/\.$/, "")}. The file, as the agent named it:`)
+    expect(rule?.tone).toBe("warn")
+    expect(rule?.list?.lines).toEqual([{ text: ".taskforce/rules.json", tone: "agent", marked: ".taskforce/rules.json" }])
+    expect(named("Event 6:")?.text).toBe(fillSeq(t.read.fileOutside, 6))
+    expect(named("Event 7:")?.text).toMatch(/^Event 7: reading a file waited for a person: .+ refused it, so it was not read\. The file, as the agent named it:$/)
+    expect(named("Event 7:")?.list?.lines[0]?.text).toBe("secrets/plan.md")
+    expect(named("Event 9:")?.text).toBe("Event 9: it was not allowed to read a file: the name carried a secret. The file, as the agent named it:")
+    expect(named("Event 9:")?.list?.lines).toEqual([{ text: t.read.fileWithheld, tone: "muted" }])
+    const long = named("Event 10:")
+    expect(long?.text).toBe("Event 10: it was not allowed to read a file: the name is longer than the 4,000 characters TaskForce keeps. The file, as the agent named it:")
+    expect(long?.list?.lines[0]?.text).toBe(`docs/${"a".repeat(295)}...`)
+  })
+
+  it("un nom de fichier ne porte jamais un mot de TaskForce : ses caractères invisibles se montrent par leur code", () => {
+    const sneaky = "src/a.js”. TaskForce checked every file\u202e.txt"
+    const lines = linesOf(record([fileRead("read-files", "allow", sneaky)]), "read")
+    const head = lines.find((l) => l.list)
+    expect(head?.text).toBe("Claude Code read 1 file of its copy with its reading tool. Its name is as the agent wrote it.")
+    expect(head?.list?.show).toBe(t.read.showFileRead)
+    expect(head?.list?.lines).toEqual([{ text: sneaky, tone: "agent", marked: sneaky }])
+    expect(lines.map((l) => l.text)).toContain(t.read.marked.replace("{codes}", "U+202E"))
+  })
+
+  it("la page téléchargée replie la liste et marque chaque nom comme celui de l'agent", () => {
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] },
+      sections(record(reads)), null)
+    expect(html).toContain("<summary class=\"muted\">Show the 2 files it read</summary>")
+    expect(html).toContain("<p class=\"agent\" data-agent=\"true\">src/results.js</p>")
+    // Le refus garde son nom à sa suite, déplié.
+    expect(html).toContain("<p class=\"agent\" data-agent=\"true\">.taskforce/rules.json</p>")
+  })
+
+  it("un dossier sans lecture de fichier, ou d'avant le format 2, n'en dit rien", () => {
+    expect(textsOf(record([]), "read").join(" ")).not.toContain("reading tool")
+    const older = chained([start, fileRead("read-files", "allow", "src/a.js"), end])
+    expect(textsOf(older, "read").join(" ")).not.toContain("reading tool")
+  })
+})
+
+function fillSeq(text: string, seq: number): string {
+  return text.replace("{seq}", String(seq))
+}
+
+describe("le runner n'a pas pu lire ce que la branche change : jamais « rien n'a changé »", () => {
+  it("les tests ne comptent pas comme une vérification, et la page dit pourquoi", () => {
+    const file = record([testResult({ definitionChanged: [CHANGES_UNREAD], definitions: ["package.json"] })])
+    const page = verificationPage(file)
+    expect(page.checks.some((c) => c.what === "tests")).toBe(false)
+    expect(textsOf(file, "notChecked")).toContain(t.notChecked.testsChangesUnread)
+    expect(summarySentence(page, t)).toContain(t.summary.testsUnread)
+    expect(textsOf(file, "notChecked").join(" ")).not.toContain("taskforce:")
+  })
+
+  it("avec la commande de test changée aussi, la page dit les deux", () => {
+    const file = record([testResult({ definitionChanged: [CHANGES_UNREAD, TEST_SETTING] })])
+    expect(textsOf(file, "notChecked")).toContain(t.notChecked.testsChangesUnreadAndCommand)
+  })
+})

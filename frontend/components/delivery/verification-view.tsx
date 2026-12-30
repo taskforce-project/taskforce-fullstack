@@ -32,6 +32,9 @@ type Texts = typeof CONSTANTS_EN.verification
 /** Au-delà, le résumé de l'agent se replie : la page ne le coupe pas dans une boîte qui défile (R161 M2). */
 const SUMMARY_FOLD = 6
 
+/** Un texte de l'agent dans une liste : à part, comme son résumé. */
+const AGENT_ITEM = "w-fit rounded bg-block-soft px-1.5 font-mono text-xs"
+
 const TONE: Record<NonNullable<Line["tone"]>, string> = {
   muted: "text-xs text-muted-foreground",
   warn: "text-ink-yellow",
@@ -99,7 +102,11 @@ function FoldedList({ list, t }: Readonly<{ list: NonNullable<Line["list"]>; t: 
   return (
     <div className="flex flex-col gap-0.5">
       <ul id={id} className="flex flex-col gap-0.5">
-        {shown.map((line, i) => <li key={i} className={cn("break-words", line.tone && TONE[line.tone])}><LineText line={line} /></li>)}
+        {shown.map((line, i) => (
+          // Un texte de l'agent seul sur sa ligne (un nom de fichier qu'il a lu) : marqué comme le sien.
+          <li key={i} data-agent={line.tone === "agent" ? "true" : undefined}
+            className={cn("break-words", line.tone === "agent" ? AGENT_ITEM : line.tone && TONE[line.tone])}><LineText line={line} /></li>
+        ))}
       </ul>
       {list.lines.length > list.fold && (
         <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)}

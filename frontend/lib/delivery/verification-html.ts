@@ -1,5 +1,5 @@
 import { webParts } from "./approval-command"
-import { FOLD, linkable, type Block, type Line, type Section } from "./verification-words"
+import { linkable, type Block, type Line, type Section } from "./verification-words"
 
 /**
  * La page de vérification exportée avec son dossier (R212 : « elle s'exporte avec le dossier ») : un fichier HTML seul,
@@ -104,7 +104,8 @@ function folded(summary: string, content: string, printed: string): string {
 }
 
 function lineHtml(line: Line): string {
-  const cls = line.tone && line.tone !== "agent" ? ` class="${line.tone}"` : ""
+  // Un texte de l'agent seul sur sa ligne (un nom de fichier qu'il a lu) : marqué comme le sien, sans mot de TaskForce.
+  const cls = line.tone === "agent" ? ` class="agent" data-agent="true"` : line.tone ? ` class="${line.tone}"` : ""
   // Un long texte du dossier (la description, le brief) se replie sous sa ligne.
   if (line.body) {
     const body = `<pre>${line.marked ? markedHtml(line.body) : escapeHtml(line.body)}</pre>`
@@ -113,8 +114,8 @@ function lineHtml(line: Line): string {
   const parts = [`<p${cls}>${lineText(line)}</p>`]
   if (line.blocks) parts.push(`<div class="agent" data-agent="true">${blocksHtml(line.blocks)}</div>`)
   if (line.list) {
-    parts.push(line.list.lines.slice(0, FOLD).map((l) => lineHtml(l)).join(""))
-    const rest = line.list.lines.slice(FOLD).map((l) => lineHtml(l)).join("")
+    parts.push(line.list.lines.slice(0, line.list.fold).map((l) => lineHtml(l)).join(""))
+    const rest = line.list.lines.slice(line.list.fold).map((l) => lineHtml(l)).join("")
     // Le libellé de l'écran, qui ne compte que les fichiers listés (R161 N7 du second tour de #552) ; imprimée, la liste suit.
     if (rest) parts.push(folded(`<summary class="muted">${escapeHtml(line.list.show)}</summary>`, rest, rest))
   }

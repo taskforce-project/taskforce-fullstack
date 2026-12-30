@@ -122,6 +122,27 @@ describe("VerificationView", () => {
     expect(within(read).getByText(/are marked with their code: U\+0456\.$/)).toBeInTheDocument()
   })
 
+  it("les fichiers que l'agent a lus : repliés, chaque nom seul sur sa ligne, marqué comme le sien", async () => {
+    const readFile = (path: string) => ({ type: "action.decided", actor: { kind: "rule", id: "read-files" }, data: { kind: "decision",
+      tool: "Read", effect: "allow", text: path, facts: [{ tool: "Read", actor: "agent", action: "file.read", path }] } })
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme", agent: { kind: "claude-code" } } },
+      readFile("src/results.js"),
+      readFile("src/a\u202e.js"),
+    ], { format: "taskforce-evidence/2" }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const read = screen.getByRole("region", { name: t.sections.read })
+    fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
+    expect(within(read).getByText("Claude Code read 2 files of its copy with its reading tool. Their names are as the agent wrote them.")).toBeInTheDocument()
+    expect(within(read).queryByText("src/results.js")).toBeNull()
+    fireEvent.click(within(read).getByRole("button", { name: "Show the 2 files it read" }))
+    const name = within(read).getByText("src/results.js").closest("li")
+    expect(name).toHaveAttribute("data-agent", "true")
+    expect(name).toHaveClass("font-mono")
+    expect(within(read).getByText("U+202E")).toHaveClass("text-ink-yellow")
+  })
+
   it("R159 de #598, M1 : un nom tout en cyrillique, de la liste large, se marque lettre par lettre sous .com", async () => {
     const spoof = "https://\u043e\u0440\u0435\u043f\u0430\u0456.com/"
     show(chained([

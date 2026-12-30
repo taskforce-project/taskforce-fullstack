@@ -2,14 +2,14 @@ import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { webCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import {
-  MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt, type OutsideText,
+  CHANGES_UNREAD, MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt, type OutsideText,
 } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 import { asciiHostOf } from "@/lib/utils/site-name"
 
 import {
-  EMAIL, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageRead, type PageRule, type VerificationPage,
-  type Who,
+  EMAIL, PROJECT_TESTS, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageFileRead, type PageRead,
+  type PageRule, type PageRuleUse, type VerificationPage, type Who,
 } from "./verification"
 
 /** Ce qu'une demande d'accord montre de l'action, en caractères (`MAX_APPROVAL_TEXT` du runner, `RunnerApprovalRequest.summary`). */
@@ -678,7 +678,8 @@ export function summarySentence(page: VerificationPage, t: Texts): string {
   } else if (tests) parts.push(s.testsFailed)
   else if (page.notChecked.some((n) => n.kind === "testsOwnDefinition")) {
     const own = page.notChecked.find((n) => n.kind === "testsOwnDefinition")
-    parts.push(own?.kind === "testsOwnDefinition" && own.paths.every((path) => path === TEST_SETTING) ? s.testsSetting : s.testsOwn)
+    const paths = own?.kind === "testsOwnDefinition" ? own.paths : []
+    parts.push(paths.includes(CHANGES_UNREAD) ? s.testsUnread : paths.every((path) => path === TEST_SETTING) ? s.testsSetting : s.testsOwn)
   }
   else if (page.notChecked.some((n) => n.kind === "noTests")) parts.push(s.noTests)
   else if (!page.running && page.notChecked.some((n) => n.kind === "noTestRecord")) parts.push(s.testsUnknown)
@@ -728,6 +729,9 @@ function request(page: VerificationPage, t: Texts): Line[] {
 
 /** Au-delà, une adresse ou une requête se montre par son début, et entière à un clic. */
 const READ_SHOWN = 300
+
+/** Un texte que le runner a retenu parce qu'il portait un secret (taskforce-runner, facts.ts). */
+const WITHHELD_TEXT = "[TaskForce withheld this text: it carries a secret]"
 
 /** Une taille en octets, pour une personne. */
 function sizeWords(bytes: number): string {
@@ -927,12 +931,70 @@ function agentOf(page: VerificationPage, t: Texts): string {
 
 function reading(page: VerificationPage, t: Texts): Line[] {
   const outside = outsideHead(page, agentOf(page, t), t)
-  if (outside === null) return [...webReading(page, t), ...commandLines(page, t), ...throughTaskForce(page, t)]
+  if (outside === null) return [...webReading(page, t), ...commandLines(page, t), ...fileLines(page, t), ...throughTaskForce(page, t)]
   // La phrase de tête dit d'abord les textes du dehors, puis le web, sous le même sujet (« It read nothing from the web »).
   const [first, ...rest] = webReading(page, t, t.read.it)
   const head: Line[] = first && first.tone === undefined && !first.list ? [{ ...first, text: `${outside} ${first.text}` }]
     : [{ text: outside }, ...(first ? [first] : [])]
-  return [...head, ...rest, ...commandLines(page, t), ...throughTaskForce(page, t)]
+  return [...head, ...rest, ...commandLines(page, t), ...fileLines(page, t), ...throughTaskForce(page, t)]
+}
+
+/**
+ * Un nom de fichier que l'agent a écrit, seul sur sa ligne, marqué comme le sien : aucun mot de TaskForce autour, pour qu'aucun
+ * de ses caractères ne se lise comme les siens. Coupé s'il est long ; un nom retenu pour un secret ne se montre pas.
+ */
+function fileName(file: PageFileRead, t: Texts): Line {
+  if (file.path === WITHHELD_TEXT) return { text: t.read.fileWithheld, tone: "muted" }
+  const chars = Array.from(file.path)
+  const shown = chars.length > READ_SHOWN ? `${chars.slice(0, READ_SHOWN).join("")}...` : file.path
+  return { text: shown, tone: "agent", marked: shown }
+}
+
+/** Ce qu'une personne a répondu à une lecture de fichier demandée, quand ce n'est pas un oui. */
+function fileAnswer(file: PageFileRead, t: Texts): string {
+  const w = t.read
+  const d = file.decision
+  if (d.kind !== "asked") return ""
+  return d.answer === "DENIED" ? fillText(w.askedRefused, { who: whoWords(d.who, t) }) : d.answer === "EXPIRED" ? w.askedExpired : w.askedUnanswered
+}
+
+/**
+ * 2. Les fichiers de sa copie que l'agent a lus avec son outil de lecture, d'après les décisions du dossier : combien, leurs
+ * noms dans une liste repliée ; chaque refus, chaque lecture en attente d'une personne, chaque fichier que le runner n'a pas
+ * pu situer dans la copie, à part, nommé.
+ */
+function fileLines(page: VerificationPage, t: Texts): Line[] {
+  const w = t.read
+  const files = page.reading.files
+  // Un dossier d'avant le format 2 dit déjà qu'il ne garde pas ce que l'agent a lu.
+  if (!page.reading.kept || files.length === 0) return []
+  const read = (file: PageFileRead) => file.decision.kind === "allowed" || (file.decision.kind === "asked" && file.decision.answer === "ALLOWED")
+  const inCopy = [...new Map(files.filter((file) => read(file) && !file.outside).map((file) => [file.path, file])).values()]
+  const lines: Line[] = []
+  const agent = agentOf(page, t)
+  if (inCopy.length > 0) {
+    lines.push({ text: inCopy.length === 1 ? fillText(w.filesReadOne, { agent }) : fillText(w.filesRead, { agent, count: inCopy.length }),
+      list: { lines: inCopy.map((file) => fileName(file, t)), fold: 0,
+        show: inCopy.length === 1 ? w.showFileRead : fillText(w.showFilesRead, { count: inCopy.length }) } })
+  }
+  const max = MAX_FACT.toLocaleString("en-US")
+  for (const file of files) {
+    const d = file.decision
+    let text: string | null = null
+    if (d.kind === "refused") {
+      const reason = d.why === "secret" ? w.fileRefusedSecret : d.why === "tooLong" ? fillText(w.fileRefusedTooLong, { max })
+        : (d.rule?.reason ?? floorWords(d.ruleId, t) ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "")
+      text = fillText(w.fileRefused, { seq: file.seq, reason })
+    } else if (d.kind === "asked" && d.answer !== "ALLOWED") {
+      text = fillText(w.fileAsked, { seq: file.seq, answer: fileAnswer(file, t) })
+    } else if (file.outside) {
+      text = fillText(w.fileOutside, { seq: file.seq })
+    }
+    if (text !== null) lines.push({ text, tone: "warn", list: { lines: [fileName(file, t)], fold: 1, show: "" } })
+  }
+  const codes = [...new Set(files.flatMap((file) => (file.path === WITHHELD_TEXT ? [] : webCodes(file.path))))]
+  if (codes.length > 0) lines.push({ text: fillText(w.marked, { codes: codes.join(", ") }), tone: "muted" })
+  return lines
 }
 
 /**
@@ -1071,20 +1133,31 @@ function classification(page: VerificationPage, t: Texts): Line[] {
   const quotedRules = exitRules.map((rule) => `“${rule.reason ?? rule.id}”`)
   const ruleList = quotedRules.length <= 1 ? quotedRules.join("") : `${quotedRules.slice(0, -1).join(", ")} and ${quotedRules.at(-1) ?? ""}`
   // La ligne dit déjà que le changement est sorti de la copie : sa classe ne le redit pas (R161 O4 du troisième tour).
-  const lines: Line[] = [exitRules.length === 0 ? { text: c.noExit }
+  const floor = exitRules.length === 0 ? k.floorExits : []
+  const lines: Line[] = [exitRules.length === 0 ? { text: floor.length > 0 ? c.floorExitsFirst : c.noExit }
     : { text: fillText(exitRules.length === 1 ? c.exitsFirstOne : c.exitsFirst, { rules: ruleList,
       class: heaviestExit ? c.exitClasses[heaviestExit as keyof typeof c.exitClasses] : "?" }) }, { text: c.notComputed, tone: "muted" }]
   const tools = c.exitTools as Record<string, string>
+  // Une sortie qu'une règle du socle a demandée, et qu'une personne a accordée : la règle par sa phrase, sans classe.
+  for (const exit of floor) {
+    const action = (exit.tool && tools[exit.tool]) || fillText(c.exitOther, { tool: exit.tool ?? "?" })
+    lines.push({ text: fillText(c.floorExit, { action, reason: (floorWords(exit.ruleId, t) ?? exit.ruleId).replace(/\.$/, "") }) })
+  }
   for (const exit of k.exits) {
     const action = (exit.tool && tools[exit.tool]) || fillText(c.exitOther, { tool: exit.tool ?? "?" })
     lines.push({ text: fillText(c.exit, { action, reason: exit.rule.reason ?? exit.rule.id,
       class: exit.rule.class ? c.classes[exit.rule.class] : "?" }) })
     lines.push({ text: fillText(c.exitWho, { id: exit.rule.id, version: exit.rule.version ?? "?", author: authorWords(exit.rule, t) }), tone: "muted" })
   }
-  if (k.heaviest) {
+  // Une sortie accordée sous une règle du socle, sans classe, pèse plus qu'une action restée dans la copie.
+  const exitFloor = k.floorExits[0]
+  if (exitFloor && (!k.heaviest || CLASS_ORDER.indexOf(k.heaviest.class) < CLASS_ORDER.indexOf("reversible-exit"))) {
+    lines.push({ text: fillText(c.heaviestFloor, { action: ruleUseWords({ tool: exitFloor.tool, what: null, seq: exitFloor.seq, by: "taskforce" }, t) }) })
+  } else if (k.heaviest) {
     const h = k.heaviest
-    // Les mots des décisions, jamais « WebSearch » (R161 N10), et l'objet cité comme celui de l'agent (v-f).
-    const action = actionOf(h.tool, h.what, t)
+    // Les mots des décisions, jamais « WebSearch » (R161 N10), et l'objet cité comme celui de l'agent (v-f) ; une action de
+    // TaskForce lui-même, par ce qu'elle est.
+    const action = ruleUseWords(h, t)
     lines.push({ text: fillText(c.heaviest, { action, reason: h.rule.reason ?? h.rule.id, id: h.rule.id, class: c.classes[h.class] }) })
     if (h.rule.owner) lines.push({ text: fillText(c.owner, { owner: whoWords(h.rule.owner, t) }), tone: "muted" })
   }
@@ -1131,6 +1204,10 @@ function notCheckedLine(item: NotChecked, t: Texts): Line {
     case "testsFailed": return { text: n.testsFailed, tone: "warn" }
     case "testsOwnDefinition": {
       // La commande de test du projet, dans TaskForce, n'est pas un fichier de la branche (second tour de #551, L-b).
+      // Le runner n'a pas pu lire ce que la branche change : il ne dit pas que rien n'a changé.
+      if (item.paths.includes(CHANGES_UNREAD)) {
+        return { text: item.paths.includes(TEST_SETTING) ? n.testsChangesUnreadAndCommand : n.testsChangesUnread, tone: "warn" }
+      }
       const files = item.paths.filter((path) => path !== TEST_SETTING)
       if (files.length === 0) return { text: n.testCommandChanged, tone: "warn" }
       const setting = files.length < item.paths.length
@@ -1153,7 +1230,16 @@ function notCheckedLine(item: NotChecked, t: Texts): Line {
 
 /** Ce qu'un accord a accordé, avec son objet d'abord (R161 F3) : la recherche, la commande telle que l'agent l'a écrite. */
 function actionWords(d: PageDecision, t: Texts): string {
+  // Une demande de TaskForce lui-même (les tests, la poussée) : ses mots sont ceux du runner, jamais ceux de l'agent.
+  if (d.askedBy === "runner") return d.action ? fillText(t.decisions.actions.taskforce, { what: d.action }) : t.decisions.actions.taskforceUnknown
   return actionOf(d.tool, d.action, t)
+}
+
+/** Une action que TaskForce fait lui-même, par le runner : la poussée, la pull request, le départ de la mission. */
+function ruleUseWords(use: Omit<PageRuleUse, "rule">, t: Texts): string {
+  if (use.by === "agent") return actionOf(use.tool, use.what, t)
+  const ours = t.classification.taskforceActions as Record<string, string>
+  return (use.tool && ours[use.tool]) || t.classification.taskforceOther
 }
 
 /**
@@ -1204,7 +1290,17 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
       if (d.input) lines.push({ text: fillText(t.decisions.exact, { input: short(d.input) }), tone: "muted" })
       if (d.written) lines.push({ text: fillText(t.decisions.written, { written: short(d.written) }), tone: "muted" })
       const scopes = t.decisions.scope as Record<string, string>
-      if (d.scope && scopes[d.scope]) lines.push({ text: scopes[d.scope], tone: "muted" })
+      // Un oui aux tests du projet : ce que le runner en a fait sur le poste, quand le dossier le dit ; jamais « pour cette
+      // action seulement », que la carte ne promettait pas.
+      if (d.askedBy === "runner" && d.tool === PROJECT_TESTS) {
+        const yes = page.testsYes
+        if (yes && yes.decisionSeq === d.seq && yes.kept !== null) {
+          lines.push({ text: yes.kept ? t.decisions.testsKept : t.decisions.testsNotKept, tone: yes.kept ? "muted" : "warn" })
+        }
+      } else if (d.choice === "PUSH_AND_OPEN") {
+        // La personne a accordé la poussée et la pull request qu'elle ouvre, telles que la carte les montrait.
+        lines.push({ text: t.decisions.pushAndOpen, tone: "muted" })
+      } else if (d.scope && scopes[d.scope]) lines.push({ text: scopes[d.scope], tone: "muted" })
     }
     // Un refus du runner dit lui-même pourquoi ; une demande échue n'a pas de raison.
     if (d.kind !== "expired" && d.kind !== "tooLong" && d.kind !== "gitSettings") {
@@ -1218,7 +1314,24 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
   if (page.decisions.every((d) => d.kind !== "approval" && d.kind !== "signature" && d.kind !== "expired")) {
     lines.splice(1, 0, { text: t.decisions.none, tone: "muted" })
   }
+  const earlier = page.testsYes?.earlier
+  if (earlier) lines.push({ text: earlierWords(earlier, t), tone: "muted" })
   return lines
+}
+
+/**
+ * Les tests ont tourné sous un oui gardé plus tôt sur le poste de l'agent : d'où il vient, tel que le runner le rapporte (la
+ * clé de la tâche, la mission, la date), ou qu'il ne le sait pas pour un oui gardé avant qu'il ne le note.
+ */
+function earlierWords(earlier: NonNullable<NonNullable<VerificationPage["testsYes"]>["earlier"]>, t: Texts): string {
+  const w = t.decisions
+  const parts = [
+    earlier.run !== null && earlier.issue !== null ? fillText(w.earlierRunOf, { run: earlier.run, issue: earlier.issue })
+      : earlier.run !== null ? fillText(w.earlierRun, { run: earlier.run })
+      : earlier.issue !== null ? fillText(w.earlierIssue, { issue: earlier.issue }) : null,
+    earlier.at !== null ? fillText(w.earlierAt, { date: when(earlier.at) }) : null,
+  ].filter((part): part is string => part !== null)
+  return parts.length === 0 ? w.testsEarlierUnknown : fillText(w.testsEarlier, { origin: parts.join(", ") })
 }
 
 function model(page: VerificationPage, t: Texts): Line[] {

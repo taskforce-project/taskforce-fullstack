@@ -2979,6 +2979,8 @@ export const CONSTANTS_EN = {
       testsFailed: "The tests failed.",
       testsOwn: "The tests ran as the branch itself defines them, so they do not count as a check.",
       testsSetting: "The project's test command changed during the mission, so the tests do not count as a check.",
+      // The runner couldn't read which files the branch changes: the record never says nothing changed.
+      testsUnread: "The runner couldn't read which files the branch changes, so the tests do not count as a check.",
       noTests: "No test is configured for this project.",
       testsUnknown: "The record does not say whether tests ran.",
       counts: " ({passed} of {total})",
@@ -3017,6 +3019,18 @@ export const CONSTANTS_EN = {
       command: "Event {seq}: the command “{what}”, as the agent wrote it.",
       commandUnnamed: "Event {seq}: a command whose text the record does not keep.",
       showWholeCommand: "Show the whole command",
+      // The files of its copy the agent read with its reading tool, from the record's decisions. Each name stands alone on its
+      // line, as the agent wrote it, with none of TaskForce's words around it.
+      filesRead: "{agent} read {count} files of its copy with its reading tool. Their names are as the agent wrote them.",
+      filesReadOne: "{agent} read 1 file of its copy with its reading tool. Its name is as the agent wrote it.",
+      showFilesRead: "Show the {count} files it read",
+      showFileRead: "Show the file it read",
+      fileWithheld: "A name that carried a secret, which TaskForce did not keep.",
+      fileRefused: "Event {seq}: it was not allowed to read a file: {reason}. The file, as the agent named it:",
+      fileRefusedSecret: "the name carried a secret",
+      fileRefusedTooLong: "the name is longer than the {max} characters TaskForce keeps",
+      fileAsked: "Event {seq}: reading a file waited for a person: {answer} The file, as the agent named it:",
+      fileOutside: "Event {seq}: it read a file the runner could not place inside its copy. The file, as the agent named it:",
       // The head counts the texts written outside the team that the agent had through TaskForce, before the web.
       outsideHead: "{agent} read {texts} written outside your team.",
       outsideHeadSeen: "{agent} read {texts} written outside your team, and saw {count} more by their titles or names only.",
@@ -3167,6 +3181,17 @@ export const CONSTANTS_EN = {
       exitWho: "Rule {id}, version {version}, written by {author}.",
       // What this section knows: the pushes and pull requests the runner judged. A command that left is said in section 2.
       noExit: "The change was not pushed, and no pull request was opened, under a rule the record names.",
+      // A rule of TaskForce's floor asked, and a person said yes: the rule has no class.
+      floorExitsFirst: "Left the agent's copy with a person's yes, under a rule TaskForce always applies: no rule written beforehand gives it a class.",
+      floorExit: "{action}, with a person's yes, under a rule TaskForce always applies: “{reason}”.",
+      // What TaskForce does itself, through the runner: never the agent's words.
+      taskforceActions: {
+        "git push": "pushing the branch",
+        "gh pr create": "opening the pull request",
+        "mission.start": "starting the mission",
+      },
+      taskforceOther: "an action of TaskForce itself",
+      heaviestFloor: "Heaviest action of the mission: {action}, with a person's yes, under a rule TaskForce always applies.",
       heaviest: "Heaviest action of the mission: {action}, under the rule “{reason}” ({id}): {class}.",
       author: {
         taskforce: "TaskForce, in its default rules",
@@ -3203,6 +3228,8 @@ export const CONSTANTS_EN = {
       testsOwnDefinition: "The branch changed {paths}, which defines how its tests run: the tests ran as the agent's version defines them, so their result is not a check.",
       testsOwnDefinitionAndCommand: "The branch changed {paths}, which defines how its tests run, and the project's test command in TaskForce changed during the mission: the tests ran as they were then defined, so their result is not a check.",
       testCommandChanged: "The project's test command in TaskForce changed during the mission, so the command that ran is no longer the one it defines: the tests' result is not a check.",
+      testsChangesUnread: "The runner couldn't read which files the branch changes, so it can't say whether what defines how the tests run changed: the tests ran as the branch defines them, so their result is not a check.",
+      testsChangesUnreadAndCommand: "The runner couldn't read which files the branch changes, and the project's test command in TaskForce changed during the mission: the tests ran as they were then defined, so their result is not a check.",
       noCode: "The mission changed no code: there was nothing to test.",
       noTestRecord: "The record does not say whether tests ran.",
       noTestYet: "No test result yet: the mission is still running.",
@@ -3257,6 +3284,9 @@ export const CONSTANTS_EN = {
         Edit: "a change to “{what}”, as the agent named it",
         other: "“{what}”, as the agent wrote it",
         unknown: "an action the record does not describe",
+        // A request of TaskForce itself (the tests, the push): the runner's words, never the agent's.
+        taskforce: "TaskForce's own request “{what}”",
+        taskforceUnknown: "a request of TaskForce itself",
       },
       rule: "Under the rule “{reason}” ({id}).",
       ruleId: "Under the rule {id}.",
@@ -3269,6 +3299,16 @@ export const CONSTANTS_EN = {
         ONCE: "Valid for this action only.",
         MISSION: "Valid for the rest of the mission.",
       },
+      // What the runner did with a yes to the project's tests, as it reports it from the agent's computer.
+      testsKept: "The runner kept this yes on the agent's computer, for this command and this repository, so it won't ask again there. The runner reports this, from the agent's computer.",
+      testsNotKept: "The runner couldn't keep this yes on the agent's computer: it will ask again next time. The runner reports this, from the agent's computer.",
+      testsEarlier: "The tests ran without a question in this mission, under a yes given earlier on the agent's computer for this command and this repository: {origin}. The runner reports this, from the agent's computer.",
+      testsEarlierUnknown: "The tests ran without a question in this mission, under a yes given earlier on the agent's computer for this command and this repository: that computer doesn't keep when it was given. The runner reports this, from the agent's computer.",
+      earlierRunOf: "in mission {run} of {issue}",
+      earlierRun: "in mission {run}",
+      earlierIssue: "for {issue}",
+      earlierAt: "{date}",
+      pushAndOpen: "Valid for this push and for the pull request it opens, as the card showed them.",
       reason: "Reason: {reason}",
       noReason: "No reason given.",
       final: "Final decision: {decision}.",
