@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
 
 import { BrandMark } from "@/components/ui/brand-mark"
+// Ce module pose les réglages d'affichage de la personne (taille du texte, contraste) : une page d'erreur les garde aussi.
+import "@/lib/store/preferences-store"
 import { cn } from "@/lib/utils"
 
 /**
