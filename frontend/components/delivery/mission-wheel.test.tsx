@@ -47,6 +47,25 @@ describe("MissionWheel", () => {
     expect(wheel({ figure: null }).container).toHaveTextContent(/^Do$/)
   })
 
+  it.each([["stopped", "Stopped", false], ["failed", "Failed", true]] as const)("a step that %s says so at the center, without a number", (state, word, red) => {
+    const ended = STEPS.map((one) => (one.key === "do" ? { ...one, state } : one))
+    const { container, segments } = wheel({ steps: ended, shown: ended[2], live: false })
+    // Trois fichiers changés sont vrais, mais ce qu'il faut savoir d'abord est que la mission s'est arrêtée là.
+    expect(container).toHaveTextContent(new RegExp(`^Do${word}$`))
+    expect(segments[2]).toHaveAttribute("data-active", "true")
+    expect(segments[2].querySelector("path")).toHaveClass(red ? "fill-tint-red" : "fill-primary")
+    expect(segments[2].querySelector("svg")).toHaveClass(red ? "text-ink-red" : "text-primary-foreground")
+  })
+
+  it("keeps a failed step red while another one is shown", () => {
+    const failed = STEPS.map((one) => (one.key === "check" ? { ...one, state: "failed" as const } : one))
+    const { container, segments } = wheel({ steps: failed })
+    expect(segments[3].querySelector("path")).toHaveClass("fill-tint-red")
+    expect(segments[2].querySelector("path")).toHaveClass("fill-primary")
+    // Le centre dit l'étape montrée, pas l'échec d'une autre.
+    expect(container).toHaveTextContent(/^3filesfiles changed$/)
+  })
+
   it("has its halo only while the mission works or waits", () => {
     expect(wheel().container.querySelector("[data-slot=dial-halo]")).not.toBeNull()
     expect(wheel({ live: false }).container.querySelector("[data-slot=dial-halo]")).toBeNull()
