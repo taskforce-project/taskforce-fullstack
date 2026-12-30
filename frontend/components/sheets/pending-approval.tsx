@@ -9,7 +9,7 @@ import { DeliveryPreview } from "@/components/sheets/delivery-preview"
 import { DeliveryRoute } from "@/components/sheets/delivery-route"
 import { Button } from "@/components/ui/button"
 import type { DeliveryChoice, DeliveryRunApproval } from "@/lib/api/delivery-service"
-import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
+import { foldedRequest, namedPlainly, readsTheWeb } from "@/lib/delivery/approval-command"
 import { againLine, approvalWords, deadlineText, unshownLine, visibilityAgainLine, visibilityUnknown } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
 import { obligationWords } from "@/lib/rules/rule-words"
@@ -113,7 +113,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée.
   const unsure = visibilityUnknown(approval)
   const words = covers && delivery
-    ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: delivery.repo }), ifRefused: dt.ifRefused }
+    ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: namedPlainly(delivery.repo) }), ifRefused: dt.ifRefused }
     : unsure ? { ...asked, will: dt.willUnsure } : asked
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding

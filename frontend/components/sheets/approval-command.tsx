@@ -1,6 +1,6 @@
 "use client"
 
-import { type CSSProperties, useId, useState } from "react"
+import { type CSSProperties, Fragment, useId, useState } from "react"
 
 import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
@@ -21,6 +21,17 @@ const LINE = "relative block pl-[calc(var(--gutter)_+_0.5rem)] [unicode-bidi:bid
 
 /** Une ligne sans numéro : le titre d'une pull request, qui n'en a qu'une. */
 const PLAIN = "block [unicode-bidi:bidi-override]"
+
+/** Un nom sur une ligne (une branche, un dépôt), marqué comme une commande. Son cadre pose le sens de lecture ({@link LINE}). */
+export function MarkedName({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      {commandParts(text).map((part) => part.kind === "text"
+        ? <Fragment key={part.at}>{part.text}</Fragment>
+        : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
+    </>
+  )
+}
 
 /**
  * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :

@@ -1,6 +1,6 @@
 "use client"
 
-import { CommandText } from "@/components/sheets/approval-command"
+import { CommandText, MarkedName } from "@/components/sheets/approval-command"
 import type { PullRequestCommit, PullRequestDelivery } from "@/lib/api/delivery-service"
 import { unseenCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
@@ -29,7 +29,7 @@ function RunnerSays({ delivery }: Readonly<{ delivery: PullRequestDelivery }>) {
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 break-all font-mono text-foreground" dir="ltr">{value}</dd>
+            <dd className="min-w-0 break-all font-mono text-foreground [unicode-bidi:bidi-override]" dir="ltr"><MarkedName text={value} /></dd>
           </div>
         ))}
       </dl>

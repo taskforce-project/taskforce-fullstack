@@ -321,6 +321,14 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
   });
 
+  it("un caractère qui ne se voit pas dans le nom du dépôt se montre par son code, partout sur la carte", () => {
+    const asked = push();
+    const { container } = show({ ...asked, summary: "git push", delivery: { ...asked.delivery!, repo: "acme/\u2066web" } });
+    expect(screen.getByText("Push the branch to acme/[U+2066]web and open the pull request below. Nothing is merged.")).toBeInTheDocument();
+    expect(screen.getByText("Where it goes").parentElement).toHaveTextContent("acme/U+2066web");
+    expect(container.textContent).not.toContain("\u2066");
+  });
+
   it("la carte montre la pull request entière, ce que le runner déclare, et trois choix", () => {
     show(push());
 

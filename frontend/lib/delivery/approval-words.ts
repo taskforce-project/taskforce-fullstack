@@ -1,5 +1,6 @@
 import type { DeliveryRunApproval, NotCovered, PullRequestDelivery } from "@/lib/api/delivery-service";
 import type { CONSTANTS_EN } from "@/lib/constants_en";
+import { namedPlainly } from "@/lib/delivery/approval-command";
 import { fillText } from "@/lib/delivery/result-card";
 import { parseServerDate } from "@/lib/utils/server-date";
 
@@ -126,11 +127,12 @@ export function leavesParts(delivery: PullRequestDelivery, t: MissionTexts, unsh
 export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): string {
   const w = t.delivery.leaves;
   const { commits, files, visibility } = leavesParts(delivery, t, unshown);
+  const base = namedPlainly(delivery.base);
+  const repo = namedPlainly(delivery.repo);
   return [
     commits,
     files,
-    delivery.branch ? fillText(w.fromInto, { branch: delivery.branch, base: delivery.base, repo: delivery.repo })
-      : fillText(w.into, { base: delivery.base, repo: delivery.repo }),
+    delivery.branch ? fillText(w.fromInto, { branch: namedPlainly(delivery.branch), base, repo }) : fillText(w.into, { base, repo }),
     visibility,
   ].filter((part): part is string => part !== null).join(", ");
 }

@@ -44,6 +44,25 @@ describe("DeliveryRoute : ce qui part, en pastilles", () => {
       expect(pill?.className.includes("bg-tint-yellow")).toBe(warns);
     });
 
+  it.each([
+    ["la branche", { branch: "tf/web\u202E-12" }, "tf/webU+202E-12main", "from tf/web[U+202E]-12 into main on acme/web"],
+    ["la base", { base: "ma\u200Bin" }, "tf/web-12maU+200Bin", "from tf/web-12 into ma[U+200B]in on acme/web"],
+    ["la base, sans branche", { branch: null, base: "ma\u200Bin" }, "into maU+200Bin", "into ma[U+200B]in on acme/web"],
+    ["le dépôt", { repo: "acme/\u2066web" }, "acme/U+2066web, private", "into main on acme/[U+2066]web"],
+  ])("un caractère qui ne se voit pas, dans %s, se montre par son code, à l'œil comme à la voix", (_, names, pill, said) => {
+    const { container } = render(<DeliveryRoute delivery={delivery(names)} />);
+    expect(pills(container)).toContain(pill);
+    expect(container.querySelector(".sr-only")).toHaveTextContent(said);
+    expect(container.textContent).not.toMatch(/\p{Cf}/u);
+  });
+
+  it("un nom se lit de gauche à droite, quelles que soient ses lettres", () => {
+    const { container } = render(<DeliveryRoute delivery={delivery()} />);
+    const names = Array.from(container.querySelectorAll("[data-slot='delivery-route'] [dir='ltr']"));
+    expect(names).toHaveLength(2);
+    for (const name of names) expect(name).toHaveClass("[unicode-bidi:bidi-override]");
+  });
+
   it("un nom long passe à la ligne, entier : rien n'est coupé par des points", () => {
     const branch = "tf/web-12-a-very-long-branch-name-that-no-column-can-hold-on-one-line";
     render(<DeliveryRoute delivery={delivery({ branch })} />);
