@@ -164,7 +164,7 @@ export default function MemberProfilePage() {
             <div className="mb-1">
               <div className="flex items-center gap-2">
                 {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
-                <h3 className="text-xl font-semibold tracking-tight text-foreground">
+                <h3 className="text-title text-foreground">
                   {member.displayName ?? member.email}
                 </h3>
                 {isYou && <Badge variant="secondary" className="text-xs">You</Badge>}
@@ -219,7 +219,7 @@ export default function MemberProfilePage() {
 
       {/* Recent issues */}
       <section>
-        <h4 className="text-sm font-semibold tracking-tight text-foreground mb-3">Recent issues</h4>
+        <h4 className="mb-3 text-section text-foreground">Recent issues</h4>
         <IssueList issues={recentIssues} loading={issuesLoading} slug={slug} />
       </section>
     </div>

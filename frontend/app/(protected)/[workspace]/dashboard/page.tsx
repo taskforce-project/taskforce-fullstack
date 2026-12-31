@@ -96,7 +96,7 @@ export default function DashboardPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           {/* À côté du héros (h3), sous le titre du volet (h2). */}
-          <h3 className="text-lg font-semibold tracking-tight">Analytics</h3>
+          <h3 className="text-section text-foreground">Analytics</h3>
           <div className="flex items-center gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

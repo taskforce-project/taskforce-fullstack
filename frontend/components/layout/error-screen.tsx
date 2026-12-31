@@ -21,7 +21,7 @@ export function ErrorScreen({ code, failed = false, title, text, reference, chil
         </div>
         <p className={cn("text-7xl font-semibold leading-none tracking-tighter tabular-nums", failed && "text-ink-red")}>{code}</p>
         <div className="flex flex-col gap-2">
-          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+          <h1 className="text-title">{title}</h1>
           <p className="text-sm leading-relaxed text-muted-foreground">{text}</p>
           {reference && <p className="font-mono text-xs text-subtle">ref: {reference}</p>}
         </div>

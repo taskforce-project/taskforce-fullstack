@@ -341,7 +341,7 @@ function OnboardingWizard() {
         {step === 1 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold text-foreground">
+              <h1 className="text-title text-foreground">
                 Welcome{user?.firstName ? `, ${user.firstName}` : ""} 👋
               </h1>
               <p className="mt-1 text-sm text-subtle">
@@ -379,7 +379,7 @@ function OnboardingWizard() {
         {step === 2 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold text-foreground">
+              <h1 className="text-title text-foreground">
                 Your skills
               </h1>
               <p className="mt-1 text-sm text-subtle">
@@ -502,7 +502,7 @@ function OnboardingWizard() {
         {step === 3 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold text-foreground">
+              <h1 className="text-title text-foreground">
                 Your workspace
               </h1>
               <p className="mt-1 text-sm text-subtle">
@@ -586,7 +586,7 @@ function OnboardingWizard() {
         {step === 4 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold text-foreground">
+              <h1 className="text-title text-foreground">
                 A first project?
               </h1>
               <p className="mt-1 text-sm text-subtle">

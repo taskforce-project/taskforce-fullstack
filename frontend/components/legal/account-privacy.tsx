@@ -43,7 +43,7 @@ function Terms({ items }: Readonly<{ items: readonly Readonly<{ term: string; te
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <section className="space-y-2">
-      <h2 className="mb-3 text-lg font-semibold text-foreground">{title}</h2>
+      <h2 className="mb-3 text-section text-foreground">{title}</h2>
       {children}
     </section>
   )
@@ -63,7 +63,7 @@ export function AccountPrivacy() {
       <div className="mx-auto max-w-3xl px-6 py-12">
         <BackButton place="TaskForce" href="/" className="mb-8" />
 
-        <h1 className="mb-2 text-3xl font-bold text-foreground">{t.title}</h1>
+        <h1 className="mb-2 text-title text-foreground">{t.title}</h1>
         <p className="mb-10 text-sm text-muted-foreground">{t.updated}</p>
 
         <div className="space-y-8 text-sm leading-relaxed text-muted-foreground">

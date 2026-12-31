@@ -169,12 +169,12 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
       </button>
 
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {greeting}
           {displayName ? `, ${displayName}` : ""}
         </p>
         {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
-        <h3 className="text-3xl font-semibold tracking-tight sm:text-4xl">Pick up where you left off.</h3>
+        <h3 className="text-title">Pick up where you left off.</h3>
       </div>
 
       {/* Palette inline : la barre + un dropdown au focus (même contenu que Ctrl+K). */}

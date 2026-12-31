@@ -156,7 +156,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
           email + rôle projet (Viewer inclus) + équipe optionnelle + ajout au workspace automatique. */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">Members &amp; teams</h3>
+          <h3 className="text-section text-foreground">Members &amp; teams</h3>
           <p className="text-xs text-muted-foreground">Invite new people or group them into teams, without leaving the project.</p>
         </div>
         <ProjectInviteDialog workspace={workspace} projectId={projectId} onInvited={() => { void reloadTeams() }} />

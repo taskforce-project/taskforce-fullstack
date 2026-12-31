@@ -482,7 +482,7 @@ export default function ProjectSettingsPage() {
           <div className="bg-tint-red px-4 py-3">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-ink-red" />
-              <h2 className="text-sm font-semibold text-ink-red">Danger zone</h2>
+              <h2 className="text-section text-ink-red">Danger zone</h2>
             </div>
           </div>
           <div className="p-4 flex flex-col gap-4">

@@ -382,7 +382,7 @@ export default function CycleDetailPage() {
             {cfg.icon}
             <div>
               {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
-              <h3 className="text-lg font-semibold tracking-tight text-foreground">{cycle.name}</h3>
+              <h3 className="text-title text-foreground">{cycle.name}</h3>
               <div className="flex items-center gap-3 mt-1 flex-wrap">
                 <Badge variant="outline" className={cn("text-xs", cfg.badgeClass)}>
                   {cfg.label}
@@ -475,7 +475,7 @@ export default function CycleDetailPage() {
       {/* Issues */}
       <div className="flex items-center justify-between">
         {/* Sous le nom du cycle (h3). */}
-        <h4 className="text-sm font-semibold tracking-tight text-foreground">Cycle issues</h4>
+        <h4 className="text-section text-foreground">Cycle issues</h4>
         <AddIssuesDialog
           slug={workspace}
           projectId={projectId}

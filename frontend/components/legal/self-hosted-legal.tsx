@@ -19,7 +19,7 @@ export function SelfHostedLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }
       <div className="mx-auto max-w-3xl px-6 py-12">
         <BackButton place="TaskForce" href="/" className="mb-8" />
 
-        <h1 className="mb-8 text-3xl font-bold text-foreground">
+        <h1 className="mb-8 text-title text-foreground">
           {kind === "legal" ? "Legal notices" : "Privacy"}
         </h1>
 

@@ -50,7 +50,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <AlertTriangle className="h-7 w-7 text-destructive" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold text-foreground">Something went wrong</h2>
+            <h2 className="text-title text-foreground">Something went wrong</h2>
             <p className="text-sm text-muted-foreground mt-1">{this.state.error?.message}</p>
           </div>
           <Button

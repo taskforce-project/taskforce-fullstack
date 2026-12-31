@@ -46,7 +46,7 @@ export function BenchmarkTrial({ slug, model, tasks, models, onClose }: Readonly
   return (
     <section aria-label={t.trialOpen} className="flex flex-col gap-2 border-t border-border pt-2">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-medium text-foreground">{t.trialOpen}</h4>
+        <h4 className="text-sm font-semibold text-foreground">{t.trialOpen}</h4>
         <Named name={t.trialClose}>
           <button
             type="button"

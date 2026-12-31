@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { AlertTriangle, Check, Copy, ExternalLink, Loader2, Plug, ShieldCheck, Terminal } from "lucide-react"
 import { toast } from "sonner"
 
+import { Fold } from "@/components/ui/fold"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DialogFooter } from "@/components/ui/dialog"
@@ -199,10 +200,9 @@ export function ConnectPanel({ slug, tool, manager, onChanged, onWide, live = fa
         {reconnecting ? fillText(t.needsReconnectingText, { name }) : fillText(shared ? t.introShared : t.intro, { name })}
       </p>
       {tool.admin && !tool.admin.required && (
-        <details className="rounded-md p-3 text-xs text-muted-foreground bg-block-soft">
-          <summary className="cursor-pointer select-none">{fillText(t.adminNote, { name })}</summary>
-          <p className="mt-2 leading-relaxed">{tool.admin.text}</p>
-        </details>
+        <Fold variant="row" title={fillText(t.adminNote, { name })}>
+          <p className="pb-2 text-sm text-foreground">{tool.admin.text}</p>
+        </Fold>
       )}
       {tool.writeChoice && (
         <>

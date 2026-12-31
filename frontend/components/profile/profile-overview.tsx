@@ -32,7 +32,7 @@ function ContributionGraph({ heatmap }: Readonly<{ heatmap: HeatWeek[] }>) {
   return (
     <div className="rounded-lg p-5 bg-card shadow-card">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-foreground">Activity</h3>
+        <h3 className="text-section text-foreground">Activity</h3>
         <span className="text-xs text-muted-foreground">{totalContribs} contributions over 5 months</span>
       </div>
 

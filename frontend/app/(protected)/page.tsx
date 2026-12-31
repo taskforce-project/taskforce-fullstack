@@ -47,7 +47,7 @@ export default function ProtectedRootPage() {
   if (isAuthenticated && !authLoading && workspacesLoaded && workspaces.length === 0) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="text-lg font-semibold">No workspace yet</h1>
+        <h1 className="text-title">No workspace yet</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
           You&apos;re not part of any workspace. Reload if this looks wrong, or sign out and back in to get a new one.
         </p>

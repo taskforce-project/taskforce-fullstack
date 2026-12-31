@@ -107,7 +107,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
 
   return (
     <section aria-label={title} className="flex flex-col gap-3 p-3 bg-card shadow-card rounded-lg">
-      <h4 className="text-base font-[550] leading-snug text-foreground">{title}</h4>
+      <h4 className="text-section text-foreground">{title}</h4>
       <div className="flex flex-col gap-1 text-sm leading-5 text-foreground">
         <p>{reason ? fillText(t.rule, { sentence: reason }) : t.noRule}</p>
         {obligations.map((line) => <p key={line} className="text-muted-foreground">{line}</p>)}

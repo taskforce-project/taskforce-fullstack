@@ -16,7 +16,7 @@ export function ProgressSection({ title, hint, actions, children }: Readonly<{
   actions?: ReactNode
   children: ReactNode
 }>) {
-  const heading = <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+  const heading = <h3 className="text-section text-foreground">{title}</h3>
   return (
     <section aria-label={title} className="flex flex-col gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">

@@ -222,7 +222,7 @@ function QueueSection({ label, count, children }: Readonly<{ label: string; coun
   return (
     <section className="space-y-2">
       <div className="flex items-center gap-2 px-1">
-        <h2 className="text-sm font-semibold text-foreground">{label}</h2>
+        <h2 className="text-section text-foreground">{label}</h2>
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{count}</span>
       </div>
       {children}

@@ -419,7 +419,7 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
             const folded = folds(filters, group.tools.length)
             return (
               <section key={group.category} className="@container flex flex-col gap-3">
-                <h4 className="text-sm font-semibold text-foreground">{group.label}</h4>
+                <h4 className="text-section text-foreground">{group.label}</h4>
                 <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2 @min-[860px]:grid-cols-3">
                   {(folded ? group.tools.slice(0, FOLDED_COUNT) : group.tools).map((tool) => (
                     <ConnectorCard key={tool.key} tool={tool} manager={manager} onOpenDetail={() => setDetailKey(tool.key)}
@@ -558,7 +558,7 @@ function ConnectorDetailView({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold text-foreground">{tool.name}</h3>
+              <h3 className="text-title text-foreground">{tool.name}</h3>
               {connected && (
                 <Badge variant="outline" className="gap-1 bg-tint-green text-2xs text-ink-green">
                   <Check className="size-3" /> {connectedLabel(tool, c)}
@@ -579,7 +579,7 @@ function ConnectorDetailView({
       {/* Ce que ça permet */}
       {lines.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-sm font-semibold text-foreground">What this integration can do</h4>
+          <h4 className="text-section text-foreground">What this integration can do</h4>
           <ul className="flex flex-col gap-1.5">
             {lines.map((line) => (
               <li key={line.text} className="flex items-start gap-2 text-sm text-foreground">
@@ -593,7 +593,7 @@ function ConnectorDetailView({
 
       {/* Connexion : une phrase simple par chemin ; un outil que l'éditeur ferme encore dit pourquoi (R15, R160) */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-sm font-semibold text-foreground">Connection</h4>
+        <h4 className="text-section text-foreground">Connection</h4>
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{tool.blocked && !tool.connected ? c.notAvailable : connection.label}</span>
           {`: ${tool.blocked && !tool.connected ? tool.blocked : connection.help}`}
@@ -614,14 +614,14 @@ function ConnectorDetailView({
 
       {/* Catégorie */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-sm font-semibold text-foreground">Category</h4>
+        <h4 className="text-section text-foreground">Category</h4>
         <Badge variant="secondary" className="w-fit font-normal">{categoryLabel}</Badge>
       </section>
 
       {/* Liens réels */}
       {(tool.websiteUrl || tool.docsUrl) && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-sm font-semibold text-foreground">Links</h4>
+          <h4 className="text-section text-foreground">Links</h4>
           <div className="flex flex-wrap gap-2">
             {tool.websiteUrl && (
               <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer"

@@ -52,8 +52,8 @@ export function Zone({
     <section className={cn("overflow-hidden rounded-xl shadow-card", className)} {...props}>
       {title && (
         <div className={cn("px-5 py-3.5", HEADER_TINT[variant])}>
-          <h3 className={cn("text-sm font-semibold", TITLE_TINT[variant])}>{title}</h3>
-          {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+          <h3 className={cn("text-section", TITLE_TINT[variant])}>{title}</h3>
+          {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>
       )}
       <div className={cn("px-5 py-4", bodyClassName)}>{children}</div>

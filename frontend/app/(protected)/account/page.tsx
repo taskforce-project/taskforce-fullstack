@@ -20,7 +20,7 @@ export default function AccountPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
       <div>
-        <h1 className="text-xl font-semibold text-foreground">{t.title}</h1>
+        <h1 className="text-title text-foreground">{t.title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{ACCOUNT_ONLY ? t.accountOnly : t.withWebApp}</p>
       </div>
       {/* Un titre de niveau 2 par section, pour les lecteurs d'écran : les blocs des réglages ont des titres de niveau 3. */}
