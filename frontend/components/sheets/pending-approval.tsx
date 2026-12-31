@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { Loader2, ShieldQuestion } from "lucide-react"
 import { toast } from "sonner"
 
@@ -16,6 +16,7 @@ import { fillText } from "@/lib/delivery/result-card"
 import { obligationWords } from "@/lib/rules/rule-words"
 import { requestWant, requestWords, type SequencedRun } from "@/lib/delivery/mission-sequence"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
+import { useStaysInView } from "@/lib/hooks/use-stays-in-view"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { cn } from "@/lib/utils"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -55,9 +56,18 @@ function Notice({ id, children }: Readonly<{ id?: string; children: React.ReactN
 /**
  * La rangée des boutons, sur un fond plein : le texte de la carte défile dessous sans se lire au travers. Collée au bord bas
  * du volet, sa marge comprise (`--pane-end`, que le volet pose) : rien ne dépasse sous elle. Son trait dit où le texte
- * passe dessous.
+ * passe dessous. Elle ne colle que s'il reste de quoi lire (`useStaysInView`), et ne monte jamais plus haut que le bloc qui
+ * la porte : la carte met son titre et ses avertissements au-dessus de ce bloc.
  */
-const ACTIONS = "sticky bottom-[var(--pane-end,0px)] z-10 flex flex-col border-t border-border bg-card"
+function Actions({ className, children }: Readonly<{ className: string; children: React.ReactNode }>) {
+  const ref = useRef<HTMLDivElement>(null)
+  const stays = useStaysInView(ref)
+  return (
+    <div ref={ref} data-slot="actions" className={cn("z-10 flex flex-col border-t border-border bg-card", stays && "sticky bottom-[var(--pane-end,0px)]", className)}>
+      {children}
+    </div>
+  )
+}
 
 /** Pourquoi la décision n'a pas été enregistrée : la phrase du serveur, sinon la nôtre. */
 function decisionFailed(fallback: string): void {
@@ -220,13 +230,15 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         {first}
         {/* Un oui gardé « for this command » se donne la commande sous les yeux : sa boîte est ouverte dès l'arrivée, et la phrase
             et les boutons la suivent dans le fil de la carte, sans jamais passer par-dessus. */}
-        {approval.canDecide && codes.length === 0 && command}
-        {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
-          words.kept
-            ? <div className="flex flex-col gap-1.5"><span className={aside}>{words.kept}</span>{buttons}</div>
-            // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
-            : <div className={cn(ACTIONS, "-mx-3.5 gap-2 px-3.5 py-2.5")}>{reach}{buttons}</div>
+          <div className="flex flex-col gap-2">
+            {codes.length === 0 && command}
+            {delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
+            {words.kept
+              ? <div className="flex flex-col gap-1.5"><span className={aside}>{words.kept}</span>{buttons}</div>
+              // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
+              : <Actions className="-mx-3.5 gap-2 px-3.5 py-2.5">{reach}{buttons}</Actions>}
+          </div>
         ) : <span className={aside}>{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className={aside}>{obligations.join(" ")}</span>}
         <span className={aside}>{deadline}</span>
@@ -236,34 +248,33 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
 
   return (
     <div className="flex flex-col rounded-lg bg-card text-sm shadow-raised" role="group" aria-label={words.title}>
-      {/* Ce qui se passe si l'on dit oui se lit d'emblée ; pourquoi on demande, et ce qui se passe si l'on refuse, d'un clic. */}
-      <div className="flex flex-col gap-3 px-5 pb-5 pt-5">
+      <div className="flex flex-col gap-3 px-5 pb-3 pt-5">
         <CardTitle title={words.title} compact={false} />
         {first}
-        {!repeats && <span className="break-words font-medium text-foreground">{request}</span>}
-        <p className="max-w-prose break-words text-foreground"><span className="sr-only">{t.willDo}: </span>{words.will}</p>
-        <Fold title={t.whyAndIfRefused}>
-          <dl className="flex max-w-prose flex-col gap-3">
-            <Said label={t.whyWeAsk}>{words.why}</Said>
-            {goal && <Said label={t.understood}>{goal}</Said>}
-            <Said label={t.ifRefused}>{words.ifRefused}</Said>
-          </dl>
-        </Fold>
       </div>
-      {(delivery || codes.length === 0) && (
+      {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609), dès que
+          le titre et ce qui se lit avant tout le reste sont à l'écran (m7 de #614) : elle passe sur la suite, jamais sur eux. */}
+      <div className="flex flex-col">
+        {/* Ce qui se passe si l'on dit oui se lit d'emblée ; pourquoi on demande, et ce qui se passe si l'on refuse, d'un clic. */}
         <div className="flex flex-col gap-3 px-5 pb-5">
-          {delivery && <DeliveryPreview delivery={delivery} />}
-          {codes.length === 0 && command}
+          {!repeats && <span className="break-words font-medium text-foreground">{request}</span>}
+          <p className="max-w-prose break-words text-foreground"><span className="sr-only">{t.willDo}: </span>{words.will}</p>
+          <Fold title={t.whyAndIfRefused}>
+            <dl className="flex max-w-prose flex-col gap-3">
+              <Said label={t.whyWeAsk}>{words.why}</Said>
+              {goal && <Said label={t.understood}>{goal}</Said>}
+              <Said label={t.ifRefused}>{words.ifRefused}</Said>
+            </dl>
+          </Fold>
         </div>
-      )}
-      {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609). Enfant
-          de la carte elle-même : elle se voit dès l'ouverture, même quand le haut de la carte prend tout l'écran (m7 de #614). */}
-      {approval.canDecide && (
-        <div className={cn(ACTIONS, "gap-3 px-5 py-3.5")}>
-          {reach}
-          {buttons}
-        </div>
-      )}
+        {(delivery || codes.length === 0) && (
+          <div className="flex flex-col gap-3 px-5 pb-5">
+            {delivery && <DeliveryPreview delivery={delivery} />}
+            {codes.length === 0 && command}
+          </div>
+        )}
+        {approval.canDecide && <Actions className="gap-3 px-5 py-3.5">{reach}{buttons}</Actions>}
+      </div>
       <div className="flex flex-col gap-1 rounded-b-lg px-5 pb-5 text-xs text-muted-foreground">
         {approval.canDecide ? (
           <>

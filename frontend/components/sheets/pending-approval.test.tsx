@@ -467,8 +467,28 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     // En tête, avant le texte de la pull request, ce qui part (R161 de #614).
     const leaves = screen.getByText("1 commit, into main on acme/web, private");
     expect(leaves.compareDocumentPosition(screen.getByText("WEB-12: Fix the footer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // La rangée des boutons est un enfant de la carte même : elle reste en vue dès l'ouverture (m7 de #614).
-    expect(row?.parentElement).toBe(screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" }));
+    // La rangée reste en vue dès que le titre et ce qui part sont à l'écran (m7 de #614) : son bloc les suit, dans la carte.
+    const card = screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" });
+    expect(row?.parentElement?.parentElement).toBe(card);
+    expect(row?.parentElement).not.toContainElement(leaves);
+  });
+
+  describe("la rangée des boutons ne couvre ni le titre ni ce qui se lit avant tout le reste", () => {
+    it.each([["la carte", false], ["la carte compacte", true]])("%s : ils sont au-dessus du bloc où la rangée se tient", (_label, compact) => {
+      show(push({ notCovered: "commit", summary: "git push origin tf/web\u200B-12" }), { compact });
+
+      const row = screen.getByRole("button", { name: "Push only" }).closest(".sticky");
+      const block = row?.parentElement as HTMLElement;
+      expect(row).toHaveAttribute("data-slot", "actions");
+      for (const said of [
+        screen.getByText("TaskForce wants to push the branch and open a pull request"),
+        screen.getByText(/^Careful: this request has characters/),
+        screen.getByText(/, into main on acme\/web, private$/),
+      ]) {
+        expect(block).not.toContainElement(said);
+        expect(said.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    });
   });
 
   it("la ligne de tête compte les commits et les fichiers, et dit la visibilité ; sur la carte compacte aussi", () => {
