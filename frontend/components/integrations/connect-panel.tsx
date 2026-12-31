@@ -382,7 +382,7 @@ function CompanyAppForm({ slug, tool, instructions, onSaved, onUseKey }: Readonl
       )}
       {redirect && (
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">{t.redirectAddress}</span>
+          <span className="text-sm font-medium text-foreground">{t.redirectAddress}</span>
           <div className="flex items-center gap-2">
             {/* D'un seul tenant : elle défile plutôt que de passer à la ligne au milieu (R161). */}
             <code tabIndex={0} className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md px-2 py-1.5 font-mono text-xs text-foreground bg-block-soft">
@@ -405,11 +405,11 @@ function CompanyAppForm({ slug, tool, instructions, onSaved, onUseKey }: Readonl
         </div>
       )}
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">{t.clientId}</span>
+        <span className="text-sm font-medium text-foreground">{t.clientId}</span>
         <Input ref={first} value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">{t.clientSecret}</span>
+        <span className="text-sm font-medium text-foreground">{t.clientSecret}</span>
         <Input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
         {tool.companyApp && <span className="text-2xs text-muted-foreground">{t.clientSecretKept}</span>}
       </label>
@@ -458,7 +458,7 @@ function KeyForm({ tool, busy, onSubmit }: Readonly<{ tool: ConnectorView; busy:
         </a>
       )}
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">{address ? t.serverAddressLabel : t.keyLabel}</span>
+        <span className="text-sm font-medium text-foreground">{address ? t.serverAddressLabel : t.keyLabel}</span>
         {/* Une adresse se lit en clair, pour qu'on voie ce qu'on a collé ; le navigateur ne la garde pas (R161). */}
         <Input ref={field} type={address ? "url" : "password"} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off"
           spellCheck={false} />

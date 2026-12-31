@@ -419,7 +419,7 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
             const folded = folds(filters, group.tools.length)
             return (
               <section key={group.category} className="@container flex flex-col gap-3">
-                <h4 className="text-xs font-semibold text-muted-foreground">{group.label}</h4>
+                <h4 className="text-sm font-semibold text-foreground">{group.label}</h4>
                 <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2 @min-[860px]:grid-cols-3">
                   {(folded ? group.tools.slice(0, FOLDED_COUNT) : group.tools).map((tool) => (
                     <ConnectorCard key={tool.key} tool={tool} manager={manager} onOpenDetail={() => setDetailKey(tool.key)}
@@ -579,7 +579,7 @@ function ConnectorDetailView({
       {/* Ce que ça permet */}
       {lines.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">What this integration can do</h4>
+          <h4 className="text-sm font-semibold text-foreground">What this integration can do</h4>
           <ul className="flex flex-col gap-1.5">
             {lines.map((line) => (
               <li key={line.text} className="flex items-start gap-2 text-sm text-foreground">
@@ -593,7 +593,7 @@ function ConnectorDetailView({
 
       {/* Connexion : une phrase simple par chemin ; un outil que l'éditeur ferme encore dit pourquoi (R15, R160) */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold text-muted-foreground">Connection</h4>
+        <h4 className="text-sm font-semibold text-foreground">Connection</h4>
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{tool.blocked && !tool.connected ? c.notAvailable : connection.label}</span>
           {`: ${tool.blocked && !tool.connected ? tool.blocked : connection.help}`}
@@ -614,14 +614,14 @@ function ConnectorDetailView({
 
       {/* Catégorie */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold text-muted-foreground">Category</h4>
+        <h4 className="text-sm font-semibold text-foreground">Category</h4>
         <Badge variant="secondary" className="w-fit font-normal">{categoryLabel}</Badge>
       </section>
 
       {/* Liens réels */}
       {(tool.websiteUrl || tool.docsUrl) && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">Links</h4>
+          <h4 className="text-sm font-semibold text-foreground">Links</h4>
           <div className="flex flex-wrap gap-2">
             {tool.websiteUrl && (
               <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer"
@@ -966,7 +966,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
         )}
         {tool.fields.map((f) => (
           <label key={f.key} className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">
+            <span className="text-sm font-medium text-foreground">
               {f.label}{f.required && " *"}
             </span>
             <Input
@@ -995,7 +995,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
         {status?.ingestedNodes ?? 0} item(s) added to the workspace&apos;s knowledge.
       </p>
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">Project to sync</span>
+        <span className="text-sm font-medium text-foreground">Project to sync</span>
         <Select value={projectId} onValueChange={setProjectId}>
           <SelectTrigger className="h-control"><SelectValue placeholder="Choose a project…" /></SelectTrigger>
           <SelectContent position="popper">
@@ -1183,12 +1183,12 @@ function McpServerForm({
 
       {isCustom && (
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">Name *</span>
+          <span className="text-sm font-medium text-foreground">Name *</span>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Team docs" autoComplete="off" />
         </label>
       )}
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">MCP server URL *</span>
+        <span className="text-sm font-medium text-foreground">MCP server URL *</span>
         <Input type="text" placeholder="https://.../mcp" value={mcpUrl}
                onChange={(e) => setMcpUrl(e.target.value)} autoComplete="off" />
         <span className="text-2xs text-subtle">
@@ -1206,7 +1206,7 @@ function McpServerForm({
       {withToken && (
         <>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">Send the token as</span>
+            <span className="text-sm font-medium text-foreground">Send the token as</span>
             <Select value={authMode} onValueChange={(v) => setAuthMode(v as "bearer" | "header")}>
               <SelectTrigger className="h-control"><SelectValue /></SelectTrigger>
               <SelectContent position="popper">
@@ -1217,12 +1217,12 @@ function McpServerForm({
           </label>
           {authMode === "header" && (
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">Header name *</span>
+              <span className="text-sm font-medium text-foreground">Header name *</span>
               <Input value={headerName} onChange={(e) => setHeaderName(e.target.value)} placeholder="X-API-Key" autoComplete="off" />
             </label>
           )}
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">
+            <span className="text-sm font-medium text-foreground">
               {authMode === "header" ? "Header value *" : "Access token (optional)"}
             </span>
             <Input type="password" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} autoComplete="off" />

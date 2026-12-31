@@ -34,7 +34,7 @@ import { useLicenseStore } from "@/lib/store/license-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { cn } from "@/lib/utils"
 
-const LABEL = "text-xs font-medium text-muted-foreground"
+const LABEL = "text-sm font-medium text-foreground"
 
 /** Le refus du service pour moins de sièges que de personnes dans l'équipe (`TeamBilling.Refusal`). */
 const TOO_FEW_SEATS = "TOO_FEW_SEATS"

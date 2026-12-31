@@ -39,7 +39,6 @@ export function RuleTester({ slug, projectId, t }: Readonly<{ slug: string; proj
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">{t.tester.hint}</p>
       <form onSubmit={check} className="flex flex-col gap-1.5">
         <Label htmlFor="rule-tester">{t.tester.label}</Label>
         <div className="flex gap-2">
@@ -52,10 +51,10 @@ export function RuleTester({ slug, projectId, t }: Readonly<{ slug: string; proj
       </form>
       {failed && <p className="text-sm text-destructive" role="alert">{failed}</p>}
       {result && (
-        <div className="flex flex-col gap-1 rounded-md p-3 bg-block-soft" aria-live="polite">
+        <div className="flex flex-col gap-1 rounded-md p-4 bg-block-soft" aria-live="polite">
           {result.decision && result.facts ? (
             <>
-              <p className="text-sm font-medium text-foreground">{decisionWords(result.decision, t)}</p>
+              <p className="text-section text-foreground">{decisionWords(result.decision, t)}</p>
               <p className="text-xs text-muted-foreground">{fill(t.tester.readAs, { action: factsSentence(result.facts, t) })}</p>
               {result.decision.ruleText && (
                 <p className="text-xs text-muted-foreground">{fill(t.tester.because, { reason: result.decision.ruleText })}</p>

@@ -146,7 +146,7 @@ export function AddCardDialog({ slug, open, onOpenChange }: AddCardDialogProps) 
 
         {/* Génération IA : le libellé au-dessus du champ, l'action dessous, à droite. */}
         <div className="space-y-2 border-t border-border pt-4">
-          <label htmlFor="add-card-prompt" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <label htmlFor="add-card-prompt" className="flex items-center gap-1.5 text-sm font-medium text-foreground">
             <Sparkles className="size-3 text-primary" aria-hidden="true" /> Ask AI
           </label>
           <Textarea
@@ -198,7 +198,7 @@ export function AddCardDialog({ slug, open, onOpenChange }: AddCardDialogProps) 
         {/* Graphes déjà épinglés dans Intelligence */}
         {saved.length > 0 && (
           <div className="space-y-2 border-t border-border pt-4">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
               <Pin className="size-3" aria-hidden="true" /> My pinned charts
             </p>
             <div className="max-h-40 space-y-0.5 overflow-y-auto">

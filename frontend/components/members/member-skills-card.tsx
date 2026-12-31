@@ -186,7 +186,7 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
           {/* Capacité + séniorité (PROD-1.8 Phase 2) */}
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Capacity (h/week)</label>
+              <label className="text-sm font-medium text-foreground">Capacity (h/week)</label>
               <Input
                 type="number"
                 min={0}
@@ -198,7 +198,7 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Seniority</label>
+              <label className="text-sm font-medium text-foreground">Seniority</label>
               <Select
                 value={seniority === "" ? NO_SENIORITY : seniority}
                 onValueChange={(v) => setSeniority(v === NO_SENIORITY ? "" : (v as Seniority))}

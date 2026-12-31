@@ -4,6 +4,7 @@ import { useState } from "react"
 import { CircleCheck, CircleX, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { RuleFormat } from "@/components/rules/rule-format"
 import { Button } from "@/components/ui/button"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -63,7 +64,6 @@ export function AddRuleDialog({ open, onOpenChange, slug, projectId, members }: 
   const [checkedText, setCheckedText] = useState<string | null>(null)
   const [approver, setApprover] = useState<string>("")
   const [busy, setBusy] = useState<"check" | "save" | null>(null)
-  const [raw, setRaw] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
   const scope: RuleScope = projectId !== undefined ? "project" : where === "person" ? "person" : where.startsWith("role:") ? "role" : "workspace"
@@ -79,7 +79,6 @@ export function AddRuleDialog({ open, onOpenChange, slug, projectId, members }: 
     setDraft(null)
     setCheckedText(null)
     setApprover("")
-    setRaw(false)
     setFailure(null)
   }
 
@@ -169,7 +168,7 @@ export function AddRuleDialog({ open, onOpenChange, slug, projectId, members }: 
             {draft !== null && !fresh && <p className="text-xs text-muted-foreground">{t.add.edited}</p>}
           </div>
 
-          {fresh && draft && <DraftView draft={draft} t={t} members={members} raw={raw} onRaw={() => setRaw((v) => !v)} />}
+          {fresh && draft && <DraftView draft={draft} t={t} members={members} />}
 
           {askApprover && draft && (
             <div className="flex flex-col gap-1.5">
@@ -203,8 +202,8 @@ export function AddRuleDialog({ open, onOpenChange, slug, projectId, members }: 
 }
 
 /** Ce que TaskForce a compris de la règle, ses cas, et ce qui l'empêche d'entrer. */
-function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
-  draft: RuleDraft; t: RulesTexts; members: RulePerson[]; raw: boolean; onRaw: () => void
+function DraftView({ draft, t, members }: Readonly<{
+  draft: RuleDraft; t: RulesTexts; members: RulePerson[]
 }>) {
   // Qui TaskForce ne connaît pas se dit par les mots de la règle, jamais par sa référence brute (R161).
   const unknown = draft.approverNeeded ?? t.add.approverToChoose
@@ -212,7 +211,7 @@ function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
     <div className="flex flex-col gap-3 rounded-md p-3 bg-block-soft" aria-live="polite">
       {draft.rules.length > 0 && (
         <div className="flex flex-col gap-0.5">
-          <p className="text-xs font-medium text-muted-foreground">{t.understood}</p>
+          <p className="text-sm font-semibold text-foreground">{t.understood}</p>
           {draft.rules.map((rule, i) => (
             <p key={i} className="text-sm text-foreground">
               {ruleSentence({ when: rule.when, effect: rule.effect ?? "ask" }, t, {
@@ -225,13 +224,13 @@ function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
       )}
       {draft.cases.length > 0 && (
         <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium text-muted-foreground">{t.casesTitle}</p>
+          <p className="text-sm font-semibold text-foreground">{t.casesTitle}</p>
           <RuleCaseList cases={draft.cases.map((c) => spokenCase(c, unknown))} t={t} />
         </div>
       )}
       {draft.broken.length > 0 && (
         <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium text-muted-foreground">{t.add.breaks}</p>
+          <p className="text-sm font-semibold text-foreground">{t.add.breaks}</p>
           <RuleCaseList cases={draft.broken} t={t} />
         </div>
       )}
@@ -252,17 +251,7 @@ function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
           <span>{draft.passed ? t.add.passes : t.add.fails}</span>
         </p>
       )}
-      <div>
-        <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-          aria-expanded={raw} onClick={onRaw}>
-          {raw ? t.hideFormat : t.showFormat}
-        </button>
-        {raw && (
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs">
-            {JSON.stringify(draft.rules, null, 2)}
-          </pre>
-        )}
-      </div>
+      <RuleFormat value={draft.rules} t={t} />
     </div>
   )
 }

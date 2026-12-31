@@ -29,7 +29,7 @@ export function ProjectTestCommand({ workspace, projectId }: Readonly<{ workspac
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={`test-command-${projectId}`} className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+      <label htmlFor={`test-command-${projectId}`} className="flex items-center gap-1.5 text-sm font-medium text-foreground">
         <FlaskConical className="size-3.5 text-muted-foreground" /> Tests after an agent&apos;s work
       </label>
       <div className="flex items-center gap-2">

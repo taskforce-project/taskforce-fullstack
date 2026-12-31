@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { CircleAlert, CircleCheck, Loader2 } from "lucide-react"
 
+import { SettingsBlock } from "@/components/settings/settings-block"
 import { CopyableCode } from "@/components/settings/copyable-code"
 import { ModelProposal } from "@/components/settings/cortex-model-choice"
 import { Button } from "@/components/ui/button"
@@ -126,14 +127,8 @@ export function DesktopAiPanel() {
   const { state } = view
 
   return (
-    <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-4 border-b border-border/60 pb-6">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Where the AI runs</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Cortex, summaries, suggestions and semantic search use this model. You can change it at any time.
-          </p>
-        </div>
+    <div className="flex flex-col gap-4">
+      <SettingsBlock title="Where the AI runs">
         <RadioGroup
           value={draft.provider}
           onValueChange={(value) => chooseProvider(value as DesktopAiSettings["provider"])}
@@ -149,10 +144,10 @@ export function DesktopAiPanel() {
             </label>
           ))}
         </RadioGroup>
-      </section>
+      </SettingsBlock>
 
       {(draft.provider === "custom" || draft.provider === "anthropic") && (
-        <section className="flex flex-col gap-4 border-b border-border/60 pb-6">
+        <SettingsBlock>
           {draft.provider === "custom" && (
             <Field label="API address" hint="With /v1 at the end.">
               <Input
@@ -183,17 +178,11 @@ export function DesktopAiPanel() {
               spellCheck={false}
             />
           </Field>
-        </section>
+        </SettingsBlock>
       )}
 
       {draft.provider !== "off" && (
-        <section className="flex flex-col gap-4 border-b border-border/60 pb-6">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">Models</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Automatic picks a fast model that handles tools, and a search model of 1024 dimensions.
-            </p>
-          </div>
+        <SettingsBlock title="Models" description="Automatic picks a fast model that handles tools, and a search model of 1024 dimensions.">
           <ModelField
             label="Conversation"
             value={draft.model}
@@ -215,7 +204,7 @@ export function DesktopAiPanel() {
             current={state.embeddings.model}
             onChange={(embedModel) => update({ embedModel })}
           />
-        </section>
+        </SettingsBlock>
       )}
 
       <StatusLine view={view} contextWindow={contextWindow} />
@@ -223,9 +212,7 @@ export function DesktopAiPanel() {
       {/* Ce que TaskForce propose d'après ce qu'il a mesuré sur l'ordinateur (R113), et le lien vers « Progress », où
           se lit ce que sait faire chaque modèle (R125). Le choix reste ici, dans les modèles ci-dessus. */}
       {slug && draft.provider !== "off" && state.reachable && (
-        <div className="border-t border-border/60 pt-6">
-          <ModelProposal />
-        </div>
+        <ModelProposal />
       )}
 
       {error && <p className="text-xs text-destructive">{error}</p>}
@@ -321,7 +308,7 @@ function StatusLine({ view, contextWindow }: Readonly<{ view: DesktopAiView; con
   }
   const local = settings.provider === "ollama"
   return (
-    <ul className="flex flex-col gap-1.5 text-xs">
+    <ul className="flex flex-col gap-2 text-sm">
       <StatusItem
         ok={state.chat.available}
         label="Conversation"

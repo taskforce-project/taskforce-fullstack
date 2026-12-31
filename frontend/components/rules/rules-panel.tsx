@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react"
 import { Loader2, Plus } from "lucide-react"
 import { toast } from "sonner"
 
+import { Fold } from "@/components/ui/fold"
+import { SectionHeader } from "@/components/ui/section-header"
 import { Button } from "@/components/ui/button"
 import type { RuleLayer, RuleScope, RulesOverview } from "@/lib/api/rules-service"
 import { dayOf, fill, layerTitle, ruleSentence, type RulesTexts } from "@/lib/rules/rule-words"
@@ -52,9 +54,9 @@ function groupsOf(overview: RulesOverview, t: RulesTexts, projectId?: number): G
 }
 
 /**
- * Settings > Rules and sources et Project settings > Rules (R157) : les règles en phrases, par couche, avec qui a écrit
- * chacune et quand ; au-dessus, ce que TaskForce garantit toujours ; « Add a rule » ; pour l'espace, ses sources (ADR-032) ;
- * « What would happen? » ; la table de TaskForce et l'histoire des versions, repliées. Jamais le format des règles en
+ * Settings > Rules and sources et Project settings > Rules (R157) : d'abord les règles de la personne, en phrases, par
+ * couche, avec qui a écrit chacune et quand, et « Add a rule » ; puis, en une ligne qui se déplie chacun, ce que TaskForce
+ * garantit toujours, sa table et l'histoire des versions ; pour l'espace, ses sources (ADR-032) ; « What would happen? ». Jamais le format des règles en
  * premier : il est à deux clics.
  */
 export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: number; slug?: string }>) {
@@ -66,8 +68,6 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
   const fetchRules = useRulesStore((s) => s.fetchRules)
   const removeRule = useRulesStore((s) => s.removeRule)
   const [adding, setAdding] = useState(false)
-  const [showDefaults, setShowDefaults] = useState(false)
-  const [showHistory, setShowHistory] = useState(false)
 
   useEffect(() => {
     if (slug) void fetchRules(slug)
@@ -95,26 +95,17 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{projectId !== undefined ? t.title : t.titleWithSources}</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{projectId !== undefined ? t.projectIntro : t.intro}</p>
-      </div>
+    <div className="flex flex-col gap-9">
+      {/* Dans les réglages de l'espace, le titre et la phrase de la section sont au-dessus de ce panneau. */}
+      {projectId !== undefined && <SectionHeader size="page" title={t.title} description={t.projectIntro} />}
 
-      <section aria-labelledby="rules-floor" className="flex flex-col gap-1.5">
-        <h4 id="rules-floor" className="text-xs font-semibold text-muted-foreground">{t.floorTitle}</h4>
-        <ul className="flex flex-col gap-1">
-          {overview.floor.map((id) => (
-            <li key={id} className="text-sm text-foreground">{id in t.floor ? t.floor[id as keyof RulesTexts["floor"]] : id}</li>
-          ))}
-        </ul>
-        <p className="text-xs text-muted-foreground">{t.floorRecorded}</p>
-      </section>
-
-      {groups.map((group) => (
-        <section key={group.key} aria-label={group.title} className="flex flex-col gap-1">
-          <h4 className="text-xs font-semibold text-muted-foreground">{group.title}</h4>
-          {group.hint && <p className="text-xs text-muted-foreground">{group.hint}</p>}
+      {groups.map((group, at) => (
+        <section key={group.key} aria-label={group.title} className="flex flex-col gap-2">
+          <SectionHeader
+            title={group.title}
+            description={at === 0 && !canAdd ? (projectId !== undefined ? t.readOnlyProject : t.readOnly) : group.hint}
+            actions={at === 0 && canAdd && <Button onClick={() => setAdding(true)}><Plus />{t.addRule}</Button>}
+          />
           {group.layer.rules.length === 0 ? (
             <p className="py-1 text-sm text-muted-foreground">{t.noRules}</p>
           ) : (
@@ -128,28 +119,18 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
         </section>
       ))}
 
-      <div className="flex flex-col items-start gap-1.5">
-        {canAdd ? (
-          <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" />{t.addRule}</Button>
-        ) : (
-          <p className="text-xs text-muted-foreground">{projectId !== undefined ? t.readOnlyProject : t.readOnly}</p>
-        )}
-      </div>
-
-      {projectId === undefined && <SourcesSection slug={slug} t={t} />}
-
-      <section aria-labelledby="rules-tester" className="flex flex-col gap-1.5">
-        <h4 id="rules-tester" className="text-xs font-semibold text-muted-foreground">{t.tester.title}</h4>
-        <RuleTester slug={slug} projectId={projectId ?? null} t={t} />
-      </section>
-
-      <section className="flex flex-col gap-1.5">
-        <button type="button" className="self-start text-xs font-medium text-muted-foreground hover:text-foreground"
-          aria-expanded={showDefaults} onClick={() => setShowDefaults((v) => !v)}>
-          {showDefaults ? t.defaultsHide : fill(t.defaultsShow, { count: overview.defaults.length })}
-        </button>
-        {showDefaults && (
-          <ul className="flex flex-col gap-1.5" aria-label={t.defaultsTitle}>
+      {/* Ce que TaskForce garantit, ses propres règles et l'histoire : en une ligne chacun, qui se déplie. */}
+      <div className="flex flex-col gap-2">
+        <Fold variant="row" title={t.floorTitle} aside={overview.floor.length} contentClassName="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2">
+            {overview.floor.map((id) => (
+              <li key={id} className="text-sm text-foreground">{id in t.floor ? t.floor[id as keyof RulesTexts["floor"]] : id}</li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{t.floorRecorded}</p>
+        </Fold>
+        <Fold variant="row" title={t.defaultsTitle} aside={overview.defaults.length}>
+          <ul className="flex flex-col gap-3">
             {overview.defaults.map((rule) => (
               <li key={rule.id} className="flex flex-col">
                 <span className="text-sm text-foreground">{ruleSentence(rule, t, {}, "agent")}</span>
@@ -157,35 +138,30 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      {overview.versions.length > 0 && (
-        <section className="flex flex-col gap-1.5">
-          <button type="button" className="self-start text-xs font-medium text-muted-foreground hover:text-foreground"
-            aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
-            {showHistory ? t.historyHide : t.historyShow}
-          </button>
-          {showHistory && (
-            <ul className="flex flex-col gap-1">
+        </Fold>
+        {overview.versions.length > 0 && (
+          <Fold variant="row" title={t.historyTitle} aside={overview.versions.length}>
+            <ul className="flex flex-col gap-2">
               {overview.versions.map((v) => (
-                <li key={v.version} className="flex flex-col text-xs">
+                <li key={v.version} className="flex flex-col gap-1 text-sm">
                   <span className="text-foreground">
                     {fill(t.historyRow, { version: v.version, layer: layerTitle(v, t), who: v.author ?? "", date: dayOf(v.at) })}
                     {" · "}{v.rules === 1 ? t.historyRule : fill(t.historyRules, { count: v.rules })}
                   </span>
-                  {v.digest && (
-                    <details>
-                      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t.digest}</summary>
-                      <code className="break-all font-mono text-2xs text-muted-foreground">{v.digest}</code>
-                    </details>
-                  )}
+                  {v.digest && <Fold title={t.digest}><code className="break-all font-mono text-xs text-muted-foreground">{v.digest}</code></Fold>}
                 </li>
               ))}
             </ul>
-          )}
-        </section>
-      )}
+          </Fold>
+        )}
+      </div>
+
+      {projectId === undefined && <SourcesSection slug={slug} t={t} />}
+
+      <section aria-labelledby="rules-tester" className="flex flex-col gap-3">
+        <SectionHeader id="rules-tester" title={t.tester.title} description={t.tester.hint} />
+        <RuleTester slug={slug} projectId={projectId ?? null} t={t} />
+      </section>
 
       <AddRuleDialog open={adding} onOpenChange={setAdding} slug={slug} projectId={projectId} members={overview.members} />
     </div>

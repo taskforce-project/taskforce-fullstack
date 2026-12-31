@@ -30,7 +30,7 @@ export default function AccountPage() {
       </section>
       <section aria-labelledby="security-section" className="flex flex-col gap-4">
         <h2 id="security-section" className="sr-only">{sectionLabel("security")}</h2>
-        <SettingsPanels active="security" />
+        <SettingsPanels active="security" titled />
       </section>
       <section aria-labelledby="data-section" className="flex flex-col gap-4">
         <h2 id="data-section" className="sr-only">{t.yourData}</h2>

@@ -135,7 +135,7 @@ export function EvalCaseDialog({
   const setArg = (index: number, patch: Partial<ArgRow>) =>
     setArgs((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
-  const label = "text-xs font-medium text-muted-foreground"
+  const label = "text-sm font-medium text-foreground"
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

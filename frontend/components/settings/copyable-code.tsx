@@ -23,13 +23,13 @@ export function CopyableCode({ label, text }: Readonly<{ label: string; text: st
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-2xs text-muted-foreground">{label}</span>
-        <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-2xs" onClick={onCopy} aria-label={`Copy: ${label}`}>
-          {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <Button variant="ghost" size="sm" onClick={onCopy} aria-label={`Copy: ${label}`}>
+          {copied ? <Check /> : <Copy />}
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="overflow-x-auto rounded-sm bg-muted px-2 py-1.5 font-mono text-2xs leading-relaxed text-foreground">{text}</pre>
+      <pre className="overflow-x-auto rounded-sm bg-muted px-3 py-2 font-mono text-xs leading-relaxed text-foreground">{text}</pre>
     </div>
   )
 }

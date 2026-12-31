@@ -185,10 +185,10 @@ export function McpActionConsole({
             {fields.map(({ key, spec, required }) => {
               const type = propType(spec)
               const label = (
-                <span className="text-xs font-medium text-muted-foreground">
+                <span className="text-sm font-medium text-foreground">
                   <span className="font-mono text-foreground">{key}</span>
                   {required && <span className="text-destructive"> *</span>}
-                  {spec.description && <span className="ml-1 font-normal opacity-70">— {spec.description}</span>}
+                  {spec.description && <span className="ml-2 font-normal text-muted-foreground">{spec.description}</span>}
                 </span>
               )
               if (spec.enum && spec.enum.length > 0) {
@@ -272,7 +272,7 @@ export function McpActionConsole({
         {result != null && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground">Result</span>
+              <span className="text-sm font-semibold text-foreground">Result</span>
               <Button variant="ghost" size="sm" className="h-7 gap-1 text-2xs" onClick={copyResult}>
                 {copied ? <Check className="size-3" /> : <Copy className="size-3" />} {copied ? "Copied" : "Copy"}
               </Button>

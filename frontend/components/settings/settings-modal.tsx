@@ -1,5 +1,6 @@
 "use client"
 
+import { SectionHeader } from "@/components/ui/section-header"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useSettingsStore } from "@/lib/store/settings-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -70,7 +71,11 @@ export function SettingsModal() {
 
           {/* Contenu de la section */}
           <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-5 sm:p-6 md:p-8">
-            <h2 className="mb-5 text-lg font-semibold tracking-tight text-foreground">{activeSection?.label}</h2>
+            {/* La place de la croix à droite : la phrase ne passe pas dessous. */}
+            <SectionHeader
+              size="page" className="mb-7 pr-10" title={activeSection?.label ?? ""} description={activeSection?.intro}
+              help={activeSection?.help?.map((line) => <p key={line}>{line}</p>)}
+            />
             <SettingsPanels active={active} />
           </div>
         </div>

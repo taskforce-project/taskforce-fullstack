@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { AlertTriangle, Loader2, Plus, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { Fold } from "@/components/ui/fold"
+import { SectionHeader } from "@/components/ui/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { UNSEEN_CHIP, webCodes, webParts } from "@/lib/delivery/approval-command"
@@ -163,9 +165,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const described = [problem === null ? null : problemId, lookalike ? lookalikeId : null, limitId].filter(Boolean).join(" ")
 
   return (
-    <section aria-labelledby="rules-sources" className="flex flex-col gap-1.5">
-      <h4 id="rules-sources" className="text-xs font-semibold text-muted-foreground">{w.title}</h4>
-      <p className="text-xs text-muted-foreground">{w.intro}</p>
+    <section aria-labelledby="rules-sources" className="flex flex-col gap-3">
+      <SectionHeader id="rules-sources" title={w.title} description={w.intro} help={<><p>{w.covers}</p><p>{w.inTask}</p></>} />
       {list === null ? (
         loadFailed ? (
           <div className="flex flex-col items-start gap-2">
@@ -185,7 +186,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                 const { readable, ascii } = readableAddress(source.url)
                 const codes = webCodes(readable)
                 return (
-                <li key={source.id} className="flex items-start justify-between gap-3 py-2">
+                <li key={source.id} className="flex items-start justify-between gap-3 py-3">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="break-all font-mono text-sm text-foreground"><MarkedAddress text={readable} /></span>
                     {ascii !== null && <span className="break-all font-mono text-xs text-muted-foreground">{fill(w.ascii, { host: ascii })}</span>}
@@ -197,7 +198,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                     </span>
                   </div>
                   {list.canEdit && (
-                    <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" disabled={saving}
+                    <Button type="button" variant="ghost" size="icon" className="size-control-sm shrink-0" disabled={saving}
                       ref={(cross) => { if (cross) crosses.current.set(source.id, cross); else crosses.current.delete(source.id) }}
                       title={fill(w.remove, { url: source.url })} aria-label={fill(w.remove, { url: source.url })}
                       onClick={() => void remove(source.id)}>
@@ -210,15 +211,17 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             </ul>
           )}
           <p ref={countRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.count, { count: list.sources.length, max: list.max })}</p>
-          <p id={limitId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
-            {w.limit}
-          </p>
           {list.canEdit ? (
-            full ? <p ref={fullRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
-              <form noValidate onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
+            full ? <p ref={fullRef} tabIndex={-1} className="text-sm text-foreground">{fill(w.full, { max: list.max })}</p> : (
+              // Replié : on vient d'abord lire ses sources. La limite s'ouvre avec le champ de l'adresse, et avant lui.
+              <Fold variant="row" title={w.addTitle} contentClassName="flex flex-col gap-3">
+              <p id={limitId} className="flex items-start gap-2 text-sm font-medium text-foreground">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-ink-yellow" aria-hidden="true" />
+                {w.limit}
+              </p>
+              <form noValidate onSubmit={(event) => void add(event)} className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
+                  <label htmlFor={urlId} className="text-sm font-medium text-foreground">{w.urlLabel}</label>
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
                     aria-invalid={problem !== null} aria-describedby={described}
                     onChange={(event) => { setUrl(event.target.value); setProblem(null); setInAscii(null) }} />
@@ -243,7 +246,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   )}
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={noteId} className="text-xs font-medium text-foreground">{w.noteLabel}</label>
+                  <label htmlFor={noteId} className="text-sm font-medium text-foreground">{w.noteLabel}</label>
                   <Input id={noteId} maxLength={300} value={note} placeholder={w.notePlaceholder} onChange={(event) => setNote(event.target.value)} />
                 </div>
                 <Button type="submit" size="sm" className="self-start" disabled={saving || !url.trim()}>
@@ -251,11 +254,11 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   {w.add}
                 </Button>
               </form>
+              </Fold>
             )
           ) : (
-            <p className="text-xs text-muted-foreground">{w.readOnly}</p>
+            <p className="text-sm text-muted-foreground">{w.readOnly}</p>
           )}
-          <p className="text-xs text-muted-foreground">{w.inTask}</p>
         </>
       )}
     </section>

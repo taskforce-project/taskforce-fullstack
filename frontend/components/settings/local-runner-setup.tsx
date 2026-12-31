@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Loader2, TerminalSquare } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { usePreferencesStore } from "@/lib/store/preferences-store"
+import { Fold } from "@/components/ui/fold"
 import { CopyableCode } from "@/components/settings/copyable-code"
 import { Button } from "@/components/ui/button"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
@@ -44,6 +46,7 @@ export function runnerEnvFile(credentials: RunnerProvision, apiUrl: string = API
 }
 
 export function LocalRunnerSetup() {
+  const t = usePreferencesStore((s) => s.t.settings.agentSetup)
   const runner = useDeliveryStore((s) => s.runner)
   const fetchRunner = useDeliveryStore((s) => s.fetchRunner)
   const provisionRunner = useDeliveryStore((s) => s.provisionRunner)
@@ -51,6 +54,8 @@ export function LocalRunnerSetup() {
   const [credentials, setCredentials] = useState<RunnerProvision | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // Ouvert tant qu'il n'y a pas de runner ; ensuite, comme la personne l'a laissé.
+  const [open, setOpen] = useState<boolean | null>(null)
 
   useEffect(() => { fetchRunner() }, [fetchRunner])
 
@@ -69,14 +74,14 @@ export function LocalRunnerSetup() {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md p-2 bg-block-soft">
-      <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-        <TerminalSquare className="size-3.5 text-muted-foreground" /> Local runner
-      </span>
-      <p className="text-2xs text-muted-foreground">
+    <Fold
+      variant="row" title={t.localRunner} aside={runner ? (runner.exists ? t.setUp : t.notSetUp) : undefined}
+      open={open ?? (runner !== null && !runner.exists)} onOpenChange={setOpen} contentClassName="flex flex-col gap-3"
+    >
+      <p className="text-sm text-muted-foreground">
         {runner?.exists ? (
           <>
-            Identity <code className="rounded-sm bg-muted px-1 text-2xs">{runner.clientId}</code> is set up for{" "}
+            Identity <code className="rounded-sm bg-muted px-1 text-xs">{runner.clientId}</code> is set up for{" "}
             {runner.ownerEmail}. It only picks up the tasks you delegate. Regenerate the secret if you lost it.
           </>
         ) : (
@@ -90,11 +95,11 @@ export function LocalRunnerSetup() {
       {!credentials && !confirming && (
         <div>
           {runner?.exists ? (
-            <Button variant="outline" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => setConfirming(true)}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
               Regenerate secret
             </Button>
           ) : (
-            <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={onProvision}>
+            <Button size="sm" disabled={busy} onClick={onProvision}>
               {busy ? <Loader2 className="size-3.5 animate-spin" /> : "Set up local runner"}
             </Button>
           )}
@@ -102,16 +107,16 @@ export function LocalRunnerSetup() {
       )}
 
       {confirming && (
-        <div className="flex flex-col gap-1.5 rounded-sm bg-tint-yellow p-2">
-          <span className="text-2xs text-foreground">
+        <div className="flex flex-col gap-2 rounded-md bg-tint-yellow p-3">
+          <span className="text-sm text-foreground">
             A new secret replaces the current one: a runner already started stops working until you paste the new
             secret.
           </span>
           <div className="flex items-center gap-2">
-            <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={onProvision}>
+            <Button size="sm" disabled={busy} onClick={onProvision}>
               {busy ? <Loader2 className="size-3.5 animate-spin" /> : "Regenerate"}
             </Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => setConfirming(false)}>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>
               Cancel
             </Button>
           </div>
@@ -119,25 +124,25 @@ export function LocalRunnerSetup() {
       )}
 
       {credentials && (
-        <div className="flex flex-col gap-2">
-          <p className="text-2xs font-medium text-ink-yellow">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-ink-yellow">
             Copy it now: the secret is shown only once.
           </p>
           <CopyableCode label="1. Get the runner (Node 20+, git)" text={INSTALL_COMMANDS} />
           <CopyableCode label="2. Save as taskforce-runner/.env" text={runnerEnvFile(credentials)} />
           <CopyableCode label="3. Check, then start" text={RUN_COMMANDS} />
-          <p className="text-2xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Needs Claude Code {MIN_CLAUDE_CODE} or later, installed and signed in once (npm install -g @anthropic-ai/claude-code,
             then claude), and gh signed in so the runner can open pull requests. While it works, follow it live on the
             issue, and allow or deny the actions it asks for.
           </p>
           <div>
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setCredentials(null)}>
+            <Button variant="outline" size="sm" onClick={() => setCredentials(null)}>
               Done
             </Button>
           </div>
         </div>
       )}
-    </div>
+    </Fold>
   )
 }

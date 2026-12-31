@@ -1,14 +1,17 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { CircleAlert, CircleCheck, ExternalLink, KeyRound, Loader2, RefreshCw } from "lucide-react"
+import { CircleAlert, CircleCheck, ExternalLink, Loader2, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 
+import { usePreferencesStore } from "@/lib/store/preferences-store"
+import { Fold } from "@/components/ui/fold"
 import { DesktopGitHubConnect } from "@/components/desktop/desktop-github-connect"
 import { CopyableCode } from "@/components/settings/copyable-code"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useAccessTokenStore } from "@/lib/store/access-token-store"
+import type { DesktopToolsStatus } from "@/lib/desktop"
 import { useDesktopToolsStore } from "@/lib/store/desktop-tools-store"
 import { claudeCodeUpToDate, MIN_CLAUDE_CODE } from "@/lib/utils/claude-code"
 
@@ -20,6 +23,14 @@ export function claudeCodeTokenName(slug: string): string {
   return `Claude Code on this computer (${slug})`
 }
 
+/** Claude Code peut travailler ici : assez récent, connecté, avec git et GitHub ; `null` tant qu'on ne l'a pas vérifié. */
+export function claudeCodeReady(status: DesktopToolsStatus | null): boolean | null {
+  if (status === null) return null
+  const { claude, git, github } = status
+  // Trop ancien, Claude Code ne tient pas la porte du runner : la mission serait refusée au départ.
+  return claude.installed && claudeCodeUpToDate(claude.version) && claude.signedIn !== false && git.installed && github.signedIn
+}
+
 /**
  * App desktop : ce qu'il faut sur l'ordinateur pour que Claude Code travaille les tâches qu'on lui délègue, vérifié en
  * direct. Le runner part avec l'app ; il emploie Claude Code (connecté une fois au compte Claude de la personne), git,
@@ -29,26 +40,32 @@ export function DesktopClaudeCodeSetup({ slug }: Readonly<{ slug: string }>) {
   const status = useDesktopToolsStore((s) => s.status)
   const checking = useDesktopToolsStore((s) => s.checking)
   const refresh = useDesktopToolsStore((s) => s.refresh)
+  const t = usePreferencesStore((s) => s.t.settings.agentSetup)
+  // Ouvert tant qu'il manque quelque chose ; ensuite, comme la personne l'a laissé.
+  const [open, setOpen] = useState<boolean | null>(null)
 
   useEffect(() => { void refresh() }, [refresh])
 
   if (status === null) {
     return (
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-3.5 animate-spin" /> Checking Claude Code, git and GitHub on this computer…
       </p>
     )
   }
 
   const { claude, git, github } = status
-  // Trop ancien, Claude Code ne tient pas la porte du runner : la mission serait refusée au départ.
   const claudeUpToDate = claudeCodeUpToDate(claude.version)
   const claudeReady = claude.installed && claudeUpToDate && claude.signedIn !== false
-  const ready = claudeReady && git.installed && github.signedIn
+  const ready = claudeCodeReady(status) === true
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
+      <Fold
+        variant="row" title={t.onThisComputer} aside={ready ? t.ready : t.toSetUp} open={open ?? !ready} onOpenChange={setOpen}
+        contentClassName="flex flex-col gap-2"
+      >
+      <p className="text-sm text-muted-foreground">
         {ready
           ? "Ready: delegate an issue to Claude Code and it works on it here, while the app is open. Projects with a repository get a pull request, the others an answer in a comment."
           : "TaskForce runs Claude Code for you while the app is open. A few things are needed on this computer first:"}
@@ -91,11 +108,12 @@ export function DesktopClaudeCodeSetup({ slug }: Readonly<{ slug: string }>) {
       </ToolRow>
 
       <div>
-        <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" disabled={checking} onClick={() => void refresh()}>
-          {checking ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+        <Button variant="ghost" size="sm" disabled={checking} onClick={() => void refresh()}>
+          {checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}
           Check again
         </Button>
       </div>
+      </Fold>
 
       {claude.installed && slug && <ClaudeCodeConnection slug={slug} />}
     </div>
@@ -116,6 +134,10 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
   const createToken = useAccessTokenStore((s) => s.createToken)
   const revokeToken = useAccessTokenStore((s) => s.revokeToken)
   const [busy, setBusy] = useState(false)
+  const t = usePreferencesStore((s) => s.t.settings.agentSetup)
+  // Un branchement à refaire s'ouvre de lui-même.
+  const stale = connection?.connected === true && !connection.current
+  const [open, setOpen] = useState<boolean | null>(null)
 
   useEffect(() => { void fetchMcp(slug) }, [slug, fetchMcp])
 
@@ -146,27 +168,27 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md p-2.5 bg-block-soft">
-      <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-        <KeyRound className="size-3.5 text-muted-foreground" /> Claude Code in your terminal
-      </span>
+    <Fold
+      variant="row" title={t.inTerminal} open={open ?? stale} onOpenChange={setOpen} contentClassName="flex flex-col gap-3"
+      aside={connection === null ? undefined : stale ? t.toReconnect : connection.connected ? t.connected : t.notConnected}
+    >
 
       {connection === null && (
-        <p className="flex items-center gap-2 text-2xs text-muted-foreground">
-          <Loader2 className="size-3 animate-spin" /> Checking Claude Code&apos;s connection to TaskForce…
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" /> Checking Claude Code&apos;s connection to TaskForce…
         </p>
       )}
 
       {connection !== null && !connection.connected && (
         <>
-          <p className="text-2xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Work on your issues from your own Claude Code, in a terminal or your editor: it reads and updates them with
             your rights while this app is open. TaskForce adds itself to Claude Code with a personal access token made
             for it.
           </p>
           <div>
-            <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => void connect()}>
-              {busy && <Loader2 className="size-3.5 animate-spin" />}
+            <Button size="sm" disabled={busy} onClick={() => void connect()}>
+              {busy && <Loader2 className="animate-spin" />}
               Connect Claude Code
             </Button>
           </div>
@@ -175,12 +197,12 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
       {connection?.connected && !connection.current && (
         <>
-          <p className="text-2xs text-ink-yellow">
+          <p className="text-sm text-ink-yellow">
             Claude Code still points to a previous address of this app: connect it again.
           </p>
           <div>
-            <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => void connect()}>
-              {busy && <Loader2 className="size-3.5 animate-spin" />}
+            <Button size="sm" disabled={busy} onClick={() => void connect()}>
+              {busy && <Loader2 className="animate-spin" />}
               Reconnect Claude Code
             </Button>
           </div>
@@ -189,27 +211,27 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
       {connection?.connected && connection.current && (
         <>
-          <p className="flex items-center gap-1.5 text-2xs text-foreground">
-            <CircleCheck className="size-3.5 shrink-0 text-ink-green" /> Your Claude Code is connected to this workspace.
+          <p className="flex items-center gap-1.5 text-sm text-foreground">
+            <CircleCheck className="size-4 shrink-0 text-ink-green" /> Your Claude Code is connected to this workspace.
           </p>
           <CopyableCode label="In any project, ask Claude Code for example" text="List my TaskForce issues and pick one to work on." />
           <div>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs text-destructive" disabled={busy} onClick={() => void disconnect()}>
-              {busy && <Loader2 className="size-3.5 animate-spin" />}
+            <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => void disconnect()}>
+              {busy && <Loader2 className="animate-spin" />}
               Disconnect
             </Button>
           </div>
         </>
       )}
-    </div>
+    </Fold>
   )
 }
 
 function ToolRow({ ok, name, detail, children }: Readonly<{ ok: boolean; name: string; detail: string; children?: ReactNode }>) {
   return (
-    <div className="flex flex-col gap-2 rounded-md px-2.5 py-2 bg-block-soft">
-      <p className="flex items-center gap-2 text-xs">
-        {ok ? <CircleCheck className="size-3.5 shrink-0 text-ink-green" /> : <CircleAlert className="size-3.5 shrink-0 text-ink-yellow" />}
+    <div className="flex flex-col gap-2 rounded-md px-3 py-2.5 bg-block-soft">
+      <p className="flex flex-wrap items-center gap-x-2 text-sm">
+        {ok ? <CircleCheck className="size-4 shrink-0 text-ink-green" /> : <CircleAlert className="size-4 shrink-0 text-ink-yellow" />}
         <span className="font-medium text-foreground">{name}</span>
         <span className="text-muted-foreground">{detail}</span>
       </p>

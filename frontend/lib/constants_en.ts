@@ -1093,6 +1093,66 @@ export const CONSTANTS_EN = {
     deleteAccountDesc: "Permanently delete your account and all data. This cannot be undone.",
     saveChanges: "Save changes",
     saved: "Saved!",
+    // Under the name of a section: one sentence that says what it is for. The longer help is folded behind "Learn more".
+    intros: {
+      profile: "This information is visible to all workspace members.",
+      account: "Manage your login and account preferences.",
+      appearance: "Every choice applies immediately and is remembered.",
+      notifications: "Choose how TaskForce reaches you for each type of event.",
+      security: "Manage your password and two-factor authentication.",
+      workspace: "Manage your workspace name and description.",
+      usage: "Tokens used by the Cortex agent this month, and the monthly cap of this instance, if it sets one.",
+      evals: "Questions your team asked Cortex, kept with what a good answer does.",
+      ai: "Cortex answers you with this model. TaskForce proposes one from what it measured here; you choose.",
+      aiDesktop: "Cortex, summaries, suggestions and semantic search use this model. You can change it at any time.",
+      integrations: "Connect the tools you use, each with your own account.",
+      agents: "The coding agents your team can delegate tasks to.",
+      audit: "What changed in this workspace, and who changed it.",
+      privacy: "Understand what personal data TaskForce stores about you.",
+    },
+    helps: {
+      notifications: "In-app notifications appear in the bell in real time. Email is opt-in and delivered only when email is configured for your instance.",
+      usage: "Unlimited by default. An instance backed by a paid AI API can set a monthly cap per account (AI_MONTHLY_TOKENS_PER_ACCOUNT); the count resets on the first day of each month.",
+      evals: "Replay them on another model to see whether it does as well before you switch.",
+      evalsRules: [
+        "A case is added by hand, from one of your own Cortex answers. Nothing is collected on its own.",
+        "It keeps the question, its date, the notes Cortex read and what its read tools returned.",
+        "A replay never touches your workspace: reads come from the case, and writes are only proposed.",
+        "Grades come from code: the expected or forbidden tool, its arguments, the rule's effect, words in the answer.",
+        "Cases stay in this workspace.",
+      ],
+      integrations: "Cortex reads them directly and asks you before any change. A tool that isn't listed connects by the address of its MCP server.",
+      agents: "Once set up, an agent can be picked right from an issue's assignee menu, just like assigning a person.",
+    },
+    // Settings, Agents: each agent says first whether it can work, then what it does; the set-up opens under it.
+    agentSetup: {
+      ready: "Ready",
+      toSetUp: "To set up",
+      off: "Off",
+      needs: "What it needs",
+      loading: "Loading agents…",
+      claudeCode: "Your own Claude Code, on your machine: works on a branch and opens a pull request.",
+      claudeCodeOff: "Your own Claude Code, on your machine.",
+      claudeCodeOffNeeds: "Not enabled on this instance: an administrator turns it on with DELIVERY_LOCAL_RUNNER_ENABLED=true.",
+      copilot: "GitHub's cloud agent: works in the project's repository and opens a pull request.",
+      copilotDesktop: "GitHub's cloud agent: works in the project's repository and opens a pull request, with your GitHub account.",
+      copilotNeeds: "Needs a Copilot plan with the cloud agent, on the GitHub account connected to the workspace.",
+      copilotDesktopNeeds: "Needs a Copilot plan with the cloud agent.",
+      copilotOff: "GitHub's cloud agent.",
+      copilotOffNeeds: "Not available on this instance: GitHub isn't set up (GITHUB_CLIENT_ID).",
+      other: "Available for delegation.",
+      otherOff: "Not enabled on this instance.",
+      onThisComputer: "On this computer",
+      inTerminal: "Claude Code in your terminal",
+      localRunner: "Local runner",
+      connected: "Connected",
+      notConnected: "Not connected",
+      toReconnect: "To reconnect",
+      setUp: "Set up",
+      notSetUp: "Not set up",
+      oneToken: "1 access token",
+      tokens: "{count} access tokens",
+    },
   },
 
   // The company's rules in layers (R157, session 22): the person writes a rule in words, TaskForce turns it into its own
@@ -1103,11 +1163,12 @@ export const CONSTANTS_EN = {
     // Workspace settings: the workspace's rules, and its sources (ADR-032).
     settingsLabelWorkspace: "Rules and sources",
     title: "Rules",
-    titleWithSources: "Rules and sources",
     // The workspace's sources (ADR-032): web pages the agents read without asking.
     sources: {
       title: "Sources",
-      intro: "The agents read these pages without asking, even after reading something else on the web. An address that ends with / also covers the pages under it; any other address is that page only. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
+      intro: "The agents read these pages without asking, even after reading something else on the web.",
+      // Folded behind "Learn more", with `inTask`.
+      covers: "An address that ends with / also covers the pages under it; any other address is that page only. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
       // What a source covers, judged on its address as kept, as the runner and the verifier judge it (R159 of #570, M1).
       coversUnder: "This page and every page under it",
       coversPage: "This page only",
@@ -1151,6 +1212,8 @@ export const CONSTANTS_EN = {
       portTooHigh: "A port is a number up to 65535, and this address has {port}: check it, or copy the address from your browser's address bar.",
       noteLabel: "Why it's here (optional)",
       notePlaceholder: "The framework we use",
+      // The fold that holds the form, then its button.
+      addTitle: "Add a source",
       add: "Add the source",
       added: "Source added.",
       remove: "Remove {url} from the sources",
@@ -1168,8 +1231,6 @@ export const CONSTANTS_EN = {
     floor: FLOOR_WORDS,
     floorRecorded: "Every action, by a person or an agent, is judged by these rules and kept in the record.",
     defaultsTitle: "TaskForce's rules",
-    defaultsShow: "Show TaskForce's {count} rules",
-    defaultsHide: "Hide TaskForce's rules",
     workspaceLayer: "This workspace",
     projectLayer: "Project {name}",
     thisProject: "This project",
@@ -1198,15 +1259,13 @@ export const CONSTANTS_EN = {
     details: "Details",
     hideDetails: "Hide details",
     showFormat: "Show the rule format",
-    hideFormat: "Hide the rule format",
     understood: "TaskForce understood:",
     casesTitle: "Its cases",
     casePasses: "Holds",
     caseFails: "Doesn't hold",
     // A case that doesn't hold says what the rule expected of it
     caseExpected: " (expected: {decision})",
-    historyShow: "Show the history",
-    historyHide: "Hide the history",
+    historyTitle: "History",
     historyRow: "Version {version}: {layer}, by {who} on {date}",
     historyRules: "{count} rules",
     historyRule: "1 rule",
@@ -1609,7 +1668,6 @@ export const CONSTANTS_EN = {
     githubCliPurpose: "Sign in to GitHub so that your agent can clone the repository, push its branch and open its pull request.",
     webAppOnly: "Web app only",
     // The catalog's first sentence (TF-J2-12): one connection per person, the address for a tool not listed
-    catalogIntro: "Connect the tools you use, each with your own account. Cortex reads them directly and asks you before any change. A tool that isn't listed connects by the address of its MCP server.",
     slackDesktopHelp: "Slack can't be connected in the desktop app yet.",
     // The card (R160): "Connect" opens the connection directly; the detail page stays for "Learn more"
     learnMore: "Learn more",
@@ -3549,7 +3607,6 @@ export const CONSTANTS_EN = {
     // Settings > AI keeps the model choice, and opens Progress.
     seeProgress: "See what each model can do in Progress",
     choiceLabel: "Cortex's model",
-    choiceHint: "Cortex answers you with this model. TaskForce proposes one from what it measured here; you choose.",
     instanceChoice: "{model} (this instance's model)",
   },
 

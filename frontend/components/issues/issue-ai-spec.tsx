@@ -194,7 +194,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
       {/* « Déjà vu ? » - notes proches du Brain OS */}
       {draft && draft.similar.length > 0 && (
         <div className="rounded-md p-3 bg-block-soft">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <div className="mb-2 flex items-center gap-1.5 text-sm font-medium text-foreground">
             <BrainCircuit className="size-3.5" />
             Seen before? Related notes
           </div>
@@ -216,7 +216,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
 
       {/* Spec (éditable) */}
       <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">Specification</span>
+        <span className="text-sm font-medium text-foreground">Specification</span>
         <Textarea
           value={spec}
           onChange={(e) => setSpec(e.target.value)}
@@ -228,7 +228,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
       {/* Prompt d'exécution (le wow) */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-muted-foreground">Execution prompt (Claude Code)</span>
+          <span className="text-sm font-medium text-foreground">Execution prompt (Claude Code)</span>
           <Button
             variant="outline"
             size="sm"
@@ -250,7 +250,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
 
       {/* Découpage (éditable, une tâche par ligne) */}
       <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">Breakdown (one subtask per line)</span>
+        <span className="text-sm font-medium text-foreground">Breakdown (one subtask per line)</span>
         <Textarea
           value={breakdown}
           onChange={(e) => setBreakdown(e.target.value)}
@@ -262,7 +262,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
       {/* Ce que l'IA va écrire sur l'issue */}
       {draft && (draft.labels.length > 0 || draft.storyPoints != null || draft.priority || draft.type) && (
         <div className="rounded-md p-3 bg-block-soft">
-          <div className="mb-2 text-xs font-medium text-muted-foreground">Will be applied to the issue</div>
+          <div className="mb-2 text-sm font-medium text-foreground">Will be applied to the issue</div>
           <div className="flex flex-wrap items-center gap-1.5">
             {draft.type && <Badge variant="outline" className="text-2xs">Type: {draft.type}</Badge>}
             {draft.priority && <Badge variant="outline" className="text-2xs">Priority: {draft.priority}</Badge>}
