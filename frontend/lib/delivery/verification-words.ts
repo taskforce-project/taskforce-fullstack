@@ -77,6 +77,8 @@ export interface Line {
    * request ouverte hors de son accord) : le dossier peut être entier, et l'alerte ne dit pas qu'il a changé (m9 de #614).
    */
   readonly rule?: boolean
+  /** Une alerte qui dit seulement que l'arbre du travail se contredit : personne n'est accusé d'avoir changé le dossier. */
+  readonly tree?: boolean
   /** Une consigne qui ne vaut qu'à l'écran (le bouton de téléchargement) : la page exportée a la sienne (R161 N5, v-e). */
   readonly screenOnly?: boolean
 }
@@ -399,9 +401,11 @@ function treeWords(tree: TreeCheck, v: Texts["verdict"]): Line[] {
       ...faults.slice(0, TREE_LINES).map((f) => fillText(template, { seq: f.seq,
         what: fillText(v.treeFaults[f.why], { agent: f.agent ?? "?", other: f.other ?? "?" }) })),
       ...(more > 0 ? [more === 1 ? v.treeMoreOne : fillText(v.treeMore, { count: more })] : []),
-    ].map((text): Line => ({ text, tone: "warn", ...(alert ? { alert: true } : {}) }))
+    ].map((text): Line => ({ text, tone: "warn", ...(alert ? { alert: true, tree: true } : {}) }))
   }
-  return [...say(v.treeFault, tree.faults, true), ...say(v.treeMissing, tree.missing, false)]
+  const unplaced: Line[] = tree.unplaced.length === 0 ? [] : [{ text: tree.unplaced.length === 1
+    ? fillText(v.treeUnplacedOne, { seq: tree.unplaced[0] ?? "?" }) : fillText(v.treeUnplaced, { count: tree.unplaced.length }), tone: "warn" }]
+  return [...say(v.treeFault, tree.faults, true), ...say(v.treeMissing, tree.missing, false), ...unplaced]
 }
 
 function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
@@ -650,9 +654,10 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (!lines.some((line) => line.alert)) return lines
   // Une alerte qui ne dit qu'une règle non suivie n'accuse personne d'avoir changé le dossier (m9 de #614).
   const onlyRules = lines.every((line) => !line.alert || line.rule === true)
+  const but = onlyRules ? v.butRule : contradicts(alertLines(lines)) ? v.butContradicts : v.butChanged
   return lines.map((line, i) => {
     // Les mots du titre de l'alerte : un sceau abîmé, un texte ajouté, un paquet changé n'ont rien réécrit (y-a du quatrième tour).
-    const text = i === 0 ? fillText(onlyRules ? v.butRule : v.butChanged, { line: line.text.replace(/\.$/, "") }) : line.text
+    const text = i === 0 ? fillText(but, { line: line.text.replace(/\.$/, "") }) : line.text
     return line.tone === "ok" ? { ...line, text, tone: undefined } : { ...line, text }
   })
 }
@@ -662,11 +667,17 @@ export function alertLines(verdict: readonly Line[]): Line[] {
   return verdict.filter((line) => line.alert === true)
 }
 
+/** L'alerte ne dit que l'arbre du travail qui se contredit, avec ou sans règle non suivie : personne n'a changé le dossier. */
+function contradicts(alert: readonly Line[]): boolean {
+  return alert.some((line) => line.tree === true) && alert.every((line) => line.tree === true || line.rule === true)
+}
+
 /**
- * Le titre de l'alerte et ce qui précède la phrase de la mission : un dossier changé après coup, ou, quand chaque ligne de
- * l'alerte ne dit qu'une règle non suivie, un dossier qui le montre (m9 de #614).
+ * Le titre de l'alerte et ce qui précède la phrase de la mission : un dossier changé après coup, un dossier dont l'arbre du
+ * travail se contredit, ou, quand chaque ligne de l'alerte ne dit qu'une règle non suivie, un dossier qui le montre (m9 de #614).
  */
 export function alertTitle(alert: readonly Line[], t: Texts): { readonly title: string; readonly says: string } {
+  if (contradicts(alert)) return t.contradictsItself
   return alert.length > 0 && alert.every((line) => line.rule === true) ? t.ruleNotFollowed : t.changedRecord
 }
 

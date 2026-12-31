@@ -85,6 +85,18 @@ describe("VerificationView", () => {
     expect(alert.compareDocumentPosition(says) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it("un arbre du travail qui se contredit a son propre titre, sur la page et sur la page téléchargée", async () => {
+    const at = (type: string, data: Record<string, unknown>) => ({ type, data })
+    show({ ...chained([at("mission.started", { mission: 42, workspace: "acme" }), at("action.decided", { kind: "decision", tool: "Read", agent: 7 }),
+      at("mission.ended", { status: "DONE" })], { format: "taskforce-evidence/2" }), mission: { id: 42, workspace: "acme" } } as never)
+
+    const alert = await screen.findByRole("alert")
+    expect(within(alert).getByText(t.contradictsItself.title)).toBeInTheDocument()
+    expect(within(alert).getByText(/^Event 2: it names sub-agent 7/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain(t.changedRecord.title)
+    expect(document.body.textContent).not.toContain(t.changedRecord.says)
+  })
+
   it("un dossier sain n'a pas d'alerte, même avec ses réserves ordinaires", async () => {
     show(example())
     await screen.findByText(/^Checked in this app on/)

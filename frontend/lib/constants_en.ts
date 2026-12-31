@@ -2743,6 +2743,9 @@ export const CONSTANTS_EN = {
       email: "An email address",
       name: "A name",
       login: "A GitHub account",
+      "agent-brief": "What a sub-agent was told",
+      "agent-end": "Why a sub-agent stopped",
+      remark: "A person's note",
       other: "A text of the record",
     },
     people: {
@@ -2796,6 +2799,11 @@ export const CONSTANTS_EN = {
       title: "This record was changed after it was written",
       says: "What the changed record says:",
     },
+    // A record whose work tree says two things that do not go together: no one is accused of changing it.
+    contradictsItself: {
+      title: "This record contradicts itself",
+      says: "What the record says:",
+    },
     // A record whose chain holds, that shows a rule was not followed: no one is accused of changing it.
     ruleNotFollowed: {
       title: "This record shows a rule that was not followed",
@@ -2813,6 +2821,8 @@ export const CONSTANTS_EN = {
       butChanged: "{line}, but it was changed after it was written: see above.",
       // Under an alert that only says a rule was not followed: the record itself may be whole.
       butRule: "{line}, but it shows a rule that was not followed: see above.",
+      // Under an alert that only says the work tree contradicts itself.
+      butContradicts: "{line}, but it contradicts itself: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
       link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
@@ -2900,6 +2910,8 @@ export const CONSTANTS_EN = {
       treeMissing: "Event {seq}: {what}. Events are missing from this record, or the mission has not ended: it may be among them.",
       treeMore: "{count} more events say something else that does not go together.",
       treeMoreOne: "1 more event says something else that does not go together.",
+      treeUnplacedOne: "Event {seq}: TaskForce could not read which agent this comes from. It may not be the main agent.",
+      treeUnplaced: "{count} events: TaskForce could not read which agent they come from. It may not be the main agent.",
       treeFaults: {
         notANumber: "its sub-agent or its action has a number that is not one",
         neverLaunched: "it names sub-agent {agent}, which this record never launches",

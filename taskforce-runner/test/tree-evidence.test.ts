@@ -37,7 +37,7 @@ const WHOLE: Step[] = [RULE, decided(1), launch(1, 1), result(1), decided(2, 1, 
 describe("l'arbre du travail d'un dossier", () => {
   it("un arbre entier s'accorde, et le vérificateur le dit", () => {
     const tree = treeCheck(eventsOf(WHOLE));
-    assert.deepEqual({ ...tree }, { ruled: true, agents: 2, faults: [], missing: [], open: [], unseen: [], hidden: [], notes: { count: 2, withdrawn: 1 } });
+    assert.deepEqual({ ...tree }, { ruled: true, agents: 2, faults: [], missing: [], open: [], unseen: [], unplaced: [], hidden: [], notes: { count: 2, withdrawn: 1 } });
     assert.deepEqual(treeLines(tree).map((l) => [l.level, l.text]), [
       ["ok", "The work tree agrees with itself: 2 sub-agents, each launched once."],
       ["info", "People added 2 notes and pins to this record, 1 withdrawn since: what it said stays in the record."],
@@ -98,6 +98,14 @@ describe("l'arbre du travail d'un dossier", () => {
     // Un trou n'excuse pas ce que rien de perdu n'explique.
     assert.deepEqual(why([launch(1, 1), launch(1, 2), GAP, END]), ["launchedTwice"]);
     assert.deepEqual(why([GAP, pin({ event: 900 }), END]), ["noteOnNothing"]);
+  });
+
+  it("une place que TaskForce n'a pas pu lire se dit : ni l'agent principal, ni une contradiction", () => {
+    const tree = treeCheck(eventsOf([RULE, ["action.decided", "rule", { kind: "decision", tool: "Read", unplaced: true }],
+      ["agent.started", "agent", { unplaced: true }], END]));
+    assert.deepEqual([tree.faults, tree.missing, tree.unplaced], [[], [], [2, 3]]);
+    assert.deepEqual(treeLines(tree).map((l) => [l.level, l.text]), [
+      ["warn", "Events 2, 3: TaskForce could not read which agent this comes from. That is unknown: it does not mean the main agent."]]);
   });
 
   it("dit ce que le dossier ne montre pas, jamais que le sous-agent n'a rien fait", () => {

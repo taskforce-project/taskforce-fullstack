@@ -6,7 +6,7 @@ import { brokenChain, example, exampleKey, manyFiles } from "./__tests__/records
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
 import { CONTENT_SECURITY_POLICY, embedJson, escapeHtml, verificationHtml, type ExportHead } from "./verification-html"
-import { alertLines, exportHowTo, FOLD, pageTitle, summarySentence, verdictLines, verificationSections, type Section } from "./verification-words"
+import { alertLines, alertTitle, exportHowTo, FOLD, pageTitle, summarySentence, verdictLines, verificationSections, type Section } from "./verification-words"
 
 /**
  * La page exportée avec son dossier (R212) : un fichier qui se lit seul, sans code (R159 P6), qui dit en tête ce qui a été
@@ -97,6 +97,12 @@ describe("la page exportée avec son dossier", () => {
       notes: [], howTo: [] }, [], null)
     expect(html).toMatch(new RegExp(`<div class="alert" role="alert"><p><strong>${t.changedRecord.title}</strong></p><p>Checked in this app on [^<]*: its chain breaks at event \\d+`))
     expect(html.indexOf(t.changedRecord.says)).toBeLessThan(html.indexOf("THE SENTENCE"))
+    // Un arbre du travail qui se contredit garde son propre titre dans la page téléchargée.
+    const tree = alertTitle([{ text: "a", alert: true, tree: true }], t)
+    const contradicts = verificationHtml({ title: "x", assembled: "", verdict: [], alert: { ...tree, lines: [{ text: "a", alert: true, tree: true }] },
+      proves: "p", sentence: "THE SENTENCE", notes: [], howTo: [] }, [], null)
+    expect(contradicts).toContain("<strong>This record contradicts itself</strong>")
+    expect(contradicts).not.toContain(t.changedRecord.title)
     const { html: sound } = await exported()
     expect(sound).not.toContain("class=\"alert\"")
     expect(sound).not.toContain(t.changedRecord.says)

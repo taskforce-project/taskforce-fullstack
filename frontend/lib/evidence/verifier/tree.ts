@@ -53,6 +53,8 @@ export interface TreeCheck {
   readonly unseen: readonly number[];
   /** Les sous-agents pour qui Claude Code compte plus d'actions que le dossier n'en montre. */
   readonly hidden: ReadonlyArray<{ readonly agent: number; readonly actions: number; readonly shown: number }>;
+  /** Les événements dont la place n'a pas pu se lire (`unplaced`) : inconnue, jamais celle de l'agent principal. */
+  readonly unplaced: readonly number[];
   /** Les notes et épingles des personnes, et combien sont retirées. */
   readonly notes: { readonly count: number; readonly withdrawn: number };
 }
@@ -82,6 +84,7 @@ export function treeCheck(kept: readonly ChainedEvent[]): TreeCheck {
   const shown = new Map<number, Set<number>>();
   const counted = new Map<number, number>();
   const unseen: number[] = [];
+  const unplaced: number[] = [];
   const notes = new Set<number>();
   const withdrawn = new Set<number>();
 
@@ -91,6 +94,10 @@ export function treeCheck(kept: readonly ChainedEvent[]): TreeCheck {
     const { agent, call } = data;
     const spoken = type === "note" && data.kind === "text";
     if (ACTIONS.has(type) || type === "agent.started" || type === "agent.ended" || spoken) {
+      if (data.unplaced === true) {
+        unplaced.push(seq);
+        continue;
+      }
       // Un numéro qui ne se lit pas ne désigne rien : ni ce sous-agent, ni cet appel ne se vérifient plus loin.
       const odd = [agent, call, type === "agent.started" ? data.parent : undefined].some((n) => n !== undefined && !numbered(n));
       const nameless = (type === "agent.started" || type === "agent.ended") && agent === undefined;
@@ -153,6 +160,7 @@ export function treeCheck(kept: readonly ChainedEvent[]): TreeCheck {
     missing: faults.filter((f) => lost && COULD_BE_LOST.has(f.why)),
     open: ended ? [...launches.keys()].filter((agent) => !ends.has(agent)) : [],
     unseen,
+    unplaced,
     hidden: [...counted].map(([agent, actions]) => ({ agent, actions, shown: shown.get(agent)?.size ?? 0 })).filter((h) => h.actions > h.shown),
     notes: { count: notes.size, withdrawn: withdrawn.size },
   };
@@ -192,6 +200,10 @@ export function treeLines(tree: TreeCheck): Line[] {
       : `The work tree agrees with itself: ${tree.agents} sub-agents, each launched once.` });
   }
   if (tree.unseen.length > 0) lines.push({ level: "info", text: `TaskForce did not see who launched sub-agent ${list(tree.unseen)}.` });
+  if (tree.unplaced.length > 0) {
+    lines.push({ level: "warn", text: `${tree.unplaced.length === 1 ? "Event" : "Events"} ${list(tree.unplaced)}: `
+      + "TaskForce could not read which agent this comes from. That is unknown: it does not mean the main agent." });
+  }
   if (tree.open.length > 0) lines.push({ level: "info", text: `This record does not say how sub-agent ${list(tree.open)} ended.` });
   for (const h of tree.hidden) {
     lines.push({ level: "info", text: `This record does not show everything sub-agent ${h.agent} did: Claude Code counts ${h.actions} actions, the record has ${h.shown}.` });
