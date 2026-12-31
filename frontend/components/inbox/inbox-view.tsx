@@ -7,6 +7,8 @@ import {
   MessageSquare, ArrowRight, ShieldQuestion, Bot, OctagonX, Ban, type LucideIcon,
 } from "lucide-react"
 
+import { cn } from "@/lib/utils"
+import { SectionHeader } from "@/components/ui/section-header"
 import { Button } from "@/components/ui/button"
 import { ListRow, type ListRowAction } from "@/components/ui/list-row"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -71,25 +73,27 @@ function LoadingRows() {
   )
 }
 
-/** Un groupe : son nom, son nombre, ses lignes, et « Show more » au-delà de quelques dizaines. */
-function Group({ title, count, showMore, children }: Readonly<{
+/**
+ * Un groupe : son nom, son nombre, ses lignes, et « Show more » au-delà de quelques dizaines. Le premier de la page (`lead`)
+ * porte son titre et les gestes de toute la liste.
+ */
+function Group({ title, count, lead, actions, showMore, children }: Readonly<{
   title: string
   count: number
+  lead: boolean
+  actions?: ReactNode
   showMore?: { run: () => void; label: string } | null
   children: ReactNode
 }>) {
   return (
-    <section aria-label={title} className="flex flex-col">
-      <h3 className="flex h-7 items-center gap-1.5 pl-4 pr-2.5 text-xs font-medium text-muted-foreground">
-        {title}
-        <span className="tabular-nums opacity-70">{count}</span>
-      </h3>
-      <ul className="flex flex-col">{children}</ul>
+    <section aria-label={title} className="flex flex-col gap-3">
+      <SectionHeader as="h3" size={lead ? "page" : "section"} title={title} count={count} actions={actions} className="pl-4" />
+      <ul className={cn("flex flex-col", lead && "gap-1.5")}>{children}</ul>
       {showMore && (
         <button
           type="button"
           onClick={showMore.run}
-          className="h-9 rounded-md pl-4 pr-2.5 text-left text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+          className="-mt-2 h-9 rounded-md pl-4 pr-2.5 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
         >
           {showMore.label}
         </button>
@@ -100,8 +104,8 @@ function Group({ title, count, showMore, children }: Readonly<{
 
 /**
  * « Waiting for you » (R121, R128, R141) : trois groupes de lignes, une phrase par ligne : ce qui attend la personne, ce
- * qui s'est passé, les alertes. Un clic ouvre l'issue dans le volet, la liste reste dessous telle qu'elle était. Les
- * gestes viennent au survol, en mots. Rien à dire tient en une ligne.
+ * qui s'est passé, les alertes. Le premier se lit d'abord et en grand ; s'il n'attend rien, le titre le dit. Un clic ouvre
+ * l'issue dans le volet, la liste reste dessous telle qu'elle était. Les gestes viennent au survol, en mots.
  */
 export function InboxView({ show = "all" }: Readonly<{ show?: InboxShow }>) {
   const router = useRouter()
@@ -205,10 +209,23 @@ export function InboxView({ show = "all" }: Readonly<{ show?: InboxShow }>) {
         code={item.key}
         time={item.at ? relativeTime(item.at) : null}
         onOpen={() => openWaiting(item)}
+        lead
         actions={signalId && slug ? [{ label: t.markRead, run: () => void markAsRead(slug, signalId) }] : []}
       />
     )
   }
+
+  // Les gestes de toute la liste, sur la ligne du premier titre.
+  const gestures = (
+    <>
+      {unread && <Button variant="ghost" size="sm" onClick={() => slug && void markAllAsRead(slug)}>{t.markAllRead}</Button>}
+      <Button variant="ghost" size="icon-sm" aria-label={t.refresh} title={t.refresh} onClick={() => { if (slug) void fetchNotifications(slug) }}>
+        <RefreshCw aria-hidden="true" />
+      </Button>
+    </>
+  )
+  // Le premier groupe porte le titre ; sur « tout », ce rang est à ce qui attend, même quand rien n'attend.
+  const first = waiting.length > 0 ? "waiting" : show === "all" ? null : show
 
   /** Les lignes d'un groupe, bornées : au-delà, une ligne « Show more » et non une pagination. */
   function renderGroup<T>(name: string, title: string, items: readonly T[], row: (item: T) => ReactNode) {
@@ -220,6 +237,8 @@ export function InboxView({ show = "all" }: Readonly<{ show?: InboxShow }>) {
         key={name}
         title={title}
         count={items.length}
+        lead={name === first}
+        actions={name === first ? gestures : undefined}
         showMore={hidden > 0 ? {
           label: fillText(t.showMore, { count: hidden }),
           run: () => setLimits((current) => ({ ...current, [name]: limit + GROUP_PAGE })),
@@ -233,39 +252,21 @@ export function InboxView({ show = "all" }: Readonly<{ show?: InboxShow }>) {
   const empty = show === "alerts" ? t.emptyAlerts : show === "mentions" ? t.emptyMentions : t.empty
 
   return (
-    <PageContainer size="narrow" className="gap-4">
-      {/* Les gestes de toute la liste, à droite, une ligne ; le titre est celui du volet (R124). */}
-      <div className="-mb-3 flex h-7 items-center justify-end gap-1">
-        {unread && (
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => slug && void markAllAsRead(slug)}>
-            {t.markAllRead}
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="size-7 text-muted-foreground"
-          aria-label={t.refresh}
-          title={t.refresh}
-          onClick={() => { if (slug) void fetchNotifications(slug) }}
-        >
-          <RefreshCw className="size-3.5" aria-hidden="true" />
-        </Button>
-      </div>
-
+    <PageContainer size="narrow" className="gap-8">
       {/* On ne dit « rien » que le chargement fini : un échec ne se confond pas avec une liste vide. */}
       {isLoading && nothing ? (
         <LoadingRows />
       ) : error && nothing ? (
-        <div className="flex items-center gap-2 px-2.5 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 px-4 text-sm text-foreground">
           <AlertTriangle className="size-4 shrink-0 text-ink-yellow" aria-hidden="true" />
           <p className="min-w-0 flex-1">{t.loadFailed}</p>
-          <Button variant="ghost" size="sm" onClick={() => { if (slug) void fetchNotifications(slug) }}>{t.retry}</Button>
+          <Button variant="outline" size="sm" onClick={() => { if (slug) void fetchNotifications(slug) }}>{t.retry}</Button>
         </div>
       ) : nothing ? (
-        <p className="px-2.5 text-sm text-muted-foreground">{empty}</p>
+        <SectionHeader as="h3" size="page" title={empty} actions={gestures} className="pl-4" />
       ) : (
         <>
+          {first === null && <SectionHeader as="h3" size="page" title={empty} actions={gestures} className="pl-4" />}
           {renderGroup("waiting", t.groups.waiting, waiting, waitingRow)}
           {renderGroup("happened", t.groups.happened, happened, signalRow)}
           {renderGroup("alerts", t.groups.alerts, alerts, signalRow)}

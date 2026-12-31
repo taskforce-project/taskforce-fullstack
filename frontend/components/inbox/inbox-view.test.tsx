@@ -58,11 +58,14 @@ describe("InboxView", () => {
     })
     render(<InboxView />)
 
-    expect(within(group("Needs you")).getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter(Boolean)).toEqual([
+    expect(within(within(group("Needs you")).getByRole("list")).getAllByRole("button").map((b) => b.getAttribute("aria-label")).filter(Boolean)).toEqual([
       "Approve or refuse 2 requests on Fix login",
       "Review the result on Done work",
       "Ada mentioned you on Spec",
     ])
+    // Ce qui attend se lit d'abord et en grand ; le reste vient après, plus petit.
+    expect(screen.getByRole("heading", { name: "Needs you" })).toHaveClass("text-title")
+    expect(screen.getByRole("heading", { name: "What happened" })).toHaveClass("text-section")
     expect(within(group("What happened")).getByText("Fix the footer: moved to Done")).toBeInTheDocument()
     const alerts = within(group("Alerts"))
     expect(alerts.getByText("Launch: deadline breached")).toBeInTheDocument()
@@ -157,6 +160,22 @@ describe("InboxView", () => {
     render(<InboxView />)
 
     expect(screen.queryByText("Nothing is waiting for you.")).not.toBeInTheDocument()
+  })
+
+  it("says that nothing waits, in the title, above what happened", () => {
+    useNotificationStore.setState({ signals: [signal({ id: "3" })] })
+    render(<InboxView />)
+
+    expect(screen.getByRole("heading", { name: "Nothing is waiting for you." })).toHaveClass("text-title")
+    expect(group("What happened")).toBeInTheDocument()
+  })
+
+  it("on the page of the alerts, the title is theirs", () => {
+    useNotificationStore.setState({ signals: [signal({ id: "4", type: "overdue", title: "Launch: deadline breached" })] })
+    render(<InboxView show="alerts" />)
+
+    expect(screen.getByRole("heading", { name: "Alerts" })).toHaveClass("text-title")
+    expect(screen.queryByText("No alert right now.")).not.toBeInTheDocument()
   })
 
   it("marks everything as read, and refreshes on request", () => {
