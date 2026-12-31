@@ -1,5 +1,5 @@
-import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, relative } from "node:path";
 
 import type { MissionUsage, RunnerEvent, Tokens, WorkPlace } from "./api.js";
 import type { Caller } from "./approvals.js";
@@ -24,6 +24,8 @@ const TRANSCRIPT_WAIT_MS = 3_000;
 const TRANSCRIPT_RETRY_MS = 200;
 /** Les modèles qu'un résultat détaille, au plus. */
 const MAX_MODELS = 20;
+/** Le plus grand numéro d'appel ou de sous-agent, et le plus grand compte d'actions, que TaskForce accepte. */
+const MAX_NUMBER = 1_000_000;
 
 /** Ce que le nœud d'un sous-agent retient, de son lancement à sa fin. */
 interface Node {
@@ -81,6 +83,8 @@ export class WorkTree implements Places {
   private readonly endings: Ending[] = [];
   private readonly results: Array<Record<string, unknown>> = [];
   private transcript: string | null = null;
+  /** La session que Claude Code annonce dans sa sortie : le fichier de sa conversation porte ce nom. */
+  private session: string | null = null;
   private readonly now: () => number;
 
   constructor(private readonly options: WorkTreeOptions) {
@@ -92,10 +96,11 @@ export class WorkTree implements Places {
   /** La place d'un appel que la porte juge : elle entre au dossier avec son jugement. */
   judged(caller: Caller): WorkPlace | undefined {
     const agent = caller.agent ? this.node(caller.agent).n : undefined;
-    if (!caller.id) return agent === undefined ? undefined : { agent };
+    if (!caller.id) return agent === undefined ? undefined : bounded({ agent });
     const call = this.call(caller.id, caller.tool);
     call.said = true;
-    if (agent !== undefined) call.agent = agent;
+    // Ce que cette source dit, l'agent principal compris : deux sources qui ne s'accordent pas se contredisent au dossier.
+    call.agent = agent;
     return this.placed(call);
   }
 
@@ -117,17 +122,19 @@ export class WorkTree implements Places {
   /** La place d'un texte : le sous-agent qui l'écrit ; rien pour l'agent principal. */
   said(message: unknown): WorkPlace | undefined {
     const agent = this.speaker(message);
-    return agent ? { agent: agent.n } : undefined;
+    return agent ? bounded({ agent: agent.n }) : undefined;
   }
 
-  /** Le temps d'un outil, que Claude Code donne avant d'écrire son résultat dans la sortie. */
+  /** Le temps d'un outil, que Claude Code donne avant d'écrire son résultat dans la sortie ; celui d'un appel inconnu se perd. */
   took(id: string, durationMs: number): void {
-    this.call(id).durationMs = durationMs;
+    const call = this.calls.get(id);
+    const took = count(durationMs);
+    if (call && took !== undefined) call.durationMs = took;
   }
 
   /** Où Claude Code garde la conversation de la mission ; celles de ses sous-agents sont à côté. */
   keptIn(path: string): void {
-    this.transcript = path;
+    if (this.session === null || basename(path) === `${this.session}.jsonl`) this.transcript = path;
   }
 
   // ------------------------------------------------------------- ce qu'une ligne de la sortie ajoute
@@ -137,7 +144,8 @@ export class WorkTree implements Places {
     const events = this.ripe(false);
     if (!isRecord(message)) return events;
     if (message.type === "system") {
-      if (message.subtype === "task_started") events.push(...this.start(message));
+      if (message.subtype === "init" && typeof message.session_id === "string") this.session = message.session_id;
+      else if (message.subtype === "task_started") events.push(...this.start(message));
       else if (message.subtype === "task_notification") events.push(...this.end(message));
     } else if (message.type === "assistant") {
       this.answer(message);
@@ -156,11 +164,15 @@ export class WorkTree implements Places {
   settle(): RunnerEvent[] {
     const events = this.ripe(true);
     for (const node of this.agents.values()) {
-      if (node.started) continue;
-      node.started = true;
-      events.push({ kind: "agent-started", text: "", work: { agent: node.n, started: { ...(node.type ? { type: node.type } : {}), unseen: true } } });
+      if (!node.started) events.push(this.unseen(node));
     }
     return events;
+  }
+
+  /** Un sous-agent que le dossier nomme sans que son lancement se soit vu. */
+  private unseen(node: Node): RunnerEvent {
+    node.started = true;
+    return { kind: "agent-started", text: "", work: bounded({ agent: node.n, started: { ...(node.type ? { type: node.type } : {}), unseen: true } }) };
   }
 
   // ------------------------------------------------------------- ce que la mission a consommé
@@ -176,7 +188,8 @@ export class WorkTree implements Places {
     if (!last) return undefined;
     const usage: MissionUsage = { durationMs: Math.max(0, Math.round(durationMs)) };
     const turns = this.results.map((result) => count(result.num_turns));
-    if (turns.every((n) => n !== undefined)) usage.turns = turns.reduce((sum, n) => sum + n, 0);
+    const played = turns.every((n) => n !== undefined) ? count(turns.reduce((sum, n) => sum + n, 0), MAX_NUMBER) : undefined;
+    if (played !== undefined) usage.turns = played;
     const mains = this.results.map((result) => tokensOf(result.usage));
     if (mains.every((tokens) => tokens !== undefined)) usage.main = total(mains);
     const parts = this.results.map((result) => result.model_usage_since_last_result);
@@ -207,7 +220,7 @@ export class WorkTree implements Places {
     return [{
       kind: "agent-started", text: "",
       ...(typeof line.prompt === "string" && line.prompt ? { body: cut(maskSecrets(line.prompt), MAX_BRIEF) } : {}),
-      work: {
+      work: bounded({
         ...(by ? { call: by.n } : {}), agent: node.n,
         started: {
           ...(parent !== undefined ? { parent } : {}),
@@ -217,7 +230,7 @@ export class WorkTree implements Places {
           ...(typeof line.is_backgrounded === "boolean" ? { background: line.is_backgrounded } : {}),
           ...(unseen ? { unseen: true as const } : {}),
         },
-      },
+      }),
     }];
   }
 
@@ -230,18 +243,20 @@ export class WorkTree implements Places {
     node.over = true;
     const said = isRecord(line.usage) ? line.usage : {};
     const durationMs = count(said.duration_ms);
-    const actions = count(said.tool_uses);
+    const actions = count(said.tool_uses, MAX_NUMBER);
     // Sa dernière réponse est déjà un texte du dossier ; une fin sans réponse dit pourquoi.
     const why = status !== "completed" && typeof line.summary === "string" ? shown(line.summary) : "";
+    // Son lancement ne s'est pas vu : le dossier le dit avant sa fin, qui sinon viendrait d'un sous-agent jamais lancé.
+    const launch = node.started ? [] : [this.unseen(node)];
     this.endings.push({
       // La dernière réponse n'est écrite qu'environ 100 ms après cette ligne (CLI 2.1.312) : la lire tout de suite serait trop tôt.
       id, node, since: this.now(), readAt: this.now(),
       event: (tokens) => ({
         kind: "agent-ended", text: why,
-        work: { agent: node.n, ended: { status, ...(durationMs !== undefined ? { durationMs } : {}), ...(actions !== undefined ? { actions } : {}), ...tokens } },
+        work: bounded({ agent: node.n, ended: { status, ...(durationMs !== undefined ? { durationMs } : {}), ...(actions !== undefined ? { actions } : {}), ...tokens } }),
       }),
     });
-    return this.ripe(false);
+    return [...launch, ...this.ripe(false)];
   }
 
   /** Les appels que l'agent voit rendre leur résultat, sans erreur : une erreur a son texte (`toEvents`), une lecture du web le sien. */
@@ -309,6 +324,9 @@ export class WorkTree implements Places {
     if (!file || node.answers.size === 0) return null;
     let text: string;
     try {
+      // Aucun lien n'y mène ailleurs : le chemin réel est celui que Claude Code donne, sous son dossier.
+      const real = relative(realpathSync(this.options.projects), realpathSync(file));
+      if (real !== relative(this.options.projects, file)) return null;
       const stat = statSync(file);
       if (!stat.isFile() || stat.size > MAX_TRANSCRIPT) return null;
       text = readFileSync(file, "utf8");
@@ -331,16 +349,20 @@ export class WorkTree implements Places {
       const tokens = tokensOf(usage);
       if (typeof answer === "string" && tokens?.output !== undefined && !(typeof model === "string" && model.startsWith("<"))) answers.set(answer, tokens);
     }
-    return [...node.answers.keys()].every((answer) => answers.has(answer)) ? { tokens: total([...answers.values()]), compactions } : null;
+    const tokens = total([...answers.values()]);
+    // Une somme que le dossier ne relirait pas exactement ne se garde pas.
+    const whole = [...node.answers.keys()].every((answer) => answers.has(answer)) && Object.values(tokens).every(Number.isSafeInteger);
+    return whole ? { tokens, compactions } : null;
   }
 
   /**
    * Le fichier de cette conversation : à côté de celle de la mission, que les hooks nomment. Un hook peut venir d'une commande de
-   * l'agent, qui hérite de son jeton : seul un fichier du dossier de Claude Code se lit, et il n'en sort que des nombres.
+   * l'agent, qui hérite de son jeton : seule se lit la conversation de la session que la sortie annonce, dans le dossier de
+   * Claude Code, et il n'en sort que des nombres.
    */
   private transcriptOf(id: string): string | null {
     const session = this.transcript;
-    if (!session || !session.endsWith(".jsonl") || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return null;
+    if (!session || this.session === null || basename(session) !== `${this.session}.jsonl` || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return null;
     const inside = relative(this.options.projects, session);
     if (!inside || isAbsolute(inside) || inside.startsWith("..")) return null;
     return join(session.slice(0, -".jsonl".length), "subagents", `agent-${id}.jsonl`);
@@ -378,8 +400,7 @@ export class WorkTree implements Places {
   /** L'appel qu'une ligne de la sortie montre, avec le sous-agent qui le fait. */
   private seen(message: unknown, id: string): Call {
     const call = this.call(id);
-    const agent = this.speaker(message);
-    if (agent) call.agent = agent.n;
+    call.agent = this.speaker(message)?.n;
     return call;
   }
 
@@ -394,8 +415,17 @@ export class WorkTree implements Places {
   }
 
   private placed(call: Call): WorkPlace {
-    return { call: call.n, ...(call.agent !== undefined ? { agent: call.agent } : {}) };
+    return bounded({ call: call.n, ...(call.agent !== undefined ? { agent: call.agent } : {}) });
   }
+}
+
+/**
+ * Une place que TaskForce accepte. Un numéro hors de ses bornes laisse tomber la place, jamais l'événement ni son lot ; et
+ * l'événement dit que sa place manque (`unplaced`), sans quoi il passerait pour l'agent principal.
+ */
+export function bounded(work: WorkPlace): WorkPlace {
+  const fits = [work.call, work.agent, work.started?.parent].every((n) => n === undefined || (Number.isSafeInteger(n) && n >= 1 && n <= MAX_NUMBER));
+  return fits ? work : { unplaced: true };
 }
 
 /** Un sous-agent que la sortie ne montre que par l'appel qui l'a lancé ; ce nom n'est celui d'aucun `task_id`. */
@@ -410,11 +440,11 @@ function partsOf(line: Record<string, unknown>): Array<Record<string, unknown>> 
   return Array.isArray(content) ? content.filter(isRecord) : [];
 }
 
-/** Un compte que le dossier peut garder : un entier que tout JSON relit exactement ; autre chose manque. */
-function count(value: unknown): number | undefined {
+/** Un compte que le dossier peut garder : un entier que tout JSON relit exactement, `max` au plus ; autre chose manque. */
+function count(value: unknown, max = Number.MAX_SAFE_INTEGER): number | undefined {
   if (typeof value !== "number" || !(value >= 0)) return undefined;
   const whole = Math.round(value);
-  return Number.isSafeInteger(whole) ? whole : undefined;
+  return whole <= max ? whole : undefined;
 }
 
 /** Un prix en dollars, en millionièmes : la chaîne ne garde que des entiers. */
@@ -449,7 +479,7 @@ function modelsOf(parts: readonly unknown[]): MissionUsage["models"] | undefined
     if (!isRecord(part)) return undefined;
     for (const [name, said] of Object.entries(part)) {
       if (!isRecord(said)) return undefined;
-      const [input, output, cacheRead, cacheWrite] = [said.inputTokens, said.outputTokens, said.cacheReadInputTokens, said.cacheCreationInputTokens].map(count);
+      const [input, output, cacheRead, cacheWrite] = [said.inputTokens, said.outputTokens, said.cacheReadInputTokens, said.cacheCreationInputTokens].map((n) => count(n));
       if (input === undefined || output === undefined || cacheRead === undefined || cacheWrite === undefined) return undefined;
       const model = shown(name, MAX_NAME);
       const so = models.get(model);

@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const settings = JSON.parse(readFileSync(process.argv[process.argv.indexOf("--settings") + 1], "utf8"));
 const { steps, transcripts } = JSON.parse(readFileSync(process.env.REPLAY_FILE, "utf8"));
 const projects = join(process.env.CLAUDE_CONFIG_DIR, "projects");
-const conversations = join(projects, "-work", "session", "subagents");
+const conversations = join(projects, "-work", "s-1", "subagents");
 mkdirSync(conversations, { recursive: true });
 
 const write = (id, lines) => writeFileSync(join(conversations, `agent-${id}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
@@ -33,7 +33,7 @@ for (const { line, hook, body } of steps) {
   if (hook) {
     for (const entry of settings.hooks[hook] ?? []) {
       if (!new RegExp(`^(?:${entry.matcher})$`).test(body.tool_name)) continue;
-      await call(entry.hooks[0], { hook_event_name: hook, cwd: process.cwd(), ...body, transcript_path: join(projects, "-work", "session.jsonl") });
+      await call(entry.hooks[0], { hook_event_name: hook, cwd: process.cwd(), ...body, transcript_path: join(projects, "-work", "s-1.jsonl") });
     }
     continue;
   }

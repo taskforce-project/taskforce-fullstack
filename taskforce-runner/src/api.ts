@@ -91,6 +91,8 @@ export interface WorkPlace {
   call?: number;
   agent?: number;
   durationMs?: number;
+  /** La place de l'événement n'a pas pu se dire, et rien d'autre ne l'accompagne : ce n'est pas l'agent principal, c'est inconnu. */
+  unplaced?: true;
   /** `agent-started` : qui lance ce sous-agent, comment l'agent l'a nommé, et ce qu'il a demandé pour lui. */
   started?: {
     parent?: number; name?: string; type?: string; modelAsked?: string; background?: boolean;
@@ -126,6 +128,8 @@ export interface MissionUsage {
   apiPriceMicroUsd?: number;
   /** La session reprise recompte aussi la mission d'avant, et Claude Code ne dit pas la part de celle-ci. */
   includesEarlier?: true;
+  /** TaskForce a refusé ces nombres : le résultat est parti sans eux, et le dossier dit qu'ils manquent. */
+  unread?: true;
 }
 
 /**
@@ -491,7 +495,14 @@ export class TaskforceApi {
   }
 
   async result(runId: number, result: RunResult): Promise<void> {
-    await this.send("POST", `/delivery/runner/runs/${runId}/result`, result);
+    const path = `/delivery/runner/runs/${runId}/result`;
+    try {
+      await this.send("POST", path, result);
+    } catch (e) {
+      // Une consommation que TaskForce refuse ne fait pas perdre le résultat : il repart sans elle, et le dit.
+      if (!result.usage || !(e instanceof ApiError) || e.status !== 400) throw e;
+      await this.send("POST", path, { ...result, usage: { unread: true } });
+    }
   }
 
   /**

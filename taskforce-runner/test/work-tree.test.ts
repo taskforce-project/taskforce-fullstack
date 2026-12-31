@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { agentEnv, agentSettings, runAgent } from "../src/agent.js";
-import type { Approval, Claim, MissionUsage, Ruling, RunnerEvent, WorkPlace } from "../src/api.js";
+import { ApiError, TaskforceApi, type Approval, type Claim, type MissionUsage, type Ruling, type RunnerEvent, type WorkPlace } from "../src/api.js";
 import { ApprovalServer, TOOL_TIME, type ApprovalApi, type ApprovalServerOptions } from "../src/approvals.js";
 import { parseRunnerConfigFile, type RunnerConfig } from "../src/config.js";
 import type { EventSink } from "../src/events.js";
-import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
+import { chain, type Json, type RulesBundle } from "../src/harness/engine/rules-engine.js";
+import { treeCheck } from "../src/harness/verifier/tree.js";
 import { describeToolInput, toEvents } from "../src/stream.js";
-import { TREE_RULE, WorkTree } from "../src/work-tree.js";
+import { bounded, TREE_RULE, WorkTree } from "../src/work-tree.js";
 
 /**
  * L'arbre du travail (contracts/README.md, « The work tree ») : de quel appel et de quel sous-agent vient chaque événement. Les
@@ -46,14 +47,14 @@ function withFolder<T>(body: (folder: string) => T): T {
   return result;
 }
 
-/** Range les conversations des sous-agents comme Claude Code, sous `projects`, et rend celle de la mission. */
-function keep(projects: string, transcripts: Recorded["transcripts"]): string {
-  const folder = join(projects, "-work", "session", "subagents");
+/** Range les conversations des sous-agents comme Claude Code, sous `projects`, et rend celle de la mission : elle porte le nom de sa session. */
+function keep(projects: string, transcripts: Recorded["transcripts"], name = "s-1"): string {
+  const folder = join(projects, "-work", name, "subagents");
   mkdirSync(folder, { recursive: true });
   for (const [id, lines] of Object.entries(transcripts)) {
     writeFileSync(join(folder, `agent-${id}.jsonl`), lines.map((line) => JSON.stringify(line)).join("\n"));
   }
-  return join(projects, "-work", "session.jsonl");
+  return join(projects, "-work", `${name}.jsonl`);
 }
 
 /** Rejoue une session dans l'arbre, comme le runner la lit : les hooks jugés, la sortie dans l'ordre ; chaque ligne dure 1 s. */
@@ -162,10 +163,47 @@ describe("l'arbre du travail, sur de vraies sessions de la CLI", () => {
   it("ne lit aucune conversation hors du dossier de Claude Code, quoi qu'en dise un hook", () => withFolder((folder) => {
     const session = recorded("");
     const elsewhere = keep(join(folder, "elsewhere"), session.transcripts);
-    for (const path of [elsewhere, `${join(folder, "projects")}${join("/", "..", "elsewhere", "-work", "session.jsonl")}`, "session.jsonl",
-      "\\\\host.example.test\\share\\session.jsonl", elsewhere.replace(/\.jsonl$/, ".txt")]) {
+    for (const path of [elsewhere, `${join(folder, "projects")}${join("/", "..", "elsewhere", "-work", "s-1.jsonl")}`, "s-1.jsonl",
+      "\\\\host.example.test\\share\\s-1.jsonl", elsewhere.replace(/\.jsonl$/, ".txt")]) {
       assert.equal(ended(replay(session, join(folder, "projects"), path).events, 1).tokensFrom, "stream", path);
     }
+  }));
+
+  it("ne lit que la conversation de la session que la sortie annonce, même rangée au bon endroit", () => withFolder((projects) => {
+    const session = recorded("");
+    const own = keep(projects, session.transcripts);
+    const other = keep(projects, session.transcripts, "s-2");
+    assert.equal(ended(replay(session, projects, other).events, 1).tokensFrom, "stream");
+    // Un hook qui en nomme une autre ne fait pas oublier la bonne.
+    const tree = new WorkTree({ projects });
+    tree.read({ type: "system", subtype: "init", session_id: "s-1" });
+    tree.keptIn(own);
+    tree.keptIn(other);
+    const events: RunnerEvent[] = [];
+    for (const { line } of session.steps) if (line) events.push(...tree.read(line));
+    assert.equal(ended([...events, ...tree.settle()], 1).tokensFrom, "transcript");
+  }));
+
+  it("ne suit aucun lien posé sur le chemin de la conversation", () => withFolder((folder) => {
+    const session = recorded("");
+    const projects = join(folder, "projects");
+    const own = keep(projects, session.transcripts);
+    const conversations = join(projects, "-work", "s-1");
+    renameSync(conversations, join(folder, "elsewhere"));
+    symlinkSync(join(folder, "elsewhere"), conversations, "junction");
+    assert.equal(ended(replay(session, projects, own).events, 1).tokensFrom, "stream");
+    // Le dossier de Claude Code peut être un lien lui-même : la personne l'a rangé où elle veut.
+    symlinkSync(join(folder, "moved"), join(folder, "linked"), "junction");
+    keep(join(folder, "moved"), session.transcripts);
+    assert.equal(ended(replay(session, join(folder, "linked"), join(folder, "linked", "-work", "s-1.jsonl")).events, 1).tokensFrom, "transcript");
+  }));
+
+  it("des jetons que personne ne relirait exactement, écrits dans la conversation, ne se gardent pas", () => withFolder((projects) => {
+    const session = recorded("");
+    const huge = { type: "assistant", message: { id: "m-huge", model: "claude-haiku-5-5",
+      usage: { input_tokens: Number.MAX_SAFE_INTEGER, output_tokens: Number.MAX_SAFE_INTEGER } } };
+    const written = Object.fromEntries(Object.entries(session.transcripts).map(([id, lines]) => [id, [...lines, huge]]));
+    assert.equal(ended(replay(session, projects, keep(projects, written)).events, 1).tokensFrom, "stream");
   }));
 });
 
@@ -218,6 +256,62 @@ describe("l'arbre du travail, ligne à ligne", () => {
     assert.equal(deep[0]?.work?.started?.unseen, true);
   });
 
+  /** Le dossier que TaskForce écrirait de ces événements, pour le vérificateur : leur place, rien d'autre. */
+  const checked = (events: RunnerEvent[]): ReturnType<typeof treeCheck> => {
+    const type = { decision: "action.decided", tool: "action.requested", "agent-started": "agent.started", "agent-ended": "agent.ended" } as Record<string, string>;
+    const written = events.map(({ kind, work = {} }) => ({ type: type[kind] ?? "action.result", data: { kind, ...work, ...work.started, ...work.ended } }));
+    return treeCheck(chain([...written, { type: "mission.ended", data: {} }].map((event, i) => ({ seq: i + 1, at: "2026-12-31T08:00:00.000Z",
+      type: event.type, actor: { kind: "agent", id: "claude-code" }, data: event.data as unknown as Record<string, Json> }))));
+  };
+
+  it("une fin dont le lancement ne s'est pas vu dit d'abord ce lancement : un dossier vrai ne se contredit pas", () => {
+    const tree = new WorkTree({ projects: "/nowhere" });
+    const events: RunnerEvent[] = [{ kind: "decision", text: "", work: tree.judged({ id: "t9", agent: "a1", tool: "Read" }) }];
+    events.push(...tree.read(over()), ...tree.settle());
+    assert.deepEqual(kinds(events), ["decision", "agent-started", "agent-ended"]);
+    assert.deepEqual(events[1]?.work, { agent: 1, started: { unseen: true } });
+    assert.deepEqual([checked(events).faults, checked(events).unseen], [[], [1]]);
+  });
+
+  it("deux sources qui ne donnent pas le même agent à un appel se contredisent au dossier, quel que soit leur ordre", () => {
+    const line: Line = { type: "assistant", message: { content: [{ type: "tool_use", id: "t2", name: "Read", input: { file_path: "a.ts" } }] } };
+    for (const first of ["other", "own"]) {
+      const tree = new WorkTree({ projects: "/nowhere" });
+      const events = [...tree.read(launch())];
+      const other = (): void => { events.push({ kind: "decision", text: "", work: tree.judged({ id: "t2", agent: "a1", tool: "Read" }) }); };
+      const own = (): void => {
+        events.push(...toEvents(line, WORK, tree), ...tree.read(line), { kind: "decision", text: "", work: tree.judged({ id: "t2", tool: "Read" }) });
+      };
+      if (first === "other") { other(); own(); } else { own(); other(); }
+      assert.ok(checked(events).faults.some((fault) => fault.why === "callOfTwoAgents"), first);
+      // L'action de l'agent principal n'est pas passée à un sous-agent.
+      assert.deepEqual(works(events, "tool"), [{ call: 2 }], first);
+    }
+  });
+
+  it("le temps d'un appel inconnu se perd, sans prendre de numéro ; une durée impossible aussi", () => {
+    const tree = new WorkTree({ projects: "/nowhere" });
+    for (let i = 0; i < 1_000; i++) tree.took(`unknown-${i}`, 5);
+    assert.deepEqual(tree.judged({ id: "t1", tool: "Read" }), { call: 1 });
+    const result: Line = { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "x" }] } };
+    for (const odd of [1e300, -1, Number.NaN, Number.POSITIVE_INFINITY]) tree.took("t1", odd);
+    assert.deepEqual(tree.read(result)[0]?.work, { call: 1 });
+    tree.took("t1", 12.4);
+    assert.deepEqual(tree.read(result)[0]?.work, { call: 1, durationMs: 12 });
+  });
+
+  it("un numéro hors des bornes laisse tomber la place, pas l'événement, qui dit qu'elle manque", () => {
+    assert.deepEqual(bounded({ call: 1_000_000, agent: 1, durationMs: 4 }), { call: 1_000_000, agent: 1, durationMs: 4 });
+    for (const odd of [{ call: 1_000_001 }, { call: 1, agent: 1_000_001 }, { agent: 0 }, { call: 1.5 }, { agent: 2, started: { parent: 1_000_001 } }]) {
+      assert.deepEqual(bounded(odd), { unplaced: true });
+    }
+    // Un compte d'actions que TaskForce n'accepterait pas manque ; la fin reste.
+    const tree = new WorkTree({ projects: "/nowhere" });
+    tree.read(launch());
+    tree.read(over({ usage: { tool_uses: 1_000_001, duration_ms: 5 } }));
+    assert.deepEqual(tree.settle()[0]?.work, { agent: 1, ended: { status: "completed", durationMs: 5 } });
+  });
+
   it("une ligne sans agent_id se place par l'appel qui a lancé le sous-agent, connu avant ou après elle", () => {
     const tree = new WorkTree({ projects: "/nowhere" });
     tree.read(launch());
@@ -256,6 +350,50 @@ describe("l'arbre du travail, ligne à ligne", () => {
 
   it("l'appel qui lance un sous-agent se montre par son nom, pas par sa consigne", () => {
     assert.equal(describeToolInput("Agent", { description: "Find it", prompt: "a long brief", subagent_type: "Explore" }, WORK), "Find it");
+  });
+});
+
+describe("un résultat dont TaskForce refuse la consommation", () => {
+  const usage: MissionUsage = { turns: 1, durationMs: 5 };
+
+  /** Envoie un résultat à un serveur qui répond ces statuts, dans l'ordre, et rend les corps reçus. */
+  async function send(statuses: number[], result: Parameters<TaskforceApi["result"]>[1]): Promise<{ sent: Line[]; error: unknown }> {
+    const realFetch = globalThis.fetch;
+    const sent: Line[] = [];
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/auth/runner/token")) {
+        return new Response(JSON.stringify({ data: { accessToken: "t", expiresIn: 3600 } }), { status: 200 });
+      }
+      sent.push(JSON.parse(String(init?.body)) as Line);
+      return new Response(JSON.stringify({ message: "said" }), { status: statuses.shift() ?? 200 });
+    }) as typeof fetch;
+    try {
+      await new TaskforceApi({ apiUrl: "http://tf.test/api", clientId: "c", clientSecret: "s" }).result(7, result);
+      return { sent, error: null };
+    } catch (error) {
+      return { sent, error };
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }
+
+  it("repart une fois sans elle, et dit qu'elle manque : le résultat ne se perd pas", async () => {
+    const { sent, error } = await send([400, 200], { status: "DONE", summary: "Done", usage });
+    assert.equal(error, null);
+    assert.deepEqual(sent, [{ status: "DONE", summary: "Done", usage }, { status: "DONE", summary: "Done", usage: { unread: true } }]);
+  });
+
+  it("un résultat accepté part une fois ; un refus d'une autre cause se dit", async () => {
+    assert.equal((await send([200], { status: "DONE", summary: "Done", usage })).sent.length, 1);
+    const without = await send([400], { status: "DONE", summary: "Done" });
+    assert.equal(without.sent.length, 1);
+    assert.ok(without.error instanceof ApiError && without.error.status === 400);
+    const closed = await send([403], { status: "DONE", summary: "Done", usage });
+    assert.equal(closed.sent.length, 1);
+    assert.ok(closed.error instanceof ApiError && closed.error.status === 403);
+    const twice = await send([400, 400], { status: "DONE", summary: "Done", usage });
+    assert.equal(twice.sent.length, 2);
+    assert.ok(twice.error instanceof ApiError);
   });
 });
 
