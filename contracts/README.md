@@ -368,12 +368,15 @@ read it as a sub-agent that did nothing.
 Whoever can read a record can note it. Each gesture is a `note` added to the end of the chain, whose actor is the person, by
 their opaque id, and it works on a record of either format:
 
-- `{ kind: "remark", on, text }`: a note. `text` is kept beside the chain, `{ sha256, chars }`, and can be erased.
+- `{ kind: "remark", on, text }`: a note. `text` is kept beside the chain, `{ sha256, chars }`, and can be erased by its
+  author, by the person who delegated the mission, or by an owner or admin of the workspace. It is erased with its author's
+  account too. The note itself stays, and the record says its text was erased.
 - `{ kind: "pin", on }`: a pin, without text. Every reader of the record sees it.
 - `{ kind: "withdrawn", of }`: the note or pin at event `of` is withdrawn, by its author or by an owner or admin of the
   workspace. What it said stays in the record.
 
-`on` is `{ event: <seq> }` or `{ agent: <number> }`. A record takes 200 notes and pins at most, withdrawn ones included.
+`on` is `{ event: <seq> }` or `{ agent: <number> }`. A record takes 200 notes and pins at most, and 50 from one person,
+withdrawn ones included.
 
 A note never touches what is written. The chain only grows: the seal of the end of the mission stays true for the event it
 names, and a new seal, dated the day of the note, covers the chain with it. The verifier fails a note on an event or a

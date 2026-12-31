@@ -1722,14 +1722,22 @@ public class MissionEvidenceService {
 
     /**
      * Une note, une épingle ou un retrait ({@link MissionNotes}), à la suite du dossier. Le texte se garde à côté de la chaîne
-     * sous un sel à lui, même quand une autre note dit la même chose : l'effacer n'en efface pas une autre. Rend le rang de
-     * l'événement, ou rien quand le dossier est plein.
+     * sous un sel à lui, même quand une autre note dit la même chose : l'effacer n'en efface pas une autre. Il est relié à son
+     * auteur, qui peut l'effacer, et s'efface avec son compte ({@link #forgetPerson(Long)}). Rend le rang de l'événement, ou rien
+     * quand le dossier est plein.
      */
     @Transactional
     public Optional<Integer> note(Long runId, User by, Map<String, Object> data, String text) {
-        if (text != null) data.put("text", freshRef(runId, MissionNotes.REMARK, text, null));
+        if (text != null) data.put("text", freshRef(runId, MissionNotes.REMARK, text, personIn(runId, by)));
         return gesture(runId, by, "note", data)
             .flatMap(hash -> repository.findTopByRunIdOrderBySeqDesc(runId)).map(DeliveryRunEvidence::getSeq);
+    }
+
+    /** Ce texte est-il celui d'une note que cette personne a écrite ? */
+    @Transactional
+    public boolean wroteNote(Long runId, String hash, User user) {
+        return texts.findByRunIdAndHash(runId, hash).filter(text -> MissionNotes.REMARK.equals(text.getKind()))
+            .map(MissionDossierText::getPerson).filter(author -> author.equals(personIn(runId, user))).isPresent();
     }
 
     /** L'identifiant opaque de cette personne dans ce dossier : l'auteur d'une note se reconnaît par lui. */

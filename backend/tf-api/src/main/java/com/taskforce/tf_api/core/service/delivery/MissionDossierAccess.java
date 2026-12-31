@@ -100,14 +100,18 @@ public class MissionDossierAccess {
         return new Linked(dossier.getWorkspace().getSlug(), dossier.getRunId());
     }
 
-    /** Efface un texte du dossier ; sa chaîne et son sceau tiennent, et l'effacement s'y ajoute. */
+    /**
+     * Efface un texte du dossier ; sa chaîne et son sceau tiennent, et l'effacement s'y ajoute. La personne qui a délégué ou un
+     * responsable de l'espace efface tout texte ; l'auteur d'une note, le sien.
+     */
     @Transactional
     public void eraseText(String slug, Long runId, String hash, Long userId) {
         MissionDossier dossier = readable(slug, runId, userId);
-        if (!delegator(dossier, userId) && !manager(dossier, userId)) {
-            throw new ForbiddenException("Only the person who delegated this mission, or an owner or admin of the workspace, can erase its texts.");
-        }
         User person = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!delegator(dossier, userId) && !manager(dossier, userId) && !evidence.wroteNote(runId, hash, person)) {
+            throw new ForbiddenException("Only the person who delegated this mission, or an owner or admin of the workspace, can erase "
+                + "its texts. The author of a note can erase that note.");
+        }
         evidence.eraseText(runId, hash, person);
     }
 

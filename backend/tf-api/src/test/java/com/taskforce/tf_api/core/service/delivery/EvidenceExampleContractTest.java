@@ -267,6 +267,8 @@ class EvidenceExampleContractTest {
             });
             lenient().when(textRepository.existsByRunIdAndHash(anyLong(), anyString()))
                 .thenAnswer(inv -> texts.stream().anyMatch(t -> t.getHash().equals(inv.getArgument(1))));
+            lenient().when(textRepository.findByRunIdAndHash(anyLong(), anyString()))
+                .thenAnswer(inv -> texts.stream().filter(t -> t.getHash().equals(inv.getArgument(1))).findFirst());
             lenient().when(textRepository.findByRunIdOrderByIdAsc(42L)).thenAnswer(inv -> List.copyOf(texts));
             lenient().when(textRepository.findFirstByRunIdAndKindAndBody(anyLong(), anyString(), anyString()))
                 .thenAnswer(inv -> texts.stream().filter(t -> t.getKind().equals(inv.getArgument(1)) && inv.getArgument(2).equals(t.getBody()))

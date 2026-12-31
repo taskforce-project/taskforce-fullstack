@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,6 +28,7 @@ import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.model.MissionDossier;
 import com.taskforce.tf_api.core.model.MissionDossierSeal;
+import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ForbiddenException;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
@@ -194,9 +196,50 @@ class MissionNotesTest {
     }
 
     @Test
+    @DisplayName("l'auteur d'une note efface son propre texte, pas celui d'un autre ; le geste reste au dossier")
+    void the_author_can_erase_their_own_words() throws Exception {
+        MissionEvidenceService service = scripted.service;
+        String mine = data(note(GRACE, 1, null, "A name that should not be here")).get("text").get("sha256").asText();
+        String theirs = data(note(ADA, 1, null, "Their words")).get("text").get("sha256").asText();
+        int launch = scripted.stored.stream().filter(e -> "agent.started".equals(e.getType())).findFirst().orElseThrow().getSeq();
+        String brief = data(launch).path("brief").path("sha256").asText();
+        assertThat(brief).startsWith("sha256:");
+
+        assertThat(service.wroteNote(42L, mine, scripted.grace)).isTrue();
+        assertThat(service.wroteNote(42L, mine, scripted.ada)).isFalse();
+        assertThat(service.wroteNote(42L, theirs, scripted.grace)).isFalse();
+        // Seule une note a un auteur ici : les textes de la mission restent à qui en répond.
+        assertThat(service.wroteNote(42L, brief, scripted.ada)).isFalse();
+        assertThat(service.wroteNote(42L, "sha256:" + "0".repeat(64), scripted.grace)).isFalse();
+
+        service.eraseText(42L, mine, scripted.grace);
+
+        JsonNode file = JSON.readTree(service.dossierJson(42L).orElseThrow());
+        assertThat(file.toString()).doesNotContain("A name that should not be here").contains("Their words");
+        assertThat(data(last()).get("kind").asText()).isEqualTo("erased");
+        assertThat(data(last()).get("what").asText()).isEqualTo("remark");
+        EvidenceExampleContractTest.holds(file);
+    }
+
+    @Test
+    @DisplayName("une personne ajoute 50 notes et épingles au plus, retirées comprises ; les autres peuvent encore noter")
+    void one_person_never_fills_the_record_alone() {
+        for (int i = 0; i < MissionNotes.MAX_EACH - 1; i++) note(GRACE, 1, null, "Note " + i);
+        int pinned = pin(GRACE, 1, null);
+        notes.withdraw("acme", 42L, pinned, GRACE);
+
+        assertThatThrownBy(() -> note(GRACE, 1, null, "One more")).isInstanceOf(BusinessException.class).hasMessage(MissionNotes.YOURS_FULL);
+        assertThatThrownBy(() -> pin(GRACE, 1, null)).isInstanceOf(BusinessException.class).hasMessage(MissionNotes.YOURS_FULL);
+        assertThat(note(ADA, 1, null, "There is room for me")).isEqualTo(last());
+    }
+
+    @Test
     @DisplayName("un dossier garde 200 notes et épingles, retirées comprises, puis le dit")
     void a_record_takes_two_hundred() {
-        for (int i = 0; i < MissionNotes.MAX; i++) note(GRACE, 1, null, "Note " + i);
+        for (long person : new long[] { GRACE, 9L, 10L, 11L }) {
+            lenient().when(scripted.users.findById(person)).thenReturn(Optional.of(User.builder().id(person).displayName("P" + person).build()));
+            for (int i = 0; i < MissionNotes.MAX_EACH; i++) note(person, 1, null, "Note " + i);
+        }
         assertThatThrownBy(() -> note(ADA, 1, null, "One more")).isInstanceOf(BusinessException.class).hasMessage(MissionNotes.FULL);
         int first = scripted.stored.stream().filter(e -> "person".equals(e.getActorKind()) && e.getData().contains("\"remark\"")).findFirst()
             .orElseThrow().getSeq();

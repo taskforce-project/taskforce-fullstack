@@ -176,10 +176,25 @@ class MissionDossierAccessTest {
     }
 
     @Test
+    @DisplayName("effacer un texte : l'auteur d'une note, le sien")
+    void the_author_of_a_note_erases_it() {
+        when(projects.findById(12L)).thenReturn(Optional.of(Project.builder().id(12L).build()));
+        role(9L, WorkspaceRole.MEMBER);
+        User grace = User.builder().id(9L).build();
+        when(users.findById(9L)).thenReturn(Optional.of(grace));
+        when(evidence.wroteNote(100L, HASH, grace)).thenReturn(true);
+
+        access.eraseText("acme", 100L, HASH, 9L);
+
+        verify(evidence).eraseText(100L, HASH, grace);
+    }
+
+    @Test
     @DisplayName("effacer un texte : un membre qui voit le projet ne le peut pas")
     void a_member_does_not_erase() {
         when(projects.findById(12L)).thenReturn(Optional.of(Project.builder().id(12L).build()));
         role(9L, WorkspaceRole.MEMBER);
+        when(users.findById(9L)).thenReturn(Optional.of(User.builder().id(9L).build()));
 
         assertThatThrownBy(() -> access.eraseText("acme", 100L, HASH, 9L)).isInstanceOf(ForbiddenException.class);
         verify(evidence, never()).eraseText(anyLong(), any(), any());

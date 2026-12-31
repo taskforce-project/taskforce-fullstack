@@ -42,8 +42,11 @@ public class MissionNotes {
      * places réservées ({@link MissionEvidenceService#RESERVE}) : la fin de la mission et le témoin gardent la leur.
      */
     static final int MAX = 200;
+    /** Celles d'une même personne, retirées comprises : personne ne remplit seul le dossier des autres. */
+    static final int MAX_EACH = 50;
 
     static final String FULL = "This record already holds " + MAX + " notes and pins, the most it keeps.";
+    static final String YOURS_FULL = "You already added " + MAX_EACH + " notes and pins to this record, the most one person can add.";
 
     private final MissionDossierAccess access;
     private final MissionEvidenceService evidence;
@@ -67,10 +70,15 @@ public class MissionNotes {
             if (there.isPresent()) return there.get();
         }
         if (events.stream().filter(MissionNotes::noted).count() >= MAX) throw new BusinessException(FULL);
+        User person = person(userId);
+        String author = evidence.personIn(runId, person);
+        if (events.stream().filter(e -> noted(e) && author.equals(e.path("actor").path("id").asText())).count() >= MAX_EACH) {
+            throw new BusinessException(YOURS_FULL);
+        }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("kind", request.kind());
         data.put("on", on);
-        return evidence.note(runId, person(userId), data, text).orElseThrow(() -> new BusinessException(FULL));
+        return evidence.note(runId, person, data, text).orElseThrow(() -> new BusinessException(FULL));
     }
 
     /** Retire une note ou une épingle : le dossier dit qui et quand, et garde ce qu'elle disait. Rend le rang du retrait. */

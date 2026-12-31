@@ -292,7 +292,7 @@ public class DeliveryController {
      * DELETE /api/workspaces/{slug}/delivery/runs/{runId}/evidence/texts/{hash} : efface un texte gardé à côté de la
      * chaîne du dossier (la demande, ce que l'agent a raconté, son résumé). L'empreinte reste, la chaîne et son sceau
      * tiennent, et l'effacement entre au dossier avec qui et quand (R198 amendée, précision 4). La personne qui a délégué
-     * la mission, ou un responsable de l'espace.
+     * la mission, un responsable de l'espace, ou l'auteur d'une note pour son propre texte.
      */
     @DeleteMapping("/runs/{runId}/evidence/texts/{hash}")
     public ResponseEntity<ApiResponse<Void>> eraseEvidenceText(
