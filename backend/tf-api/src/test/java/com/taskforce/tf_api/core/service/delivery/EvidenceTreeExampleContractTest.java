@@ -83,6 +83,11 @@ class EvidenceTreeExampleContractTest {
             .findFirst().orElseThrow().get("data").get("call").asInt();
         assertThat(events.stream().filter(e -> e.get("data").path("call").asInt() == asked).map(e -> e.get("type").asText()))
             .containsExactly("action.requested", "action.decided", "action.decided", "action.result", "action.result");
+        // Un appel refusé garde le refus que l'agent a reçu : son jugement dit qu'il n'a pas tourné.
+        int refused = events.stream().filter(e -> "no-agent-scripts".equals(e.get("actor").path("id").asText())).findFirst().orElseThrow()
+            .get("data").get("call").asInt();
+        assertThat(events.stream().filter(e -> e.get("data").path("call").asInt() == refused).map(e -> e.get("type").asText()))
+            .containsExactly("action.requested", "action.decided", "action.result");
         assertThat(of(events, "mission.ended").getFirst().get("data").get("usage").get("from").asText()).isEqualTo("claude-code");
         // Les gestes d'après la fin, sous un nouveau sceau.
         assertThat(events.reversed().stream().limit(4).map(e -> e.get("data").path("kind").asText()))
@@ -191,6 +196,10 @@ class EvidenceTreeExampleContractTest {
             requested(8, 2, "Bash", "npm test -- footer", null);
             decided(8, 2, "Bash", "npm test -- footer", input("npm test -- footer"),
                 Map.of("action", "shell", "tool", "Bash", "command", "npm test -- footer", "sensitive", "true"), null);
+            // Claude Code rend le refus à l'agent comme le résultat de son appel : une erreur, d'un appel que le dossier dit refusé.
+            event("error", null, "PreToolUse:Bash hook error: Denied by the TaskForce rule no-agent-scripts: While the computer isn't "
+                + "isolated, the agent doesn't run the repository's scripts: TaskForce runs the project's tests after the agent.", null,
+                null, null, null, null, new RunnerEventsRequest.Work(8, 2));
             at(31.8);
             text(3, "The page gives all three: /guides, /reference/api and /status.");
             at(32.0);

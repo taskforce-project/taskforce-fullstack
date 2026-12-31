@@ -153,15 +153,23 @@ public record RunnerEventsRequest(
     /**
      * Le lancement d'un sous-agent : celui qui l'a lancé (absent : l'agent principal), le nom que l'agent lui a donné (ses
      * mots), son type, le modèle que l'agent a demandé pour lui, et s'il travaille pendant que
-     * celui qui l'a lancé continue. Sa consigne est le {@code body} de l'événement.
+     * celui qui l'a lancé continue. Sa consigne est le {@code body} de l'événement. {@code unseen} : le runner n'a pas vu qui
+     * l'a lancé ; celui qui manque est alors inconnu, ce n'est pas l'agent principal.
      */
     public record Launch(
         @Min(1) @Max(MAX_NUMBER) Integer parent,
         @Size(max = 500) String name,
         @Size(max = 120) String type,
         @Size(max = 120) String modelAsked,
-        Boolean background
-    ) {}
+        Boolean background,
+        Boolean unseen
+    ) {
+
+        /** Un sous-agent dont le lancement s'est vu. */
+        public Launch(Integer parent, String name, String type, String modelAsked, Boolean background) {
+            this(parent, name, type, modelAsked, background, null);
+        }
+    }
 
     /**
      * La fin d'un sous-agent, telle que Claude Code la dit : comment il a fini, son temps, combien d'actions il compte, ses

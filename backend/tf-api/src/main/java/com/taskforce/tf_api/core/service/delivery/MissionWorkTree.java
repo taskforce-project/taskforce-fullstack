@@ -49,6 +49,7 @@ final class MissionWorkTree {
         put(data, "agentType", launch.type());
         put(data, "modelAsked", launch.modelAsked());
         if (launch.background() != null) data.put("background", launch.background());
+        if (Boolean.TRUE.equals(launch.unseen())) data.put("unseen", true);
         return data;
     }
 

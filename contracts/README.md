@@ -300,7 +300,7 @@ that fails then passes, and notes written the day after.
 
 | Field | Means | Carried by |
 | --- | --- | --- |
-| `agent` | The sub-agent, numbered in the order of the launches: 1, 2, 3. Absent for the main agent. | `action.requested`, `action.decided`, `action.result`, and the `note` of kind `text` |
+| `agent` | The sub-agent, numbered in the order the runner first sees them, which is the order of the launches: 1, 2, 3. Absent for the main agent. | `action.requested`, `action.decided`, `action.result`, and the `note` of kind `text` |
 | `call` | One tool call. The same number on its request, its decision, the request TaskForce opens to a person, and its result. | `action.requested`, `action.decided`, `action.result`, `agent.started` |
 
 A person's answer (`human.decision`) is tied to its request by `approval`, and that request carries `call`. Tie events by
@@ -310,13 +310,17 @@ opens (run the tests, push) belongs to no tool call: it has an `approval` and no
 **What came of a call.** An `action.result` with `call`: `done` (it returned, without an error: `ok`, `tool`, no text),
 `error` (what the agent received), `read` (a reading of the web), and `output` (when the output of a command that left the
 copy counts as received: a mark, not an end). `durationMs` is the time the tool ran, as Claude Code gives it, without the
-wait for a person; absent when it did not give it. A call with no result has none in the record: refused, still running
-when the mission ended, or not seen. The same `input` judged again is the same action done again.
+wait for a person; absent when it did not give it. A call with no result has none in the record: still running when the
+mission ended, or not seen. A refused call usually has an `error` too, which is the refusal as the agent received it: its
+decision says it was refused, so show it as refused, never as an action that ran and failed. The same `input` judged again
+is the same action done again.
 
 **`agent.started`** (actor `agent`): `agent`, `parent` (the sub-agent that launched it, absent for the main agent), `call`
 (the call that launched it), `name` (the words the agent gave it, `nameFrom: "agent"`), `agentType`, `modelAsked` (absent
 when the agent asked for none), `background` (true when the one that launched it goes on meanwhile), and `brief`, what it
-was told: a text kept beside the chain, `{ sha256, chars }`, that can be erased.
+was told: a text kept beside the chain, `{ sha256, chars }`, that can be erased. `unseen: true`: the runner did not see who
+launched this sub-agent. A missing `parent` is then unknown, not the main agent, and so are `call`, `name` and `brief` when
+they are missing: say "TaskForce did not see who launched it".
 
 **`agent.ended`** (actor `agent`): `agent`, `status` (`completed`, `failed`, `stopped`: what Claude Code says, never that the
 work is right), `text` (why it failed), `durationMs`, `actions` (the tool calls Claude Code counts), `tokens` (`input`,
@@ -340,8 +344,11 @@ a sub-agent: they have no `agent`.
 
 The verifier fails a record whose tree contradicts itself: an `agent` or a `parent` never launched, a sub-agent launched or
 ended twice, one that ends before it starts, a `call` used by two agents or two tools, a result whose `call` was neither
-requested nor decided, a call that launches two sub-agents. When the record says events are missing (a `gap`), what may be in
-the gap is said, not failed. Sums that differ are never a fault.
+requested nor decided, a call that launches two sub-agents. It says "The record contradicts itself", never that someone
+changed it: the chain and the seal tell that. When events may be missing (the record has a `gap` or a `limit.reached`, or no
+`mission.ended` yet), a launch or a request that is not there may be among them: the verifier says so, and does not fail. Sums
+that differ are never a fault. A sub-agent for which Claude Code counts more actions than the record shows is said too: never
+read it as a sub-agent that did nothing.
 
 ### Notes and pins
 
@@ -356,8 +363,9 @@ their opaque id, and it works on a record of either format:
 `on` is `{ event: <seq> }` or `{ agent: <number> }`. A record takes 200 notes and pins at most, withdrawn ones included.
 
 A note never touches what is written. The chain only grows: the seal of the end of the mission stays true for the event it
-names, and a new seal, dated the day of the note, covers the chain with it. The verifier fails a note on an event or a sub-agent that is not there, a withdrawal of something else than a note or a pin, a second
-withdrawal, and any of the three that a person did not write.
+names, and a new seal, dated the day of the note, covers the chain with it. The verifier fails a note on an event or a
+sub-agent that is not there before it, a withdrawal of something else than a note or a pin, a second withdrawal, and any of
+the three that a person did not write.
 
 ### Gaps and the cap
 

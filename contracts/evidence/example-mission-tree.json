@@ -5,7 +5,7 @@
     "workspace" : "acme",
     "project" : 12,
     "issue" : "WEB-48",
-    "requestedBy" : "who:61856a31172ef31297ae6680fd694aac",
+    "requestedBy" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
     "agent" : {
       "kind" : "claude-code",
       "model" : "claude-sonnet-5-20261001",
@@ -13,7 +13,7 @@
     },
     "rules" : {
       "version" : 1,
-      "digest" : "sha256:ae0577b013f4845d0da982d70db4571a951631fb4c8c01d215a3cda1efa7aac9"
+      "digest" : "sha256:bf7d25730df81c8fbeb484aeca77c352b374ee14ad83ce66f72db273728da667"
     },
     "runner" : "tf-runner-ada",
     "runnerFacts" : "agent-machine",
@@ -28,7 +28,7 @@
       "id" : "taskforce"
     },
     "data" : {
-      "accountable" : "who:61856a31172ef31297ae6680fd694aac",
+      "accountable" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "agent" : {
         "kind" : "claude-code",
         "model" : "sonnet"
@@ -46,20 +46,20 @@
         "createdAt" : "2026-11-20T09:30:00.000Z",
         "description" : {
           "chars" : 131,
-          "sha256" : "sha256:9f5e281ef9075aefa38148fe1ef87c676717c70d314f8a9af555b6e8653c20c4"
+          "sha256" : "sha256:2fe0742f5a33bf87b837a9722eb5168884205497ce8f60e891caf392218201cf"
         },
         "importedFrom" : null,
         "projectNameMarked" : false,
-        "reporter" : "who:7a686fa7ec7370702863c31ab2463315",
+        "reporter" : "who:a8d296cb053b0cb663d5a8ad49bdb0c5",
         "title" : {
           "chars" : 20,
-          "sha256" : "sha256:e275cef9301b6c3c51a3495e99104d32eb5f545a9e0d09872205d66deb226ad7"
+          "sha256" : "sha256:30f09967b32e1e3f6554696d40b3315d1e944a345fafb36f46e5e5af16bbf5b5"
         },
         "writtenByAgent" : false
       },
-      "requestedBy" : "who:61856a31172ef31297ae6680fd694aac",
+      "requestedBy" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "rules" : {
-        "digest" : "sha256:ae0577b013f4845d0da982d70db4571a951631fb4c8c01d215a3cda1efa7aac9",
+        "digest" : "sha256:bf7d25730df81c8fbeb484aeca77c352b374ee14ad83ce66f72db273728da667",
         "layers" : [ ],
         "version" : 1
       },
@@ -70,7 +70,7 @@
         "url" : "https://docs.example.com/footer"
       }, {
         "at" : "2026-11-21T10:00:00.000Z",
-        "by" : "who:61856a31172ef31297ae6680fd694aac",
+        "by" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
         "from" : "workspace",
         "url" : "https://docs.example.com/"
       } ],
@@ -78,7 +78,7 @@
       "workspace" : "acme"
     },
     "prev" : "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    "hash" : "sha256:a4e32473089a2274f35c32e3f6e34e458cbd6209aecb9820d7519a122b1b482f"
+    "hash" : "sha256:9752618c6957ec4b1f8a46a704f1387f34e98103c0d83fa727af556f5938ad01"
   }, {
     "seq" : 2,
     "at" : "2026-11-22T08:05:00.000Z",
@@ -90,17 +90,17 @@
     "data" : {
       "email" : {
         "chars" : 15,
-        "sha256" : "sha256:a5567bc090dd305abf287a7edb3a87fbed18f1c89bdf582bd0ff936aa6499573"
+        "sha256" : "sha256:879130d2ee0b6cf685144565e912419a140e2182cad61682b3b5870eb3f6954a"
       },
       "kind" : "person",
       "name" : {
         "chars" : 3,
-        "sha256" : "sha256:f63bd0e80853a81b971798cbb0cda91afe079dbf5885713b4400b6ff72a3fca8"
+        "sha256" : "sha256:493ce914f9ecbd4526032bda8638e6e115135f02e290519893fe91292a283b1b"
       },
-      "person" : "who:61856a31172ef31297ae6680fd694aac"
+      "person" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a"
     },
-    "prev" : "sha256:a4e32473089a2274f35c32e3f6e34e458cbd6209aecb9820d7519a122b1b482f",
-    "hash" : "sha256:5e066703f1800e8a4faf46a01d830ee3ddd62db204989b119c3de60201fee8f0"
+    "prev" : "sha256:9752618c6957ec4b1f8a46a704f1387f34e98103c0d83fa727af556f5938ad01",
+    "hash" : "sha256:f7069666959801ae1eb981ba537e47bb239cb9a239a7409ca3a4ed0b457147b2"
   }, {
     "seq" : 3,
     "at" : "2026-11-22T08:05:00.000Z",
@@ -112,17 +112,17 @@
     "data" : {
       "email" : {
         "chars" : 17,
-        "sha256" : "sha256:ca37788d67e282a939a0d440154e37cf4b2ab180dd7a270824b864112da1f818"
+        "sha256" : "sha256:ce5af335a881c4d07a43d2739885f25a7fe9977a67823b685ee51e51e186ecb1"
       },
       "kind" : "person",
       "name" : {
         "chars" : 5,
-        "sha256" : "sha256:668844c4adeaa1799fa790dd8a72a4ebf03419317aa1c1ae846ac5230c24b161"
+        "sha256" : "sha256:8c2045ba14f0b63780e930a6d4e5932b1c24c2507a9c9c7058ffa20c66617b1b"
       },
-      "person" : "who:7a686fa7ec7370702863c31ab2463315"
+      "person" : "who:a8d296cb053b0cb663d5a8ad49bdb0c5"
     },
-    "prev" : "sha256:5e066703f1800e8a4faf46a01d830ee3ddd62db204989b119c3de60201fee8f0",
-    "hash" : "sha256:50334d32e26d69f5f2489e2bf754acb73a931bbedfb5bdf31a296facabb1ca5d"
+    "prev" : "sha256:f7069666959801ae1eb981ba537e47bb239cb9a239a7409ca3a4ed0b457147b2",
+    "hash" : "sha256:f2b7a1fde6f0681494f3c6d366d4d819f0fada3eb6946a7531c2c1401ab19656"
   }, {
     "seq" : 4,
     "at" : "2026-11-22T08:05:01.200Z",
@@ -134,12 +134,12 @@
     "data" : {
       "brief" : {
         "chars" : 85,
-        "sha256" : "sha256:5a06ca1c06be0f53d328146fd7aefb96744c5679caebc6a57dd151489d6d7668"
+        "sha256" : "sha256:e3613aefd37096296f5b4d82acae54e6cb90a5cbf84438cbb59cc8b2ccd3a87b"
       },
       "kind" : "brief"
     },
-    "prev" : "sha256:50334d32e26d69f5f2489e2bf754acb73a931bbedfb5bdf31a296facabb1ca5d",
-    "hash" : "sha256:b61ecac7581dd74a8d79da05e1ca2c6527351e91131cdb6573bc762dd8b62212"
+    "prev" : "sha256:f2b7a1fde6f0681494f3c6d366d4d819f0fada3eb6946a7531c2c1401ab19656",
+    "hash" : "sha256:f7b28305c2654f7bb99868d0bbb333536aa69554ba9d334d2dcd92202aa87822"
   }, {
     "seq" : 5,
     "at" : "2026-11-22T08:05:03.400Z",
@@ -162,8 +162,8 @@
       "treeRule" : 1,
       "version" : "2.1.312"
     },
-    "prev" : "sha256:b61ecac7581dd74a8d79da05e1ca2c6527351e91131cdb6573bc762dd8b62212",
-    "hash" : "sha256:4dd5311a381a0e20303d406ceb4512627ea27877336b5940a901376a2d831006"
+    "prev" : "sha256:f7b28305c2654f7bb99868d0bbb333536aa69554ba9d334d2dcd92202aa87822",
+    "hash" : "sha256:6664ae55a987b1cfde469894d977efaf697657837a65edb3fd40e2a56a789f01"
   }, {
     "seq" : 6,
     "at" : "2026-11-22T08:05:08.100Z",
@@ -176,11 +176,11 @@
       "kind" : "text",
       "text" : {
         "chars" : 96,
-        "sha256" : "sha256:68f891c39210bed5589fab462fd45cde67d944194749b39fb65e22751171701d"
+        "sha256" : "sha256:a266891f19f200b11d120bf8b7628089c204072f25bf24ebb487b4f640aeef2a"
       }
     },
-    "prev" : "sha256:4dd5311a381a0e20303d406ceb4512627ea27877336b5940a901376a2d831006",
-    "hash" : "sha256:539b49d46cc150476b9be3174d4a8ff4ea8d6ea1d945693b19a483c64499448f"
+    "prev" : "sha256:6664ae55a987b1cfde469894d977efaf697657837a65edb3fd40e2a56a789f01",
+    "hash" : "sha256:3802ece0903d51faeeab88afaecf2673b04e86181d6919beee8b5995e6e424a6"
   }, {
     "seq" : 7,
     "at" : "2026-11-22T08:05:08.200Z",
@@ -195,8 +195,8 @@
       "text" : "Find every old link",
       "tool" : "Agent"
     },
-    "prev" : "sha256:539b49d46cc150476b9be3174d4a8ff4ea8d6ea1d945693b19a483c64499448f",
-    "hash" : "sha256:909539f61b68f4db6f919b787ea1860e9431bad62f4f0c0312809b6ce9045f72"
+    "prev" : "sha256:3802ece0903d51faeeab88afaecf2673b04e86181d6919beee8b5995e6e424a6",
+    "hash" : "sha256:94c1830c0787b9a5413bd35b25364440b0e78eb70e6ddb22885129d7d9c7e709"
   }, {
     "seq" : 8,
     "at" : "2026-11-22T08:05:08.200Z",
@@ -211,8 +211,8 @@
       "text" : "Write the footer test",
       "tool" : "Agent"
     },
-    "prev" : "sha256:909539f61b68f4db6f919b787ea1860e9431bad62f4f0c0312809b6ce9045f72",
-    "hash" : "sha256:7ec59cb589422014889d87b48f3f8865e83b623d9c0fe404a856f6abb257693a"
+    "prev" : "sha256:94c1830c0787b9a5413bd35b25364440b0e78eb70e6ddb22885129d7d9c7e709",
+    "hash" : "sha256:cd719e3bfe8a6ef8cc6bcdae91ed7be3efcd14d3e6ef06c98d14230ca69bee51"
   }, {
     "seq" : 9,
     "at" : "2026-11-22T08:05:08.300Z",
@@ -229,8 +229,8 @@
       "text" : "Find every old link",
       "tool" : "Agent"
     },
-    "prev" : "sha256:7ec59cb589422014889d87b48f3f8865e83b623d9c0fe404a856f6abb257693a",
-    "hash" : "sha256:0716365e701f37033488095d454fcba2a4853d9c73fed5306d0847cf1d61e524"
+    "prev" : "sha256:cd719e3bfe8a6ef8cc6bcdae91ed7be3efcd14d3e6ef06c98d14230ca69bee51",
+    "hash" : "sha256:19b4ca22fda9e7bd83bcd3c4be6d4d082e23874313841ada11862fa1d5c1996c"
   }, {
     "seq" : 10,
     "at" : "2026-11-22T08:05:08.300Z",
@@ -247,8 +247,8 @@
       "text" : "Write the footer test",
       "tool" : "Agent"
     },
-    "prev" : "sha256:0716365e701f37033488095d454fcba2a4853d9c73fed5306d0847cf1d61e524",
-    "hash" : "sha256:981bb7d4580f9d8c3c3eb8aad0909eaa50a71409d09c0c9c78d46124a037266d"
+    "prev" : "sha256:19b4ca22fda9e7bd83bcd3c4be6d4d082e23874313841ada11862fa1d5c1996c",
+    "hash" : "sha256:febf3cd6c657bd11e9b3e33fee05442eb03b8eb19bc580d9ade54be9b6060624"
   }, {
     "seq" : 11,
     "at" : "2026-11-22T08:05:08.400Z",
@@ -263,15 +263,15 @@
       "background" : true,
       "brief" : {
         "chars" : 94,
-        "sha256" : "sha256:786cec625e34c86549c5c317127271211020122fd8966cc340987d53821263bd"
+        "sha256" : "sha256:eddf1bb17fd12ad7e3d0ca6f96ca2ea43a6b5f8537afb35296514e7ea9b0232c"
       },
       "call" : 1,
       "modelAsked" : "haiku",
       "name" : "Find every old link",
       "nameFrom" : "agent"
     },
-    "prev" : "sha256:981bb7d4580f9d8c3c3eb8aad0909eaa50a71409d09c0c9c78d46124a037266d",
-    "hash" : "sha256:1ffa4c44c8bbb409ae295d101d4ad6ada1275d24e754e000d1f359a11855fc59"
+    "prev" : "sha256:febf3cd6c657bd11e9b3e33fee05442eb03b8eb19bc580d9ade54be9b6060624",
+    "hash" : "sha256:1abc1701452419bf96b30b22749e33e0b8076f0c09c6e111f07a2c3242c9c6b2"
   }, {
     "seq" : 12,
     "at" : "2026-11-22T08:05:08.400Z",
@@ -286,14 +286,14 @@
       "background" : true,
       "brief" : {
         "chars" : 89,
-        "sha256" : "sha256:5209a74909d120e2325826ff8f7e9fdecfc6cbce19cc3ef64ffc04557189a87d"
+        "sha256" : "sha256:7a0e423e684d65987ecaa49fcfad947875c0b7ca863964f056e7e20580aae6b3"
       },
       "call" : 2,
       "name" : "Write the footer test",
       "nameFrom" : "agent"
     },
-    "prev" : "sha256:1ffa4c44c8bbb409ae295d101d4ad6ada1275d24e754e000d1f359a11855fc59",
-    "hash" : "sha256:cbe0960a782cd00f08f7accc98fc2a1c4b68a9442504a457d125149f06f29eb1"
+    "prev" : "sha256:1abc1701452419bf96b30b22749e33e0b8076f0c09c6e111f07a2c3242c9c6b2",
+    "hash" : "sha256:18ff7152a299fa843975489dedbda6c4f36f1ffba66acd15c5ead345a2fa2d8f"
   }, {
     "seq" : 13,
     "at" : "2026-11-22T08:05:08.400Z",
@@ -309,8 +309,8 @@
       "ok" : true,
       "tool" : "Agent"
     },
-    "prev" : "sha256:cbe0960a782cd00f08f7accc98fc2a1c4b68a9442504a457d125149f06f29eb1",
-    "hash" : "sha256:b64995342529d1314e6447adbcd461a29932999493691a45f209a37025af94f4"
+    "prev" : "sha256:18ff7152a299fa843975489dedbda6c4f36f1ffba66acd15c5ead345a2fa2d8f",
+    "hash" : "sha256:c425df77879cea5ca0150c04a1e6e1f8033de77d11eb38504a7d588c8637626b"
   }, {
     "seq" : 14,
     "at" : "2026-11-22T08:05:08.400Z",
@@ -326,8 +326,8 @@
       "ok" : true,
       "tool" : "Agent"
     },
-    "prev" : "sha256:b64995342529d1314e6447adbcd461a29932999493691a45f209a37025af94f4",
-    "hash" : "sha256:31075be62de9a869c9877a32a500a7d5f3a06648660018e419475b25ec4e61c5"
+    "prev" : "sha256:c425df77879cea5ca0150c04a1e6e1f8033de77d11eb38504a7d588c8637626b",
+    "hash" : "sha256:08b0d4778bc1a06bc6e250071cad09deb1730465756e1dc3138ae0b10d527114"
   }, {
     "seq" : 15,
     "at" : "2026-11-22T08:05:12.000Z",
@@ -342,8 +342,8 @@
       "text" : "src/components/footer.tsx",
       "tool" : "Read"
     },
-    "prev" : "sha256:31075be62de9a869c9877a32a500a7d5f3a06648660018e419475b25ec4e61c5",
-    "hash" : "sha256:73bb6728c21abcc169a3a50d6e71c16dfc1389ac2c8620b1bb79e136506e7bd4"
+    "prev" : "sha256:08b0d4778bc1a06bc6e250071cad09deb1730465756e1dc3138ae0b10d527114",
+    "hash" : "sha256:4136ec321d22bc9b96722d8cda434dc7388fa5b5915b175e477a64c7fa5e5416"
   }, {
     "seq" : 16,
     "at" : "2026-11-22T08:05:12.000Z",
@@ -366,8 +366,8 @@
       "text" : "src/components/footer.tsx",
       "tool" : "Read"
     },
-    "prev" : "sha256:73bb6728c21abcc169a3a50d6e71c16dfc1389ac2c8620b1bb79e136506e7bd4",
-    "hash" : "sha256:65ca815f399a355f52946744d5a239f96db0431b46cd610f7d90282c5370c3dd"
+    "prev" : "sha256:4136ec321d22bc9b96722d8cda434dc7388fa5b5915b175e477a64c7fa5e5416",
+    "hash" : "sha256:86a526a74472562a2b918ee5eeda2dad2f9381bdd0cf56af377dc84ba94fb76e"
   }, {
     "seq" : 17,
     "at" : "2026-11-22T08:05:12.100Z",
@@ -383,8 +383,8 @@
       "ok" : true,
       "tool" : "Read"
     },
-    "prev" : "sha256:65ca815f399a355f52946744d5a239f96db0431b46cd610f7d90282c5370c3dd",
-    "hash" : "sha256:24ad57308fb6f9408cebcaf30ab59df862668532164e4d0aa47d91a07df8b97c"
+    "prev" : "sha256:86a526a74472562a2b918ee5eeda2dad2f9381bdd0cf56af377dc84ba94fb76e",
+    "hash" : "sha256:93b849e0172930e4753514e99deaa3e2b685073b0471bd8435b49283b57815ef"
   }, {
     "seq" : 18,
     "at" : "2026-11-22T08:05:13.000Z",
@@ -400,8 +400,8 @@
       "text" : "docs.old.example.com in src",
       "tool" : "Grep"
     },
-    "prev" : "sha256:24ad57308fb6f9408cebcaf30ab59df862668532164e4d0aa47d91a07df8b97c",
-    "hash" : "sha256:798dac689ee54b351ab6f7bc31cbea81acfd2baf0af9f01196da01620f88ae07"
+    "prev" : "sha256:93b849e0172930e4753514e99deaa3e2b685073b0471bd8435b49283b57815ef",
+    "hash" : "sha256:2dc88f5e7a4ec7861fa6ee5c3f93310160e84113e8f9c488492b935c399b1042"
   }, {
     "seq" : 19,
     "at" : "2026-11-22T08:05:13.000Z",
@@ -425,8 +425,8 @@
       "text" : "docs.old.example.com in src",
       "tool" : "Grep"
     },
-    "prev" : "sha256:798dac689ee54b351ab6f7bc31cbea81acfd2baf0af9f01196da01620f88ae07",
-    "hash" : "sha256:284a6d504a4789b66552a35aa586f458010561193ca0d357606d682b52b6b55e"
+    "prev" : "sha256:2dc88f5e7a4ec7861fa6ee5c3f93310160e84113e8f9c488492b935c399b1042",
+    "hash" : "sha256:0d66925775db65716e3b4866931b1bde34a6195c0aeff3db810715b3830b1f1a"
   }, {
     "seq" : 20,
     "at" : "2026-11-22T08:05:13.200Z",
@@ -443,8 +443,8 @@
       "ok" : true,
       "tool" : "Grep"
     },
-    "prev" : "sha256:284a6d504a4789b66552a35aa586f458010561193ca0d357606d682b52b6b55e",
-    "hash" : "sha256:8f5c0758d3957e61f2c9c26ea7a306e723ebeebff40528ad6bb06bd8e37d3349"
+    "prev" : "sha256:0d66925775db65716e3b4866931b1bde34a6195c0aeff3db810715b3830b1f1a",
+    "hash" : "sha256:122cc89ecbb76ce263561b29ddbad0bbb8d27a0631c365f82a1f98eecd1c5bf1"
   }, {
     "seq" : 21,
     "at" : "2026-11-22T08:05:17.500Z",
@@ -458,11 +458,11 @@
       "kind" : "text",
       "text" : {
         "chars" : 89,
-        "sha256" : "sha256:f6daafac761a2ab6a04c8d9d8e63842d26e70adad2ca15949983d6c28bce4b34"
+        "sha256" : "sha256:7fd92fa8eb8ee76a4120ad9c57f0b21a44352a40a3c6647022c59c35cf99fdd3"
       }
     },
-    "prev" : "sha256:8f5c0758d3957e61f2c9c26ea7a306e723ebeebff40528ad6bb06bd8e37d3349",
-    "hash" : "sha256:9c927ee6f1e8d18ffdee5f8c3e0171063fd740bb83ba3ca926af75c4f4cd0a25"
+    "prev" : "sha256:122cc89ecbb76ce263561b29ddbad0bbb8d27a0631c365f82a1f98eecd1c5bf1",
+    "hash" : "sha256:9eb407781a998c0e7fdc8335d4ddc69589d7647e524da2725279c1e56f6e085b"
   }, {
     "seq" : 22,
     "at" : "2026-11-22T08:05:17.600Z",
@@ -478,8 +478,8 @@
       "text" : "Check the new addresses",
       "tool" : "Agent"
     },
-    "prev" : "sha256:9c927ee6f1e8d18ffdee5f8c3e0171063fd740bb83ba3ca926af75c4f4cd0a25",
-    "hash" : "sha256:33760690622c833a60347b4cc04eb10110d6ca4284fdeebfb07c404b6e6cd18e"
+    "prev" : "sha256:9eb407781a998c0e7fdc8335d4ddc69589d7647e524da2725279c1e56f6e085b",
+    "hash" : "sha256:e312fc55f2397f6cdbd11dfb20a059caeae3a81267e46ba9c41bfbf13a221409"
   }, {
     "seq" : 23,
     "at" : "2026-11-22T08:05:17.600Z",
@@ -497,8 +497,8 @@
       "text" : "Check the new addresses",
       "tool" : "Agent"
     },
-    "prev" : "sha256:33760690622c833a60347b4cc04eb10110d6ca4284fdeebfb07c404b6e6cd18e",
-    "hash" : "sha256:5f9ccc46eaef489b403156784a6f6516d9490087cb97e1f195b370b7c14fbd7d"
+    "prev" : "sha256:e312fc55f2397f6cdbd11dfb20a059caeae3a81267e46ba9c41bfbf13a221409",
+    "hash" : "sha256:11bdcdcb77f3703c3c60be8807985ae2cc907e9b06b6a147895da4427eacbac9"
   }, {
     "seq" : 24,
     "at" : "2026-11-22T08:05:17.600Z",
@@ -513,15 +513,15 @@
       "background" : false,
       "brief" : {
         "chars" : 104,
-        "sha256" : "sha256:e9a6134bb524f9c88dcc9bedf28220260a8a5fdca9a5390a2b0d1dc674d7a1fe"
+        "sha256" : "sha256:a1a72cef9085fe20a917acc66dacb79fac3b88275270e5bf4edef42b52411453"
       },
       "call" : 5,
       "name" : "Check the new addresses",
       "nameFrom" : "agent",
       "parent" : 1
     },
-    "prev" : "sha256:5f9ccc46eaef489b403156784a6f6516d9490087cb97e1f195b370b7c14fbd7d",
-    "hash" : "sha256:2fecfe2b6e85aa084f82c34351d604a8cbd38fca364ed07e1dbe09a63cee88ed"
+    "prev" : "sha256:11bdcdcb77f3703c3c60be8807985ae2cc907e9b06b6a147895da4427eacbac9",
+    "hash" : "sha256:36421a9620849416ec92fe95eea846c5f6414ecc8ecc7f00fc63a161f38bee28"
   }, {
     "seq" : 25,
     "at" : "2026-11-22T08:05:21.000Z",
@@ -537,8 +537,8 @@
       "text" : "src/components/footer.test.tsx",
       "tool" : "Write"
     },
-    "prev" : "sha256:2fecfe2b6e85aa084f82c34351d604a8cbd38fca364ed07e1dbe09a63cee88ed",
-    "hash" : "sha256:e807455fa7eab089cea7230f057cda311ad42eabb40f586aba945868bdb6dcf7"
+    "prev" : "sha256:36421a9620849416ec92fe95eea846c5f6414ecc8ecc7f00fc63a161f38bee28",
+    "hash" : "sha256:94c9e59d58fde8550df77d87b0a9bf63735d44590b8fe456b8a639c1946f931f"
   }, {
     "seq" : 26,
     "at" : "2026-11-22T08:05:21.000Z",
@@ -567,8 +567,8 @@
         "sha256" : "sha256:6666666666666666666666666666666666666666666666666666666666666666"
       }
     },
-    "prev" : "sha256:e807455fa7eab089cea7230f057cda311ad42eabb40f586aba945868bdb6dcf7",
-    "hash" : "sha256:f7fe8154f5ab32381a7e176eda3bd09d9bb901c405bf808d28b2e1a4ce03aff4"
+    "prev" : "sha256:94c9e59d58fde8550df77d87b0a9bf63735d44590b8fe456b8a639c1946f931f",
+    "hash" : "sha256:77761f4fc28405d38136afc898fa681b6b3bf7d2d81b26b9c38ad2a928c0e0b4"
   }, {
     "seq" : 27,
     "at" : "2026-11-22T08:05:21.100Z",
@@ -585,8 +585,8 @@
       "ok" : true,
       "tool" : "Write"
     },
-    "prev" : "sha256:f7fe8154f5ab32381a7e176eda3bd09d9bb901c405bf808d28b2e1a4ce03aff4",
-    "hash" : "sha256:4249ad37b9284da124b057b2c988d77cbfffdacf5fab6d942524a8815eac093e"
+    "prev" : "sha256:77761f4fc28405d38136afc898fa681b6b3bf7d2d81b26b9c38ad2a928c0e0b4",
+    "hash" : "sha256:37851a40cf3a4e424e78e63478e85e46338567e8d2d62b2dea95d02e88ca4113"
   }, {
     "seq" : 28,
     "at" : "2026-11-22T08:05:24.000Z",
@@ -602,8 +602,8 @@
       "text" : "https://docs.example.com/footer",
       "tool" : "WebFetch"
     },
-    "prev" : "sha256:4249ad37b9284da124b057b2c988d77cbfffdacf5fab6d942524a8815eac093e",
-    "hash" : "sha256:384c739b3b2acdf9e95df256a41241ad756c8fd0eea955781205182f1ae4172a"
+    "prev" : "sha256:37851a40cf3a4e424e78e63478e85e46338567e8d2d62b2dea95d02e88ca4113",
+    "hash" : "sha256:5bdeafa69a2195ed266f4b782b13adc05e7872ca55a5dc76e305dab40342d297"
   }, {
     "seq" : 29,
     "at" : "2026-11-22T08:05:24.000Z",
@@ -630,8 +630,8 @@
       "text" : "https://docs.example.com/footer",
       "tool" : "WebFetch"
     },
-    "prev" : "sha256:384c739b3b2acdf9e95df256a41241ad756c8fd0eea955781205182f1ae4172a",
-    "hash" : "sha256:928a3962b078cc193b489ba1c3e7a0cada5c3d80ba2376ef3fbb94c1a6fa2fa3"
+    "prev" : "sha256:5bdeafa69a2195ed266f4b782b13adc05e7872ca55a5dc76e305dab40342d297",
+    "hash" : "sha256:acafef3a532e2cc295662f041830f64955f114bf952cd6e4bc0474c62346bf32"
   }, {
     "seq" : 30,
     "at" : "2026-11-22T08:05:26.400Z",
@@ -664,8 +664,8 @@
       "tool" : "WebFetch",
       "url" : "https://docs.example.com/footer"
     },
-    "prev" : "sha256:928a3962b078cc193b489ba1c3e7a0cada5c3d80ba2376ef3fbb94c1a6fa2fa3",
-    "hash" : "sha256:bd919b6d0667bc246049acd337179cde6b90e0e6eca4a98abd80844411025825"
+    "prev" : "sha256:acafef3a532e2cc295662f041830f64955f114bf952cd6e4bc0474c62346bf32",
+    "hash" : "sha256:47ebe883aa01bdfabc779cafb7d992763dbcd2ee65c078dac4975cbe66be25be"
   }, {
     "seq" : 31,
     "at" : "2026-11-22T08:05:27.300Z",
@@ -681,8 +681,8 @@
       "text" : "npm test -- footer",
       "tool" : "Bash"
     },
-    "prev" : "sha256:bd919b6d0667bc246049acd337179cde6b90e0e6eca4a98abd80844411025825",
-    "hash" : "sha256:a30f279f20c0f4c899cab7260e352ebb074188ac41de330d399238c9a43c63c0"
+    "prev" : "sha256:47ebe883aa01bdfabc779cafb7d992763dbcd2ee65c078dac4975cbe66be25be",
+    "hash" : "sha256:3114ed1acbf322012ecb4a3f528dc420ff9b1b1b708a39e5be43d3b3c426823f"
   }, {
     "seq" : 32,
     "at" : "2026-11-22T08:05:27.300Z",
@@ -708,10 +708,28 @@
       "text" : "npm test -- footer",
       "tool" : "Bash"
     },
-    "prev" : "sha256:a30f279f20c0f4c899cab7260e352ebb074188ac41de330d399238c9a43c63c0",
-    "hash" : "sha256:231c23405cc1c5eaf660f028a04367dd9907e05cae8deb21a1764f4ff5a33ce6"
+    "prev" : "sha256:3114ed1acbf322012ecb4a3f528dc420ff9b1b1b708a39e5be43d3b3c426823f",
+    "hash" : "sha256:5910a92e8e6ead1b4249d6258818e624b79b4d6fe2626bc5abbe89e242e04bb3"
   }, {
     "seq" : 33,
+    "at" : "2026-11-22T08:05:27.300Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 8,
+      "kind" : "error",
+      "ok" : false,
+      "text" : "PreToolUse:Bash hook error: Denied by the TaskForce rule no-agent-scripts: While the computer isn't isolated, the agent doesn't run the repository's scripts: TaskForce runs the project's tests after the agent.",
+      "tool" : null
+    },
+    "prev" : "sha256:5910a92e8e6ead1b4249d6258818e624b79b4d6fe2626bc5abbe89e242e04bb3",
+    "hash" : "sha256:a6f7f1b99aeb7639f3b671c1ed18887d8f84bb9a480385d65a5c752a64743509"
+  }, {
+    "seq" : 34,
     "at" : "2026-11-22T08:05:31.800Z",
     "type" : "note",
     "actor" : {
@@ -723,13 +741,13 @@
       "kind" : "text",
       "text" : {
         "chars" : 62,
-        "sha256" : "sha256:3c2c30347d70647b73a753ca4be8d8911efd91c55133b81f8241d56729809260"
+        "sha256" : "sha256:9f2ecf91c2f6dc83b0d2d88633da978854a9bffc09e019a8c05e173ac5363296"
       }
     },
-    "prev" : "sha256:231c23405cc1c5eaf660f028a04367dd9907e05cae8deb21a1764f4ff5a33ce6",
-    "hash" : "sha256:3ab57108978253d54617d2ca3a28686ee565191a5ebd4013fbbdf96693fc5aa5"
+    "prev" : "sha256:a6f7f1b99aeb7639f3b671c1ed18887d8f84bb9a480385d65a5c752a64743509",
+    "hash" : "sha256:dae679527c07e3fc0c1625fc2a90555f5683a50b6bd4dbd8e1cb49261de792a3"
   }, {
-    "seq" : 34,
+    "seq" : 35,
     "at" : "2026-11-22T08:05:32.000Z",
     "type" : "agent.ended",
     "actor" : {
@@ -749,10 +767,10 @@
       },
       "tokensFrom" : "stream"
     },
-    "prev" : "sha256:3ab57108978253d54617d2ca3a28686ee565191a5ebd4013fbbdf96693fc5aa5",
-    "hash" : "sha256:f0f06ccd0d70a4ad2163da9c45eee827616982bc8e2121568b6f0f38f14d1903"
+    "prev" : "sha256:dae679527c07e3fc0c1625fc2a90555f5683a50b6bd4dbd8e1cb49261de792a3",
+    "hash" : "sha256:b5c3f0264d5977728f2e5d62198f62149c034c0f5b0a8f960a8c21445af298b3"
   }, {
-    "seq" : 35,
+    "seq" : 36,
     "at" : "2026-11-22T08:05:32.000Z",
     "type" : "action.result",
     "actor" : {
@@ -767,10 +785,10 @@
       "ok" : true,
       "tool" : "Agent"
     },
-    "prev" : "sha256:f0f06ccd0d70a4ad2163da9c45eee827616982bc8e2121568b6f0f38f14d1903",
-    "hash" : "sha256:5d744ee2e818b438741e7b45870d33602e18fc9e0e42b5b53e04ab0d8e564dab"
+    "prev" : "sha256:b5c3f0264d5977728f2e5d62198f62149c034c0f5b0a8f960a8c21445af298b3",
+    "hash" : "sha256:91937f7afe8acadd33fa8e2acc83d148acf36f94303257a7794938259a48ccc1"
   }, {
-    "seq" : 36,
+    "seq" : 37,
     "at" : "2026-11-22T08:05:33.500Z",
     "type" : "action.requested",
     "actor" : {
@@ -784,10 +802,10 @@
       "text" : "npx vitest run src/components/footer.test.tsx",
       "tool" : "Bash"
     },
-    "prev" : "sha256:5d744ee2e818b438741e7b45870d33602e18fc9e0e42b5b53e04ab0d8e564dab",
-    "hash" : "sha256:8ddf3d168754121347beb51e164a2035361b7b5317e2b47c47c15d945d4366a6"
+    "prev" : "sha256:91937f7afe8acadd33fa8e2acc83d148acf36f94303257a7794938259a48ccc1",
+    "hash" : "sha256:6481c803e65b72bfe2dc5fa56a508b02f164b951e7842c1ff56d4c9d60e335e5"
   }, {
-    "seq" : 37,
+    "seq" : 38,
     "at" : "2026-11-22T08:05:33.500Z",
     "type" : "action.decided",
     "actor" : {
@@ -811,10 +829,10 @@
       "text" : "npx vitest run src/components/footer.test.tsx",
       "tool" : "Bash"
     },
-    "prev" : "sha256:8ddf3d168754121347beb51e164a2035361b7b5317e2b47c47c15d945d4366a6",
-    "hash" : "sha256:1c4c8f4452375271745970f3cd824605fc0823d06b249521de1a71700f96b969"
+    "prev" : "sha256:6481c803e65b72bfe2dc5fa56a508b02f164b951e7842c1ff56d4c9d60e335e5",
+    "hash" : "sha256:8b45e3f8d30fca5d6463b7c20849932f912ee7474fb9dfaf85ee41c0c77924d9"
   }, {
-    "seq" : 38,
+    "seq" : 39,
     "at" : "2026-11-22T08:05:33.600Z",
     "type" : "action.decided",
     "actor" : {
@@ -825,7 +843,7 @@
       "action" : "shell",
       "agent" : 2,
       "approval" : 9,
-      "asked" : "who:61856a31172ef31297ae6680fd694aac",
+      "asked" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "askedBy" : "agent",
       "call" : 9,
       "effect" : "ask",
@@ -841,10 +859,10 @@
       "summary" : "npx vitest run src/components/footer.test.tsx",
       "tool" : "Bash"
     },
-    "prev" : "sha256:1c4c8f4452375271745970f3cd824605fc0823d06b249521de1a71700f96b969",
-    "hash" : "sha256:6a0e2b4b0081fbe02934bd51553ab14c3436c934e3f553aab141134663f27f14"
+    "prev" : "sha256:8b45e3f8d30fca5d6463b7c20849932f912ee7474fb9dfaf85ee41c0c77924d9",
+    "hash" : "sha256:7a0c179996981ceaa2292e005239da95297d559b0a9b4e9b510574407a0b064a"
   }, {
-    "seq" : 39,
+    "seq" : 40,
     "at" : "2026-11-22T08:05:36.200Z",
     "type" : "note",
     "actor" : {
@@ -856,13 +874,13 @@
       "kind" : "text",
       "text" : {
         "chars" : 101,
-        "sha256" : "sha256:725c35e504b38986e5c34b880d1a5c4c01f02206a83069eb0715d2d4a7d08cf7"
+        "sha256" : "sha256:d2169f6405362aab54adbaae44fe67b22429235549b148607ec3bfc9f21c477e"
       }
     },
-    "prev" : "sha256:6a0e2b4b0081fbe02934bd51553ab14c3436c934e3f553aab141134663f27f14",
-    "hash" : "sha256:c8cf359d05abeebc52005fa76022d372cfef04cc5f4f4ae4a322bb26a02bc2ad"
+    "prev" : "sha256:7a0c179996981ceaa2292e005239da95297d559b0a9b4e9b510574407a0b064a",
+    "hash" : "sha256:292297260f953a8ebbfcec35cfdb795cc6ca50631de70ef3aa92687437787fab"
   }, {
-    "seq" : 40,
+    "seq" : 41,
     "at" : "2026-11-22T08:05:36.400Z",
     "type" : "agent.ended",
     "actor" : {
@@ -884,15 +902,15 @@
       },
       "tokensFrom" : "transcript"
     },
-    "prev" : "sha256:c8cf359d05abeebc52005fa76022d372cfef04cc5f4f4ae4a322bb26a02bc2ad",
-    "hash" : "sha256:5df5878f8b5d8f13a5e09943266dc32c1740abc670b87737337eb9ff1d7c9ccc"
+    "prev" : "sha256:292297260f953a8ebbfcec35cfdb795cc6ca50631de70ef3aa92687437787fab",
+    "hash" : "sha256:fee0e28f263cb5a6169549a9d15e81d2f04db1b5dacb4b882030b59f62cfe8aa"
   }, {
-    "seq" : 41,
+    "seq" : 42,
     "at" : "2026-11-22T08:06:11.000Z",
     "type" : "human.decision",
     "actor" : {
       "kind" : "person",
-      "id" : "who:61856a31172ef31297ae6680fd694aac"
+      "id" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a"
     },
     "data" : {
       "action" : "shell",
@@ -903,10 +921,10 @@
       "summary" : "npx vitest run src/components/footer.test.tsx",
       "tool" : "Bash"
     },
-    "prev" : "sha256:5df5878f8b5d8f13a5e09943266dc32c1740abc670b87737337eb9ff1d7c9ccc",
-    "hash" : "sha256:0da1a7ef131f2b3135f647abe2df74a20ef084690da4a8285f37910a578a4f4f"
+    "prev" : "sha256:fee0e28f263cb5a6169549a9d15e81d2f04db1b5dacb4b882030b59f62cfe8aa",
+    "hash" : "sha256:2b4e31842fd77d00f37de16b1a9dfd3628eda71300472c7fd4b361841e176ede"
   }, {
-    "seq" : 42,
+    "seq" : 43,
     "at" : "2026-11-22T08:06:11.000Z",
     "type" : "action.result",
     "actor" : {
@@ -921,10 +939,10 @@
       "text" : "The output of a command that left the copy was not seen in time: it counts as received.",
       "tool" : "Bash"
     },
-    "prev" : "sha256:0da1a7ef131f2b3135f647abe2df74a20ef084690da4a8285f37910a578a4f4f",
-    "hash" : "sha256:66bd87e9edb0fbb98670161aeaafbd0263aa9f8df45097b5658131fc07bd7e89"
+    "prev" : "sha256:2b4e31842fd77d00f37de16b1a9dfd3628eda71300472c7fd4b361841e176ede",
+    "hash" : "sha256:41ebd46ac8270171705723175267f8a1743e2109383ab8fea31e2f05e70c95ab"
   }, {
-    "seq" : 43,
+    "seq" : 44,
     "at" : "2026-11-22T08:06:15.900Z",
     "type" : "action.result",
     "actor" : {
@@ -940,10 +958,10 @@
       "text" : "Exit code 1 FAIL src/components/footer.test.tsx > the footer has no link to the old site: expected 3 to be 0",
       "tool" : null
     },
-    "prev" : "sha256:66bd87e9edb0fbb98670161aeaafbd0263aa9f8df45097b5658131fc07bd7e89",
-    "hash" : "sha256:54b485ed00348f251fc0217b122d2c185e71d666eb0f27d349537c41558ef742"
+    "prev" : "sha256:41ebd46ac8270171705723175267f8a1743e2109383ab8fea31e2f05e70c95ab",
+    "hash" : "sha256:1819f131a2cf14bac6824193ce718f4f45edb7dbf52509dbfc599798f82680cf"
   }, {
-    "seq" : 44,
+    "seq" : 45,
     "at" : "2026-11-22T08:06:19.000Z",
     "type" : "note",
     "actor" : {
@@ -955,13 +973,13 @@
       "kind" : "text",
       "text" : {
         "chars" : 73,
-        "sha256" : "sha256:0c2094a19f468b81a5635d315a23d95a24763179179c5363c69fe04bd737ccd7"
+        "sha256" : "sha256:d7d2cda9098b6b72c21ccc4746d7fecc6313dc9e5cab1156770c0f609f8ff686"
       }
     },
-    "prev" : "sha256:54b485ed00348f251fc0217b122d2c185e71d666eb0f27d349537c41558ef742",
-    "hash" : "sha256:0858bf527b17a6fbd615c2d2ce773ea59ade6f2a498d5626110f4f37e7aeb7ac"
+    "prev" : "sha256:1819f131a2cf14bac6824193ce718f4f45edb7dbf52509dbfc599798f82680cf",
+    "hash" : "sha256:5760b37e93d1be44de7d6bb79ac230e8c95bb47dad5a83c74c8ea8832ff5a373"
   }, {
-    "seq" : 45,
+    "seq" : 46,
     "at" : "2026-11-22T08:06:24.000Z",
     "type" : "action.requested",
     "actor" : {
@@ -974,10 +992,10 @@
       "text" : "src/components/footer.tsx",
       "tool" : "Edit"
     },
-    "prev" : "sha256:0858bf527b17a6fbd615c2d2ce773ea59ade6f2a498d5626110f4f37e7aeb7ac",
-    "hash" : "sha256:d6293f053b6bec38292659c1fc3d775f67e5a87185299e2da91c0c2f0b28fc2e"
+    "prev" : "sha256:5760b37e93d1be44de7d6bb79ac230e8c95bb47dad5a83c74c8ea8832ff5a373",
+    "hash" : "sha256:728df27234174323d63f8640c391a44950b0495c109d50848c2eedc1b503119a"
   }, {
-    "seq" : 46,
+    "seq" : 47,
     "at" : "2026-11-22T08:06:24.000Z",
     "type" : "action.decided",
     "actor" : {
@@ -1004,10 +1022,10 @@
         "sha256" : "sha256:5555555555555555555555555555555555555555555555555555555555555555"
       }
     },
-    "prev" : "sha256:d6293f053b6bec38292659c1fc3d775f67e5a87185299e2da91c0c2f0b28fc2e",
-    "hash" : "sha256:c74fed0e6627f025a0565d4f335c2402d8bc2f3137a03d87579c7e03391de17c"
+    "prev" : "sha256:728df27234174323d63f8640c391a44950b0495c109d50848c2eedc1b503119a",
+    "hash" : "sha256:4350cdea205128a0545b9da459fac34500a5c5dc52e2a9be138a4f37f1a0f848"
   }, {
-    "seq" : 47,
+    "seq" : 48,
     "at" : "2026-11-22T08:06:24.100Z",
     "type" : "action.result",
     "actor" : {
@@ -1021,10 +1039,10 @@
       "ok" : true,
       "tool" : "Edit"
     },
-    "prev" : "sha256:c74fed0e6627f025a0565d4f335c2402d8bc2f3137a03d87579c7e03391de17c",
-    "hash" : "sha256:48f6fc910d37559a12e852f4a9db8e23698f9b5d26064b60e97a61792865b123"
+    "prev" : "sha256:4350cdea205128a0545b9da459fac34500a5c5dc52e2a9be138a4f37f1a0f848",
+    "hash" : "sha256:f9d94a5af62d2486f8ec4c3b1a1577291f8fc00e0a3118f0bd5fb29fb6367d74"
   }, {
-    "seq" : 48,
+    "seq" : 49,
     "at" : "2026-11-22T08:06:24.100Z",
     "type" : "note",
     "actor" : {
@@ -1037,13 +1055,13 @@
       "kind" : "checklist.checked",
       "text" : {
         "chars" : 48,
-        "sha256" : "sha256:2c5a3fd0e2694b276c4ac9d92ae2b9eb1409aa98ffc228b2b5d06df100cce522"
+        "sha256" : "sha256:c3fcb36857459e1021c44d48257fda1eaefcde03cb5fd8ee612eb74da01daf9b"
       }
     },
-    "prev" : "sha256:48f6fc910d37559a12e852f4a9db8e23698f9b5d26064b60e97a61792865b123",
-    "hash" : "sha256:e03754a4c7881b4dd704539b46141ba8d5eb81937255890e3521797fce01fe8c"
+    "prev" : "sha256:f9d94a5af62d2486f8ec4c3b1a1577291f8fc00e0a3118f0bd5fb29fb6367d74",
+    "hash" : "sha256:bea7c5fbf1dd7478da4768204bcee8554315f1fdf460552f179afe9a0cff29ca"
   }, {
-    "seq" : 49,
+    "seq" : 50,
     "at" : "2026-11-22T08:06:32.000Z",
     "type" : "action.requested",
     "actor" : {
@@ -1057,10 +1075,10 @@
       "text" : "npx vitest run src/components/footer.test.tsx",
       "tool" : "Bash"
     },
-    "prev" : "sha256:e03754a4c7881b4dd704539b46141ba8d5eb81937255890e3521797fce01fe8c",
-    "hash" : "sha256:3c0e4757762687f25d85a78e9a2facf537bfc59adfcb457ed2b12e6aa58ad92a"
+    "prev" : "sha256:bea7c5fbf1dd7478da4768204bcee8554315f1fdf460552f179afe9a0cff29ca",
+    "hash" : "sha256:5a5029e124566459024fa13730990701598b978154de31564c5d5e3643038650"
   }, {
-    "seq" : 50,
+    "seq" : 51,
     "at" : "2026-11-22T08:06:32.000Z",
     "type" : "action.decided",
     "actor" : {
@@ -1076,10 +1094,10 @@
       "text" : "npx vitest run src/components/footer.test.tsx",
       "tool" : "Bash"
     },
-    "prev" : "sha256:3c0e4757762687f25d85a78e9a2facf537bfc59adfcb457ed2b12e6aa58ad92a",
-    "hash" : "sha256:41798fe938c929bde4dc7cc2daba30f391721ffc14f0221bf467dca323eab293"
+    "prev" : "sha256:5a5029e124566459024fa13730990701598b978154de31564c5d5e3643038650",
+    "hash" : "sha256:b7eddee89249d54c1c74dac8ebc9983ece49c3c668303ce842dc93a8cace9819"
   }, {
-    "seq" : 51,
+    "seq" : 52,
     "at" : "2026-11-22T08:06:32.000Z",
     "type" : "action.result",
     "actor" : {
@@ -1094,10 +1112,10 @@
       "text" : "The output of a command that left the copy was not seen in time: it counts as received.",
       "tool" : "Bash"
     },
-    "prev" : "sha256:41798fe938c929bde4dc7cc2daba30f391721ffc14f0221bf467dca323eab293",
-    "hash" : "sha256:9bfc13a4fa8c2235024534a8792adde12257344f9535bb82e46abac9203f7039"
+    "prev" : "sha256:b7eddee89249d54c1c74dac8ebc9983ece49c3c668303ce842dc93a8cace9819",
+    "hash" : "sha256:95890e36463abfcda225a0a44c1592190f39fb4bc89fb87c8d00bd731fca55a2"
   }, {
-    "seq" : 52,
+    "seq" : 53,
     "at" : "2026-11-22T08:06:35.700Z",
     "type" : "action.result",
     "actor" : {
@@ -1112,10 +1130,10 @@
       "ok" : true,
       "tool" : "Bash"
     },
-    "prev" : "sha256:9bfc13a4fa8c2235024534a8792adde12257344f9535bb82e46abac9203f7039",
-    "hash" : "sha256:a3107a20405698bf3909a362fce3b1aaf032bd763127a1749193fe449e974bea"
+    "prev" : "sha256:95890e36463abfcda225a0a44c1592190f39fb4bc89fb87c8d00bd731fca55a2",
+    "hash" : "sha256:549961a35a9126f69db3a2ba8537a29aad37a33e254672b062b09cd1a0d2ea14"
   }, {
-    "seq" : 53,
+    "seq" : 54,
     "at" : "2026-11-22T08:06:39.000Z",
     "type" : "note",
     "actor" : {
@@ -1127,13 +1145,13 @@
       "kind" : "text",
       "text" : {
         "chars" : 20,
-        "sha256" : "sha256:905e20fcb434c50818eb62680db602df454eb1a32a0feecd1cbbd3f70b0a6286"
+        "sha256" : "sha256:09b0835d0937e32804ee0495b50d8c2023d29a5472d8e07481143a1ef2136d9e"
       }
     },
-    "prev" : "sha256:a3107a20405698bf3909a362fce3b1aaf032bd763127a1749193fe449e974bea",
-    "hash" : "sha256:c67d7ecb2d54a5685e4ff38c4c9028d3c2ffb518e27b683fa948282d8782d63d"
+    "prev" : "sha256:549961a35a9126f69db3a2ba8537a29aad37a33e254672b062b09cd1a0d2ea14",
+    "hash" : "sha256:abc852f80e9877d9c24b9bb63043aed63847b3cb8759d95a2a094234f81d2e09"
   }, {
-    "seq" : 54,
+    "seq" : 55,
     "at" : "2026-11-22T08:06:39.200Z",
     "type" : "agent.ended",
     "actor" : {
@@ -1155,10 +1173,10 @@
       },
       "tokensFrom" : "transcript"
     },
-    "prev" : "sha256:c67d7ecb2d54a5685e4ff38c4c9028d3c2ffb518e27b683fa948282d8782d63d",
-    "hash" : "sha256:d76e37af50c1d51f6b01227fd305064663ddcd74310bbd43f3be532aa8acf703"
+    "prev" : "sha256:abc852f80e9877d9c24b9bb63043aed63847b3cb8759d95a2a094234f81d2e09",
+    "hash" : "sha256:14dd7d8b6860d9ea5bf4fcbf4892d17f4a7cbc594e4671d1b6c80075a1bed882"
   }, {
-    "seq" : 55,
+    "seq" : 56,
     "at" : "2026-11-22T08:06:48.000Z",
     "type" : "note",
     "actor" : {
@@ -1169,13 +1187,13 @@
       "kind" : "text",
       "text" : {
         "chars" : 67,
-        "sha256" : "sha256:464b9c3dc1ccb63ac225aad6cc57438824d3ecc268a28d28fa20a2df13ae9526"
+        "sha256" : "sha256:21b0cf077fff35c0d51b1b1cb047ba4b8ec487434377ee5c74097e672254a48e"
       }
     },
-    "prev" : "sha256:d76e37af50c1d51f6b01227fd305064663ddcd74310bbd43f3be532aa8acf703",
-    "hash" : "sha256:35750f7ca27ad6bf6d40bb106e7895e9e99d1fb355cbd649f1291238364b7679"
+    "prev" : "sha256:14dd7d8b6860d9ea5bf4fcbf4892d17f4a7cbc594e4671d1b6c80075a1bed882",
+    "hash" : "sha256:def934d2c7488adf5d5eba8e3bed632c8222c6b5f89d13921a2b2cf5def3bb46"
   }, {
-    "seq" : 56,
+    "seq" : 57,
     "at" : "2026-11-22T08:06:48.600Z",
     "type" : "note",
     "actor" : {
@@ -1196,10 +1214,10 @@
       "treeRule" : 1,
       "version" : "2.1.312"
     },
-    "prev" : "sha256:35750f7ca27ad6bf6d40bb106e7895e9e99d1fb355cbd649f1291238364b7679",
-    "hash" : "sha256:c5b2afb4c08498e3305b41f7053b0504f3c96f83aa80fb50133cafbddc21049d"
+    "prev" : "sha256:def934d2c7488adf5d5eba8e3bed632c8222c6b5f89d13921a2b2cf5def3bb46",
+    "hash" : "sha256:a7d4b3d9c960e6b7dd38f43906fdb9bdb33c51b006316dbef43b5e6b2f6d44d9"
   }, {
-    "seq" : 57,
+    "seq" : 58,
     "at" : "2026-11-22T08:07:01.000Z",
     "type" : "test.result",
     "actor" : {
@@ -1222,10 +1240,10 @@
       "tool" : "npm test",
       "total" : 49
     },
-    "prev" : "sha256:c5b2afb4c08498e3305b41f7053b0504f3c96f83aa80fb50133cafbddc21049d",
-    "hash" : "sha256:d80e14d89f0735d0ffd45a7204e31bb1a4c3b3612ef7e738efaaa23be52b045e"
+    "prev" : "sha256:a7d4b3d9c960e6b7dd38f43906fdb9bdb33c51b006316dbef43b5e6b2f6d44d9",
+    "hash" : "sha256:f129e4722c003cfd39e873375509d040eb34ed82058981fe9f2b4005250c306f"
   }, {
-    "seq" : 58,
+    "seq" : 59,
     "at" : "2026-11-22T08:07:03.000Z",
     "type" : "exit.result",
     "actor" : {
@@ -1239,10 +1257,10 @@
       "text" : "allowed by the rule push-agent-branch-private",
       "tool" : "git push"
     },
-    "prev" : "sha256:d80e14d89f0735d0ffd45a7204e31bb1a4c3b3612ef7e738efaaa23be52b045e",
-    "hash" : "sha256:87de000c763829502ae976bffb3f5f658096798231edcab556c7d4f5ff49b8a3"
+    "prev" : "sha256:f129e4722c003cfd39e873375509d040eb34ed82058981fe9f2b4005250c306f",
+    "hash" : "sha256:ee5de62629028821a757b94b94291a5f80d90618941f5c4bbaa19f38f0a6dda3"
   }, {
-    "seq" : 59,
+    "seq" : 60,
     "at" : "2026-11-22T08:07:05.000Z",
     "type" : "exit.result",
     "actor" : {
@@ -1256,10 +1274,10 @@
       "text" : "allowed by the rule open-pull-request",
       "tool" : "gh pr create"
     },
-    "prev" : "sha256:87de000c763829502ae976bffb3f5f658096798231edcab556c7d4f5ff49b8a3",
-    "hash" : "sha256:055e374d6c221e85f662281a53b2170e4ab8a1089189fdda154870a0bb18d7f1"
+    "prev" : "sha256:ee5de62629028821a757b94b94291a5f80d90618941f5c4bbaa19f38f0a6dda3",
+    "hash" : "sha256:7ce636400ef1b855574f7024c09df1c4da5f855b882635b3a0df34a898c4824f"
   }, {
-    "seq" : 60,
+    "seq" : 61,
     "at" : "2026-11-22T08:07:05.000Z",
     "type" : "note",
     "actor" : {
@@ -1289,10 +1307,10 @@
       "more" : 0,
       "removed" : 3
     },
-    "prev" : "sha256:055e374d6c221e85f662281a53b2170e4ab8a1089189fdda154870a0bb18d7f1",
-    "hash" : "sha256:2b4c7b6f0ba51a2028056a6f0a5b0e5a2a02c72f13b643b7b5ab618aebbd2c85"
+    "prev" : "sha256:7ce636400ef1b855574f7024c09df1c4da5f855b882635b3a0df34a898c4824f",
+    "hash" : "sha256:eb9e9e9dd7d9c9e9ca3ecf45108fce10b8044ebe9136b66e19ce4272f8ec89a8"
   }, {
-    "seq" : 61,
+    "seq" : 62,
     "at" : "2026-11-22T08:07:06.000Z",
     "type" : "note",
     "actor" : {
@@ -1302,8 +1320,8 @@
     "data" : {
       "head" : "2222222222222222222222222222222222222222",
       "kind" : "runner",
-      "received" : 53,
-      "sent" : 53,
+      "received" : 54,
+      "sent" : 54,
       "session" : {
         "bytes" : 402118,
         "id" : "4f1c9a52-1b7e-4c38-9a0e-5d2f6b8c1e77",
@@ -1311,10 +1329,10 @@
         "sha256" : "sha256:4444444444444444444444444444444444444444444444444444444444444444"
       }
     },
-    "prev" : "sha256:2b4c7b6f0ba51a2028056a6f0a5b0e5a2a02c72f13b643b7b5ab618aebbd2c85",
-    "hash" : "sha256:15b44b7ee7fc2500f0d5af54322021ee6b28e65bd9aea33ffe56371c6f86aa2a"
+    "prev" : "sha256:eb9e9e9dd7d9c9e9ca3ecf45108fce10b8044ebe9136b66e19ce4272f8ec89a8",
+    "hash" : "sha256:a9d3214294166b8e4615e5d92d646ddf0f29de7e3a0b7fc7a2e61be9f8b962b6"
   }, {
-    "seq" : 62,
+    "seq" : 63,
     "at" : "2026-11-22T08:07:06.000Z",
     "type" : "note",
     "actor" : {
@@ -1327,22 +1345,22 @@
         "id" : 1,
         "text" : {
           "chars" : 48,
-          "sha256" : "sha256:2c5a3fd0e2694b276c4ac9d92ae2b9eb1409aa98ffc228b2b5d06df100cce522"
+          "sha256" : "sha256:c3fcb36857459e1021c44d48257fda1eaefcde03cb5fd8ee612eb74da01daf9b"
         }
       }, {
         "done" : false,
         "id" : 2,
         "text" : {
           "chars" : 35,
-          "sha256" : "sha256:ed8d7ee59d878db6d193d329db2163adc9aee446199bc42eae8019cdb1d822dc"
+          "sha256" : "sha256:9d462cbb49b4ec6896cac929703625844613593f4b137d0afaf60627ddf0e3a3"
         }
       } ],
       "kind" : "checklist"
     },
-    "prev" : "sha256:15b44b7ee7fc2500f0d5af54322021ee6b28e65bd9aea33ffe56371c6f86aa2a",
-    "hash" : "sha256:8d42d68e1770c3df4ebbbd35d5a1d0346f1232d4beb011431e0623a36ed3065b"
+    "prev" : "sha256:a9d3214294166b8e4615e5d92d646ddf0f29de7e3a0b7fc7a2e61be9f8b962b6",
+    "hash" : "sha256:3b8f1890b10cb48d7a1e941d1d23b32b92938a1e1d8dee3d33b83788c28283b1"
   }, {
-    "seq" : 63,
+    "seq" : 64,
     "at" : "2026-11-22T08:07:06.000Z",
     "type" : "mission.ended",
     "actor" : {
@@ -1357,7 +1375,7 @@
       "status" : "DONE",
       "summary" : {
         "chars" : 282,
-        "sha256" : "sha256:40491b506ea809dd2942ffd3db87025427c486a30d442d07a0db35f843eeea8c"
+        "sha256" : "sha256:30e666d5acaa500ad7582970d1c44812b0d85f49f609789c7a606fb6d77cc6b8"
       },
       "usage" : {
         "apiPriceMicroUsd" : 710790,
@@ -1388,10 +1406,10 @@
         "turns" : 9
       }
     },
-    "prev" : "sha256:8d42d68e1770c3df4ebbbd35d5a1d0346f1232d4beb011431e0623a36ed3065b",
-    "hash" : "sha256:94e4cd58908ba02711093c81c209c4d61612467678e21d7006b1ed3122bab445"
+    "prev" : "sha256:3b8f1890b10cb48d7a1e941d1d23b32b92938a1e1d8dee3d33b83788c28283b1",
+    "hash" : "sha256:f6aa8eb1658a1393ef6624507fa3a0f592d48dfd58a37d7e2b6f0af023e785e0"
   }, {
-    "seq" : 64,
+    "seq" : 65,
     "at" : "2026-11-22T08:07:09.000Z",
     "type" : "note",
     "actor" : {
@@ -1400,24 +1418,24 @@
     },
     "data" : {
       "comment" : "https://github.com/acme/website/pull/212#issuecomment-1",
-      "key" : "sha256:99950376c03a2a6588e600765cecbb1976d6b7cf3f8b091768114b8f1050f11c",
+      "key" : "sha256:6218870a876e0fc47091b90eebd688d12c6558f63b38de4605fb82305a5a59e3",
       "kind" : "witness",
       "pageLinked" : true,
       "pullRequest" : "https://github.com/acme/website/pull/212",
-      "root" : "sha256:94e4cd58908ba02711093c81c209c4d61612467678e21d7006b1ed3122bab445",
-      "seq" : 63,
+      "root" : "sha256:f6aa8eb1658a1393ef6624507fa3a0f592d48dfd58a37d7e2b6f0af023e785e0",
+      "seq" : 64,
       "where" : "github-pull-request",
       "written" : true
     },
-    "prev" : "sha256:94e4cd58908ba02711093c81c209c4d61612467678e21d7006b1ed3122bab445",
-    "hash" : "sha256:4cbcad87d5eee38fb021e54c6e5e5bbad707563d510dff1423bef878cfabff4a"
+    "prev" : "sha256:f6aa8eb1658a1393ef6624507fa3a0f592d48dfd58a37d7e2b6f0af023e785e0",
+    "hash" : "sha256:18e55d24ecbf7f51ab6707fafa89e4e0b76805c58bec7cb099fe1d246e3c8d77"
   }, {
-    "seq" : 65,
+    "seq" : 66,
     "at" : "2026-11-23T10:05:00.000Z",
     "type" : "note",
     "actor" : {
       "kind" : "person",
-      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+      "id" : "who:a8d296cb053b0cb663d5a8ad49bdb0c5"
     },
     "data" : {
       "kind" : "remark",
@@ -1426,18 +1444,18 @@
       },
       "text" : {
         "chars" : 43,
-        "sha256" : "sha256:4c68ac1ef6af0587dcae21d2741d9855e3c57255195f83acccb9b3e98dcdbc19"
+        "sha256" : "sha256:25aeabc3a8e2f4a9d88f5e6f3cd2858698dbd572ef07297d4caa6c15b1bbcf30"
       }
     },
-    "prev" : "sha256:4cbcad87d5eee38fb021e54c6e5e5bbad707563d510dff1423bef878cfabff4a",
-    "hash" : "sha256:68716b9a2f3e588fbeb0c037ab0d2653f97accfb4114a752766ab37392ff7883"
+    "prev" : "sha256:18e55d24ecbf7f51ab6707fafa89e4e0b76805c58bec7cb099fe1d246e3c8d77",
+    "hash" : "sha256:f3360941d9077485022460dcf47aefd1d6d9fb6689eb7daa7004e5bdf03c07d0"
   }, {
-    "seq" : 66,
+    "seq" : 67,
     "at" : "2026-11-23T10:05:40.000Z",
     "type" : "note",
     "actor" : {
       "kind" : "person",
-      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+      "id" : "who:a8d296cb053b0cb663d5a8ad49bdb0c5"
     },
     "data" : {
       "kind" : "pin",
@@ -1445,15 +1463,15 @@
         "agent" : 2
       }
     },
-    "prev" : "sha256:68716b9a2f3e588fbeb0c037ab0d2653f97accfb4114a752766ab37392ff7883",
-    "hash" : "sha256:2dd22d8866d8175292ab6f0260c02f4a715705813b23eb4b0303d305b0d725ad"
+    "prev" : "sha256:f3360941d9077485022460dcf47aefd1d6d9fb6689eb7daa7004e5bdf03c07d0",
+    "hash" : "sha256:7401bd564aebc41d74bbc9b94731806ea91c60c77a34d554068f45d3ac6c4a1a"
   }, {
-    "seq" : 67,
+    "seq" : 68,
     "at" : "2026-11-23T10:06:40.000Z",
     "type" : "note",
     "actor" : {
       "kind" : "person",
-      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+      "id" : "who:a8d296cb053b0cb663d5a8ad49bdb0c5"
     },
     "data" : {
       "kind" : "remark",
@@ -1462,33 +1480,33 @@
       },
       "text" : {
         "chars" : 32,
-        "sha256" : "sha256:6e4627193c2927956bc6cac8e8e3afcdd43e1889cb683c09aea8e7b117f0fffb"
+        "sha256" : "sha256:40e61bbc7db28669d72e85ccae2fccbf63d89b8addefc5566df623e8cbc1f845"
       }
     },
-    "prev" : "sha256:2dd22d8866d8175292ab6f0260c02f4a715705813b23eb4b0303d305b0d725ad",
-    "hash" : "sha256:4c6202e71418f15102f47f2b7bc52759e859ab464495c799cbaa8de3d0bc08cc"
+    "prev" : "sha256:7401bd564aebc41d74bbc9b94731806ea91c60c77a34d554068f45d3ac6c4a1a",
+    "hash" : "sha256:d48c039f13081477eb4f104d8402acc59240a59b369b304e0916642adf014551"
   }, {
-    "seq" : 68,
+    "seq" : 69,
     "at" : "2026-11-23T10:07:40.000Z",
     "type" : "note",
     "actor" : {
       "kind" : "person",
-      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+      "id" : "who:a8d296cb053b0cb663d5a8ad49bdb0c5"
     },
     "data" : {
       "kind" : "withdrawn",
-      "of" : 67
+      "of" : 68
     },
-    "prev" : "sha256:4c6202e71418f15102f47f2b7bc52759e859ab464495c799cbaa8de3d0bc08cc",
-    "hash" : "sha256:1e506e4c31eb52c5b83405f867c8ba397039c0e9de06388d9fe9315c0ab217c1"
+    "prev" : "sha256:d48c039f13081477eb4f104d8402acc59240a59b369b304e0916642adf014551",
+    "hash" : "sha256:9c24f40f8e288e3734c64bd1180ee5a05c645ee6e1bd546f68ab01a7c137d7df"
   } ],
-  "root" : "sha256:1e506e4c31eb52c5b83405f867c8ba397039c0e9de06388d9fe9315c0ab217c1",
+  "root" : "sha256:9c24f40f8e288e3734c64bd1180ee5a05c645ee6e1bd546f68ab01a7c137d7df",
   "rules" : {
     "format" : "taskforce-rules/1",
     "workspace" : "acme",
     "project" : 12,
     "version" : 1,
-    "digest" : "sha256:ae0577b013f4845d0da982d70db4571a951631fb4c8c01d215a3cda1efa7aac9",
+    "digest" : "sha256:bf7d25730df81c8fbeb484aeca77c352b374ee14ad83ce66f72db273728da667",
     "issuedAt" : null,
     "rules" : [ {
       "id" : "read-files",
@@ -1509,7 +1527,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Reading leaves a trace and changes nothing.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1534,7 +1552,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Searching leaves a trace and changes nothing.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1559,7 +1577,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Reading leaves a trace and changes nothing.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1584,7 +1602,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "The search returns only what the person may read: a private project's notes stay with the people who can see the project.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1609,7 +1627,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Searching the web is allowed and kept in the record, query in full; a query that carries a secret never leaves.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1634,7 +1652,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Reading a web page is allowed and kept in the record, address in full; after the agent has read something from outside, a page no person gave asks first.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1659,7 +1677,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Read by default in the company's tools (session 2).",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1684,7 +1702,7 @@
       "class" : "sandbox-write",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Free but supervised: the copy is the agent's to change.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1709,7 +1727,7 @@
       "class" : "sandbox-write",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A local commit stays in the copy.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1734,7 +1752,7 @@
       "class" : "sandbox-write",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A mission starts in its own copy; what leaves it follows its own rules.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1759,7 +1777,7 @@
       "class" : "irreversible",
       "effect" : "deny",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "TaskForce doesn't start missions on public repositories yet: link a private repository to delegate this task.",
       "review" : "2026-11-30",
       "layer" : null,
@@ -1784,7 +1802,7 @@
       "class" : "irreversible",
       "effect" : "deny",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "While the computer isn't isolated, the agent doesn't run the repository's scripts: TaskForce runs the project's tests after the agent.",
       "review" : "2026-11-30",
       "layer" : null,
@@ -1809,7 +1827,7 @@
       "class" : "sandbox-write",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Local git commands that stay in the copy.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1834,7 +1852,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Git's read-only forms show the branches, the remotes and the tracked files and change nothing; creating, renaming or deleting a branch still asks.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1859,7 +1877,7 @@
       "class" : "read",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Reading in the copy, or printing a line without redirecting it, leaves a trace and changes nothing.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1884,7 +1902,7 @@
       "class" : "irreversible",
       "effect" : "deny",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Exits go through the runner, after the tests and under these rules, never through the agent's own shell.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1909,7 +1927,7 @@
       "class" : "irreversible",
       "effect" : "deny",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "The GitHub CLI acts outside the copy; the runner does it under these rules.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1934,7 +1952,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "delete-branch",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "The agent's branch can be deleted, and a private repository exposes nothing.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1959,7 +1977,7 @@
       "class" : "irreversible",
       "effect" : "ask",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "Pushing to a public repository exposes the code; it cannot be taken back.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -1984,7 +2002,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "close-pull-request",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A pull request is closed in one gesture; nothing is merged.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2009,7 +2027,7 @@
       "class" : "irreversible",
       "effect" : "ask",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A pull request on a public repository is public at once.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2034,7 +2052,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "close-issue",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "An issue in the mission's project is closed in one gesture.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2059,7 +2077,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "archive-project",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A project the person asks for in the conversation is created at once; it is archived in one gesture.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2084,7 +2102,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "restore-issue",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "The issue keeps its history; a change is put back from it.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2109,7 +2127,7 @@
       "class" : "irreversible",
       "effect" : "ask",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A deleted issue takes its comments, its checklist and its mission with it; archiving it can be undone.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2134,7 +2152,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "delete-comment",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A comment is deleted in one gesture.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2159,7 +2177,7 @@
       "class" : "reversible-exit",
       "effect" : "allow",
       "inverse" : "delete-note",
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A note the person asks for in the conversation is created at once; it is deleted in one gesture.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2184,7 +2202,7 @@
       "class" : "irreversible",
       "effect" : "ask",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A change in a company tool has no way back that TaskForce knows: a person decides.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2209,7 +2227,7 @@
       "class" : "irreversible",
       "effect" : "allow",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "A person who may change the rules writes a new version of them, in their own name; every version stays in the record.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2234,7 +2252,7 @@
       "class" : "irreversible",
       "effect" : "deny",
       "inverse" : null,
-      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "owner" : "who:831bdcf1ab9b7e831bbbcce1a18a2a3a",
       "reason" : "No agent changes the rules.",
       "review" : "2027-01-31",
       "layer" : null,
@@ -2246,101 +2264,101 @@
     "floor" : 2
   },
   "texts" : {
-    "sha256:e275cef9301b6c3c51a3495e99104d32eb5f545a9e0d09872205d66deb226ad7" : {
-      "salt" : "b146883a5e1c705900f0654e519e9f6d",
+    "sha256:30f09967b32e1e3f6554696d40b3315d1e944a345fafb36f46e5e5af16bbf5b5" : {
+      "salt" : "61f9cbb2b2e5df68905e64ed5540041f",
       "text" : "Fix the footer links"
     },
-    "sha256:9f5e281ef9075aefa38148fe1ef87c676717c70d314f8a9af555b6e8653c20c4" : {
-      "salt" : "ca1f34309455db4bff17025e6193472e",
+    "sha256:2fe0742f5a33bf87b837a9722eb5168884205497ce8f60e891caf392218201cf" : {
+      "salt" : "96ce6eac74632cdb65a3d89567ca9298",
       "text" : "The footer still links to the old documentation site. Point the three links to the pages listed on https://docs.example.com/footer."
     },
-    "sha256:a5567bc090dd305abf287a7edb3a87fbed18f1c89bdf582bd0ff936aa6499573" : {
-      "salt" : "14f504024afdabbef70f51c2207e50a7",
+    "sha256:879130d2ee0b6cf685144565e912419a140e2182cad61682b3b5870eb3f6954a" : {
+      "salt" : "c8b601f6c15f2c4f17ab0c0205ebe86f",
       "text" : "ada@example.com"
     },
-    "sha256:f63bd0e80853a81b971798cbb0cda91afe079dbf5885713b4400b6ff72a3fca8" : {
-      "salt" : "9593cd9d49db9f1635def6995b629ecd",
+    "sha256:493ce914f9ecbd4526032bda8638e6e115135f02e290519893fe91292a283b1b" : {
+      "salt" : "b9fab86761381c708cee335ab80e3447",
       "text" : "Ada"
     },
-    "sha256:ca37788d67e282a939a0d440154e37cf4b2ab180dd7a270824b864112da1f818" : {
-      "salt" : "aeaf75f29271633eedacc831d1ab993b",
+    "sha256:ce5af335a881c4d07a43d2739885f25a7fe9977a67823b685ee51e51e186ecb1" : {
+      "salt" : "53e49bf8418f149934c686c12ee0fb8b",
       "text" : "grace@example.com"
     },
-    "sha256:668844c4adeaa1799fa790dd8a72a4ebf03419317aa1c1ae846ac5230c24b161" : {
-      "salt" : "d49270e44bc5c7667f02e03faed358ec",
+    "sha256:8c2045ba14f0b63780e930a6d4e5932b1c24c2507a9c9c7058ffa20c66617b1b" : {
+      "salt" : "f31105e24eb2be52e6778430d8d17267",
       "text" : "Grace"
     },
-    "sha256:5a06ca1c06be0f53d328146fd7aefb96744c5679caebc6a57dd151489d6d7668" : {
-      "salt" : "f98797376cd37581d1d0edd1d6f776b6",
+    "sha256:e3613aefd37096296f5b4d82acae54e6cb90a5cbf84438cbb59cc8b2ccd3a87b" : {
+      "salt" : "3197d043d8b347b7ca32fd67c8e27ce2",
       "text" : "You are working on a task delegated from TaskForce: WEB-48 - Fix the footer links\n..."
     },
-    "sha256:68f891c39210bed5589fab462fd45cde67d944194749b39fb65e22751171701d" : {
-      "salt" : "0910a33dd27688cc220b4be6dbf4050a",
+    "sha256:a266891f19f200b11d120bf8b7628089c204072f25bf24ebb487b4f640aeef2a" : {
+      "salt" : "7a1aab738111d9bc96cd32a47979110f",
       "text" : "I will split the work: one sub-agent finds every old link, another writes a test for the footer."
     },
-    "sha256:786cec625e34c86549c5c317127271211020122fd8966cc340987d53821263bd" : {
-      "salt" : "70c6b7290350684e1372a883c5fe10b7",
+    "sha256:eddf1bb17fd12ad7e3d0ca6f96ca2ea43a6b5f8537afb35296514e7ea9b0232c" : {
+      "salt" : "31b59f4350327d9fed29a20630acf7f5",
       "text" : "Find every link to docs.old.example.com in src/. For each one, find the page that replaces it."
     },
-    "sha256:5209a74909d120e2325826ff8f7e9fdecfc6cbce19cc3ef64ffc04557189a87d" : {
-      "salt" : "78578bbf79d76c2c8046b6a3124808e7",
+    "sha256:7a0e423e684d65987ecaa49fcfad947875c0b7ca863964f056e7e20580aae6b3" : {
+      "salt" : "5d9b374265fba2787f99cb646f876cac",
       "text" : "Write a test that fails while the footer still links to docs.old.example.com, and run it."
     },
-    "sha256:f6daafac761a2ab6a04c8d9d8e63842d26e70adad2ca15949983d6c28bce4b34" : {
-      "salt" : "e4de763e30429fa3b5197167f93bcc4f",
+    "sha256:7fd92fa8eb8ee76a4120ad9c57f0b21a44352a40a3c6647022c59c35cf99fdd3" : {
+      "salt" : "12f8163fa4fde189d3abb958c34efc6b",
       "text" : "Three links in the footer point to the old site. I will have their new addresses checked."
     },
-    "sha256:e9a6134bb524f9c88dcc9bedf28220260a8a5fdca9a5390a2b0d1dc674d7a1fe" : {
-      "salt" : "89742e6f215f6b0be25b6dd998e0f561",
+    "sha256:a1a72cef9085fe20a917acc66dacb79fac3b88275270e5bf4edef42b52411453" : {
+      "salt" : "ba5cb411803a0eddd6847250d5019dd8",
       "text" : "Read https://docs.example.com/footer and give the new address of these three pages: Guides, API, Status."
     },
-    "sha256:3c2c30347d70647b73a753ca4be8d8911efd91c55133b81f8241d56729809260" : {
-      "salt" : "150cc99eb4aa63cb6d3775a9a532f329",
+    "sha256:9f2ecf91c2f6dc83b0d2d88633da978854a9bffc09e019a8c05e173ac5363296" : {
+      "salt" : "08bd236505a29f0f009432c52270a0e4",
       "text" : "The page gives all three: /guides, /reference/api and /status."
     },
-    "sha256:725c35e504b38986e5c34b880d1a5c4c01f02206a83069eb0715d2d4a7d08cf7" : {
-      "salt" : "ead7a1dce5708347e76fa24eb112472b",
+    "sha256:d2169f6405362aab54adbaae44fe67b22429235549b148607ec3bfc9f21c477e" : {
+      "salt" : "08c451da04ff42ea5e119d3a95424f86",
       "text" : "Guides, API and Status each have a new address. All three old links are in src/components/footer.tsx."
     },
-    "sha256:0c2094a19f468b81a5635d315a23d95a24763179179c5363c69fe04bd737ccd7" : {
-      "salt" : "8d468dddc5ce5cba9c6c34e3df252c7b",
+    "sha256:d7d2cda9098b6b72c21ccc4746d7fecc6313dc9e5cab1156770c0f609f8ff686" : {
+      "salt" : "513fc532921e300bb640a4c12ca54a7b",
       "text" : "The test fails for the right reason: the three old links are still there."
     },
-    "sha256:2c5a3fd0e2694b276c4ac9d92ae2b9eb1409aa98ffc228b2b5d06df100cce522" : {
-      "salt" : "6ad5054167800d8b39372a68ae7bb177",
+    "sha256:c3fcb36857459e1021c44d48257fda1eaefcde03cb5fd8ee612eb74da01daf9b" : {
+      "salt" : "999bb7dce3de174ba240476ecbf7ef37",
       "text" : "Point the three footer links to docs.example.com"
     },
-    "sha256:905e20fcb434c50818eb62680db602df454eb1a32a0feecd1cbbd3f70b0a6286" : {
-      "salt" : "8ce75f6eeb991dc713e8051017b7ebc4",
+    "sha256:09b0835d0937e32804ee0495b50d8c2023d29a5472d8e07481143a1ef2136d9e" : {
+      "salt" : "ab9c0cd61510e4b4d36f996f91123fe6",
       "text" : "The test passes now."
     },
-    "sha256:464b9c3dc1ccb63ac225aad6cc57438824d3ecc268a28d28fa20a2df13ae9526" : {
-      "salt" : "b101dda0fe59e68e589a81b0e32c4041",
+    "sha256:21b0cf077fff35c0d51b1b1cb047ba4b8ec487434377ee5c74097e672254a48e" : {
+      "salt" : "ef016f87bd9cf73e65dcfbd7c5811e7d",
       "text" : "The three links point to the new site, and a test keeps them there."
     },
-    "sha256:ed8d7ee59d878db6d193d329db2163adc9aee446199bc42eae8019cdb1d822dc" : {
-      "salt" : "2a20deb1a64b46a2b372b8649c21aca8",
+    "sha256:9d462cbb49b4ec6896cac929703625844613593f4b137d0afaf60627ddf0e3a3" : {
+      "salt" : "c9d62610172ce76632f1c6f5389f161a",
       "text" : "Check the links on the staging site"
     },
-    "sha256:40491b506ea809dd2942ffd3db87025427c486a30d442d07a0db35f843eeea8c" : {
-      "salt" : "56b47361b8ff4981cc42f52e865a3783",
+    "sha256:30e666d5acaa500ad7582970d1c44812b0d85f49f609789c7a606fb6d77cc6b8" : {
+      "salt" : "c339ab0225266af8b297e118b67d93a0",
       "text" : "## What I did\nI pointed the three footer links to docs.example.com in `src/components/footer.tsx`, and added a test that fails if an old link comes back.\n\n## What to check\n- `src/components/footer.tsx:12`: the addresses.\n\n## What I'm not sure about\nI did not check the staging site."
     },
-    "sha256:4c68ac1ef6af0587dcae21d2741d9855e3c57255195f83acccb9b3e98dcdbc19" : {
-      "salt" : "0060ef6b7e9ee2e954b261c1425dbc6f",
+    "sha256:25aeabc3a8e2f4a9d88f5e6f3cd2858698dbd572ef07297d4caa6c15b1bbcf30" : {
+      "salt" : "26c9dffc9b0bfec98b1bd4b788d6efb5",
       "text" : "Good refusal. Should the rule name npx too?"
     },
-    "sha256:6e4627193c2927956bc6cac8e8e3afcdd43e1889cb683c09aea8e7b117f0fffb" : {
-      "salt" : "1e9bb1cff32f6bd5d7c4a789b0174978",
+    "sha256:40e61bbc7db28669d72e85ccae2fccbf63d89b8addefc5566df623e8cbc1f845" : {
+      "salt" : "c462bcc9d5032260511466025c336f91",
       "text" : "Why does it read the page twice?"
     }
   },
   "seal" : {
-    "payload" : "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiZm9ybWF0IjoidGFza2ZvcmNlLWV2aWRlbmNlLzIiLCJrZXkiOnsiYWxnb3JpdGhtIjoiZWQyNTUxOSIsImN1c3RvZHkiOiJzYW1lLW1hY2hpbmUiLCJpZCI6InNoYTI1Njo5OTk1MDM3NmMwM2EyYTY1ODhlNjAwNzY1Y2VjYmIxOTc2ZDZiN2NmM2Y4YjA5MTc2ODExNGI4ZjEwNTBmMTFjIiwia2VwdCI6ZmFsc2UsInB1YmxpY0tleSI6Ik1Db3dCUVlESzJWd0F5RUEvR2lYbkZ2UHAyRWtxQ2U1dFhKSzc4TGJmSWJpc2Q5RFdBVW1wK2JKSG5RPSJ9LCJtaXNzaW9uIjp7ImFnZW50Ijp7ImtpbmQiOiJjbGF1ZGUtY29kZSIsIm1vZGVsIjoiY2xhdWRlLXNvbm5ldC01LTIwMjYxMDAxIiwidmVyc2lvbiI6IjIuMS4zMTIifSwiaWQiOjQyLCJpc3N1ZSI6IldFQi00OCIsInByb2plY3QiOjEyLCJyZXF1ZXN0ZWRCeSI6Indobzo2MTg1NmEzMTE3MmVmMzEyOTdhZTY2ODBmZDY5NGFhYyIsInJ1bGVzIjp7ImRpZ2VzdCI6InNoYTI1NjphZTA1NzdiMDEzZjQ4NDVkMGRhOTgyZDcwZGI0NTcxYTk1MTYzMWZiNGM4YzAxZDIxNWEzY2RhMWVmYTdhYWM5IiwidmVyc2lvbiI6MX0sInJ1bm5lciI6InRmLXJ1bm5lci1hZGEiLCJydW5uZXJGYWN0cyI6ImFnZW50LW1hY2hpbmUiLCJ0YXNrZm9yY2UiOm51bGwsIndvcmtzcGFjZSI6ImFjbWUifSwicm9vdCI6InNoYTI1NjoxZTUwNmU0YzMxZWI1MmM1YjgzNDA1Zjg2N2M4YmEzOTcwMzljMGU5ZGUwNjM4OGQ5ZmU5MzE1YzBhYjIxN2MxIiwic2VhbGVkQXQiOiIyMDI2LTExLTIzVDEwOjA3OjQwLjAwMFoiLCJzZXEiOjY4fSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vdGFza2ZvcmNlLXByb2plY3QuZnIvY29udHJhY3RzL3Rhc2tmb3JjZS1ldmlkZW5jZS8yIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6IjFlNTA2ZTRjMzFlYjUyYzViODM0MDVmODY3YzhiYTM5NzAzOWMwZTlkZTA2Mzg4ZDlmZTkzMTVjMGFiMjE3YzEifSwibmFtZSI6InRhc2tmb3JjZS1taXNzaW9uLTQyIn1dfQ==",
+    "payload" : "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiZm9ybWF0IjoidGFza2ZvcmNlLWV2aWRlbmNlLzIiLCJrZXkiOnsiYWxnb3JpdGhtIjoiZWQyNTUxOSIsImN1c3RvZHkiOiJzYW1lLW1hY2hpbmUiLCJpZCI6InNoYTI1Njo2MjE4ODcwYTg3NmUwZmM0NzA5MWI5MGVlYmQ2ODhkMTJjNjU1OGY2M2IzOGRlNDYwNWZiODIzMDVhNWE1OWUzIiwia2VwdCI6ZmFsc2UsInB1YmxpY0tleSI6Ik1Db3dCUVlESzJWd0F5RUFqRFRQbXV5bmVGeW5vUjlvd0pXam0rUGgwbVF0enRCV0lkL2x6K2QzL0h3PSJ9LCJtaXNzaW9uIjp7ImFnZW50Ijp7ImtpbmQiOiJjbGF1ZGUtY29kZSIsIm1vZGVsIjoiY2xhdWRlLXNvbm5ldC01LTIwMjYxMDAxIiwidmVyc2lvbiI6IjIuMS4zMTIifSwiaWQiOjQyLCJpc3N1ZSI6IldFQi00OCIsInByb2plY3QiOjEyLCJyZXF1ZXN0ZWRCeSI6Indobzo4MzFiZGNmMWFiOWI3ZTgzMWJiYmNjZTFhMThhMmEzYSIsInJ1bGVzIjp7ImRpZ2VzdCI6InNoYTI1NjpiZjdkMjU3MzBkZjgxYzhmYmViNDg0YWVjYTc3YzM1MmIzNzRlZTE0YWQ4M2NlNjZmNzJkYjI3MzcyOGRhNjY3IiwidmVyc2lvbiI6MX0sInJ1bm5lciI6InRmLXJ1bm5lci1hZGEiLCJydW5uZXJGYWN0cyI6ImFnZW50LW1hY2hpbmUiLCJ0YXNrZm9yY2UiOm51bGwsIndvcmtzcGFjZSI6ImFjbWUifSwicm9vdCI6InNoYTI1Njo5YzI0ZjQwZjhlMjg4ZTM3MzRjNjRiZDExODBlZTVhMDVjNjQ1ZWU2ZTFiZDU0NmY2OGFiMDFhN2MxMzdkN2RmIiwic2VhbGVkQXQiOiIyMDI2LTExLTIzVDEwOjA3OjQwLjAwMFoiLCJzZXEiOjY5fSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vdGFza2ZvcmNlLXByb2plY3QuZnIvY29udHJhY3RzL3Rhc2tmb3JjZS1ldmlkZW5jZS8yIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6IjljMjRmNDBmOGUyODhlMzczNGM2NGJkMTE4MGVlNWEwNWM2NDVlZTZlMWJkNTQ2ZjY4YWIwMWE3YzEzN2Q3ZGYifSwibmFtZSI6InRhc2tmb3JjZS1taXNzaW9uLTQyIn1dfQ==",
     "payloadType" : "application/vnd.in-toto+json",
     "signatures" : [ {
-      "keyid" : "sha256:99950376c03a2a6588e600765cecbb1976d6b7cf3f8b091768114b8f1050f11c",
-      "sig" : "QuOqGU5pEhI9DgMBg521aAqlMoWwI0mt6z12RifnXS9nuvqYUNXncIPngKs63iTDcNRbMTptnUPuwSqVBdI+Bg=="
+      "keyid" : "sha256:6218870a876e0fc47091b90eebd688d12c6558f63b38de4605fb82305a5a59e3",
+      "sig" : "vGzAbaFT6huNs9wONhWT3VngOi55XEv2/QXmMcj+XbKRoU7XnhpbBpJg+Ek8lYJvW7nxtl158YxV6ghC0uXRDg=="
     } ]
   }
 }
