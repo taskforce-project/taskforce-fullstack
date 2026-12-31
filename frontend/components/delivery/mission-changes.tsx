@@ -42,7 +42,7 @@ type Words = ReturnType<typeof usePreferencesStore.getState>["t"]["missionChange
 const INK = { add: "text-ink-green", del: "text-destructive" } as const
 
 /** `+12 −1` en chiffres à chasse fixe, le nom complet au survol et pour les lecteurs d'écran. */
-function Counts({ added, removed, t }: Readonly<{ added: number; removed: number; t: Words }>) {
+export function Counts({ added, removed, t }: Readonly<{ added: number; removed: number; t: Words }>) {
   const label = fillText(t.counts, { added, removed })
   return (
     <span className="shrink-0 font-mono text-xs tabular-nums" title={label} role="img" aria-label={label}>
@@ -179,7 +179,7 @@ function FileDiff({ slug, runId, file, canComment, t }: Readonly<{ slug: string;
 }
 
 /** Une ligne de 36 px : le fichier, ses lignes, le retour en arrière au survol ; un clic ouvre le diff sur place. */
-function FileRow({ slug, issueId, runId, file, canRevert, canComment, error, t }: Readonly<{
+export function FileRow({ slug, issueId, runId, file, canRevert, canComment, error, t }: Readonly<{
   slug: string
   issueId: number
   runId: number

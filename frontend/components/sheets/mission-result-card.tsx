@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { LINK } from "@/lib/utils/link"
 import { Fold } from "@/components/ui/fold"
 import { AgentWords } from "@/components/delivery/agent-words"
+import { ChangedFilesLine } from "@/components/delivery/changed-files-line"
 import { PaneLink } from "@/components/layout/pane-link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -147,6 +148,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
             </li>
           ))}
         </ul>
+        <ChangedFilesLine slug={slug} run={run} nothingToApply={card.noChange} pullRequest={card.pr !== null} canRetry={reread !== "unread"} />
         {reread === "unread" && (
           <p role="alert" className="flex flex-wrap items-baseline gap-x-2 text-ink-red">
             {r.unread}

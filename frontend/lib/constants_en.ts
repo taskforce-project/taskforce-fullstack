@@ -2502,6 +2502,17 @@ export const CONSTANTS_EN = {
     more: "and {count} more files",
     noneYet: "No file changed yet.",
     none: "This mission didn't change any file.",
+    // The line of the result card, before "Apply": what changes is shown before anyone applies it.
+    line: {
+      one: "1 file changed",
+      many: "{count} files changed",
+      list: "Files changed",
+      reading: "Reading which files changed…",
+      failed: "TaskForce couldn't read which files changed.",
+      retry: "Read them again",
+      unknown: "TaskForce has no list of the files this mission changed.",
+      onPullRequest: "Read them on the pull request before you apply.",
+    },
     counts: "{added} added, {removed} removed",
     written: "Written",
     binary: "Not text",

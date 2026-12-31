@@ -69,6 +69,10 @@ describe('delivery-store', () => {
       vi.mocked(svc.getMissionChanges).mockRejectedValue(new Error('down'));
       await expect(useDeliveryStore.getState().fetchMissionChanges('acme', 1)).resolves.toBeNull();
       expect(useDeliveryStore.getState().missionChanges[1]?.mode).toBe('repo');
+      expect(useDeliveryStore.getState().missionChangesFailed[1]).toBe(true);
+      vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
+      await useDeliveryStore.getState().fetchMissionChanges('acme', 1);
+      expect(useDeliveryStore.getState().missionChangesFailed[1]).toBe(false);
     });
 
     it('fetchFileDiff keeps the diff by file; a failure says so with null', async () => {
