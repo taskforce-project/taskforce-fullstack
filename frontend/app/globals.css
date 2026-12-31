@@ -521,7 +521,7 @@ html.high-contrast {
   --shadow-card: 0 0 0 1px #000000;
   --shadow-raised: 0 0 0 1px #000000;
   --shadow-window: 0 0 0 2px #000000;
-  --shadow-glow: none;
+  --shadow-glow: 0 0 #0000; /* « none » annulerait toute la liste d'ombres où il entre */
   /* Le contraste élevé force le clair, y compris en thème sombre : les jetons propres au sombre (libellés,
      remplissages, paires teinte / encre) reprennent ici des valeurs claires, encres assombries. */
   --label-primary: #000000;
@@ -546,6 +546,9 @@ html.high-contrast :is([data-variant="outline"], [data-variant="secondary"])[dat
 html.high-contrast :is([data-slot="badge"], [data-slot="tabs-list"], [data-slot="kbd"]) {
   border: 1px solid #000000;
 }
+
+/* Au repos, la barre de conversation a déjà un bord noir : au focus, l'anneau l'entoure en plus. */
+html.high-contrast .cortex-composer:focus-within { box-shadow: 0 0 0 2px #000000, 0 0 0 5px var(--ring); }
 
 /* Le halo de la roue est une lueur : il s'efface avec les ombres. */
 html.high-contrast [data-slot="dial-halo"] { display: none; }
@@ -793,25 +796,6 @@ textarea:not([disabled]) { cursor: text; }
     flex-shrink: 0;
   }
 
-  .auth-back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding-left: 0.75rem;
-    border-left: 1px solid var(--separator);
-    font-size: 0.875rem;
-    color: var(--label-tertiary);
-    white-space: nowrap;
-    transition: color 140ms ease;
-  }
-  .auth-back-link:hover { color: var(--label-primary); }
-
-  @media (max-width: 480px) {
-    /* Sur mobile la barre doit rester lisible : le retour au site cède la place, la marque cliquable
-       et le bouton d'action suffisent. */
-    .auth-back-link { display: none; }
-  }
-
   .auth-actions {
     display: flex;
     align-items: center;
@@ -1027,9 +1011,10 @@ textarea:not([disabled]) { cursor: text; }
   box-shadow: var(--shadow-window);
   transition: box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* Le focus du compositeur, où il revient le plus souvent : un anneau plein, à 3:1 au moins sur la carte et la page. */
+/* Le focus du compositeur, où il revient le plus souvent : un bord d'encre, à 3:1 au moins sur la carte et la page, et le
+   halo du bouton principal. En contraste élevé, le halo s'éteint et le bord reste. */
 .cortex-composer:focus-within {
-  box-shadow: 0 0 0 2px var(--ring), var(--shadow-window);
+  box-shadow: 0 0 0 2px var(--foreground), var(--shadow-glow), var(--shadow-window);
 }
 /* Le dégradé, celui du parcours du site (.flow-glow) : une ellipse posée au bas du volet, sous la barre, qui monte
    au-dessus du texte. Presque plein au centre, il s'efface vers les bords et vers le haut ; il ne capte aucun clic. */
