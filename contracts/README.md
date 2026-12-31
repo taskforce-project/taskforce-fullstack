@@ -282,7 +282,10 @@ public, the pull request is the one they read (title, body, its commits with the
 how many files it changes, or `filesUnknown: true` when the runner could not count them), its facts are those of the push,
 and the rules, when their digest holds, neither refuse it nor ask it of more than the person who delegated. Faced with a
 newer format, it says one
-line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier
+line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A bundle issued for
+a newer floor is not judged again either: the verifier checks everything else and says so. In both cases it cannot conclude:
+the record neither holds nor fails, and its verdict says it takes a newer verifier. `npm run verify` exits with 0 when
+everything holds, 1 when a check fails, 2 when the command is wrong, and 3 when it cannot conclude. A verifier
 that reads only the first format answers `Not a TaskForce evidence file (taskforce-evidence/1) with events.`: it never
 judges a record of floor 2 with floor 1, so it never passes one wrongly. A record made with a version of TaskForce is
 checked with that version or a newer one.

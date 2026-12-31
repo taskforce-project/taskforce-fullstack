@@ -7,6 +7,9 @@ import { verifyEvidence } from "./harness/verify.js";
  * exporté, sans TaskForce ni réseau. La chaîne, l'en-tête, les textes, les règles rejugées, le sceau et le témoin ;
  * avec `--key`, que le sceau vient bien de la clé que l'exploitant publie. Sans elle, un sceau ne prouve que l'accord
  * du fichier avec la clé qu'il porte lui-même, que n'importe qui peut fabriquer : la première ligne le dit.
+ *
+ * Code de sortie : 0, tout tient ; 1, le contrôle échoue ; 2, la commande est mal écrite ; 3, ce vérificateur est trop ancien
+ * pour conclure (le format du dossier, ou le socle de ses règles, est plus récent).
  */
 const args = process.argv.slice(2);
 const at = args.indexOf("--key");
@@ -26,4 +29,4 @@ if (keyArg !== undefined) {
 }
 const verdict = await verifyEvidence(readFileSync(file, "utf8"), key === undefined ? {} : { key });
 (verdict.ok ? console.log : console.error)(verdict.message);
-process.exit(verdict.ok ? 0 : 1);
+process.exit({ holds: 0, fails: 1, cannot: 3 }[verdict.state]);

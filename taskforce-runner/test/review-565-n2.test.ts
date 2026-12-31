@@ -122,6 +122,6 @@ describe("N3 : la marque se contrôle avant ce qui ne se rejuge pas, et un fait 
     const verdict = await verifyEvidence(record({ tool: "Read", rule: "read-files", effect: "allow",
       facts: [{ action: "file.read", tool: "Read", path: [WITHHELD], actor: "agent" }] }));
     assert.equal(verdict.ok, false);
-    assert.match(verdict.message, /\[KO\] Event 2: a fact of this decision is not a text, as a runner writes them: the record was changed after it was written\./);
+    assert.match(verdict.message, /\[KO\] Event 2: a fact of this decision is not a text, as a runner writes them: it cannot be judged again, and the record contradicts itself\./);
   });
 });

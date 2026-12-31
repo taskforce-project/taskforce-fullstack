@@ -4,6 +4,7 @@ import { fillText } from "@/lib/delivery/result-card"
 import {
   CHANGES_UNREAD, MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt, type OutsideText,
 } from "@/lib/evidence/verifier/dossier"
+import type { TreeCheck, TreeFault } from "@/lib/evidence/verifier/tree"
 import { parseServerDate } from "@/lib/utils/server-date"
 import { asciiHostOf } from "@/lib/utils/site-name"
 
@@ -384,6 +385,25 @@ export function verdictLines(page: VerificationPage, t: Texts, context: { readon
   return page.legacy ? hiddenLines(lines, t, page.addresses) : lines
 }
 
+/** Combien de fautes de l'arbre se disent une à une ; les autres se comptent. */
+const TREE_LINES = 5
+
+/**
+ * Ce qui se contredit dans l'arbre du travail et les notes (tree.ts) : le vérificateur échoue dessus, la page le met dans
+ * l'alerte. Ce qui a pu se perdre (un trou, une mission sans fin) est une réserve, pas une alerte.
+ */
+function treeWords(tree: TreeCheck, v: Texts["verdict"]): Line[] {
+  const say = (template: string, faults: readonly TreeFault[], alert: boolean): Line[] => {
+    const more = faults.length - TREE_LINES
+    return [
+      ...faults.slice(0, TREE_LINES).map((f) => fillText(template, { seq: f.seq,
+        what: fillText(v.treeFaults[f.why], { agent: f.agent ?? "?", other: f.other ?? "?" }) })),
+      ...(more > 0 ? [more === 1 ? v.treeMoreOne : fillText(v.treeMore, { count: more })] : []),
+    ].map((text): Line => ({ text, tone: "warn", ...(alert ? { alert: true } : {}) }))
+  }
+  return [...say(v.treeFault, tree.faults, true), ...say(v.treeMissing, tree.missing, false)]
+}
+
 function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   const c = page.check
   if (!c) return [{ text: t.checking, tone: "muted" }]
@@ -425,6 +445,7 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   }
   if (d.rules.present && !d.rules.digestHolds) lines.push({ text: v.rules, tone: "warn", alert: true })
   if (d.rules.differ.length > 0) lines.push({ text: v.rulesDiffer, tone: "warn", alert: true })
+  lines.push(...treeWords(d.tree, v))
   // La lecture du web (ADR-032) : le format et le socle vont ensemble ; une page dit le site et la provenance que donnent son
   // adresse et les sources de la mission ; après une lecture, chaque action de l'agent la porte. Le vérificateur échoue sur
   // eux, la page les met dans l'alerte. Un socle plus récent ne se rejuge pas ici : une réserve, pas une alerte.
