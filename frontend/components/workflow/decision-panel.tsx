@@ -5,12 +5,12 @@ import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
-import { ApprovalCommand } from "@/components/sheets/approval-command"
+import { ApprovalCommand, UnseenNotice } from "@/components/sheets/approval-command"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { DeliveryRun, DeliveryRunApproval } from "@/lib/api/delivery-service"
-import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
+import { foldedRequest, readsTheWeb, requestCodes } from "@/lib/delivery/approval-command"
 import { requestWant } from "@/lib/delivery/mission-sequence"
 import { fillText } from "@/lib/delivery/result-card"
 import { allOf, obligationWords } from "@/lib/rules/rule-words"
@@ -67,6 +67,12 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
   const expired = approval.expiresAt !== null && parseServerDate(approval.expiresAt).getTime() <= now.getTime()
   // L'adresse ou la requête d'une lecture du web se montre toujours, entière (R159 de #570, M3).
   const unread = foldedRequest(approval) && unfoldedId !== approval.id
+  // Des caractères que l'écran ne montre pas : comme sur la carte de la mission, dit en tête et redit au bouton qui accorde.
+  const codes = requestCodes(approval)
+  const command = (
+    <ApprovalCommand key={approval.id} tool={approval.tool} text={approval.summary} whole={readsTheWeb(approval)} warned={codes.length > 0}
+      onUnfold={() => setUnfoldedId(approval.id)} />
+  )
   // La pull request qui suivrait la poussée ne se lit pas ici : l'accord vaut la poussée seule, et le panneau le dit (B2).
   const pushOnly = approval.coversPullRequest === true && Boolean(approval.delivery)
   // La carte de la tâche, où la pull request se lit en entier : un lien, dans la phrase même.
@@ -108,6 +114,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
   return (
     <section aria-label={title} className="flex flex-col gap-3 p-3 bg-card shadow-card rounded-lg">
       <h4 className="text-section text-foreground">{title}</h4>
+      {codes.length > 0 && <div className="flex flex-col gap-2 text-sm"><UnseenNotice id={`${fieldId}-unseen`} codes={codes} />{command}</div>}
       <div className="flex flex-col gap-1 text-sm leading-5 text-foreground">
         <p>{reason ? fillText(t.rule, { sentence: reason }) : t.noRule}</p>
         {obligations.map((line) => <p key={line} className="text-muted-foreground">{line}</p>)}
@@ -116,8 +123,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
         )}
         <p className="text-muted-foreground">{fillText(t.signingAs, { name: person, meaning: t.meaning.approval })}</p>
       </div>
-      <ApprovalCommand key={approval.id} tool={approval.tool} text={approval.summary} whole={readsTheWeb(approval)}
-        onUnfold={() => setUnfoldedId(approval.id)} />
+      {codes.length === 0 && command}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={fieldId} className="text-xs">{t.why}</Label>
         <Input id={fieldId} value={why} maxLength={REASON_MAX} onChange={(event) => setWhy(event.target.value)} className="h-8 text-sm" />
@@ -135,7 +141,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
           {busy === "deny" ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : t.refuse}
         </Button>
         <Button size="sm" disabled={busy !== null || unread} onClick={() => void onDecide(true)}
-          aria-describedby={unread ? `${fieldId}-unread` : undefined}>
+          aria-describedby={unread ? `${fieldId}-unread` : codes.length > 0 ? `${fieldId}-unseen` : undefined}>
           {busy === "allow" ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : pushOnly ? t.pushOnly : t.approve}
         </Button>
       </div>

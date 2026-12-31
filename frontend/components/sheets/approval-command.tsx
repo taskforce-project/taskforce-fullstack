@@ -61,6 +61,16 @@ export function CommandText({ text, web = false, numbered = true, plain = false 
   )
 }
 
+/** La demande porte des caractères que l'écran ne montre pas : dit en tête de ce qui accorde, la commande ouverte juste dessous. */
+export function UnseenNotice({ id, codes }: Readonly<{ id: string; codes: string[] }>) {
+  const t = usePreferencesStore((s) => s.t.missions)
+  return (
+    <p id={id} className="break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">
+      {fillText(t.requestUnseen, { codes: codes.join(", ") })}
+    </p>
+  )
+}
+
 /**
  * L'outil, puis la commande entière, repliée après quelques lignes ; « Show all » est un bouton, au clavier comme à la souris.
  * `onUnfold` : la commande vient d'être montrée entière (la carte n'accorde qu'après, R159 de #567, M1). `whole` : jamais

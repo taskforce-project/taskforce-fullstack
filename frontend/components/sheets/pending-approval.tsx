@@ -5,7 +5,7 @@ import { Loader2, ShieldQuestion } from "lucide-react"
 import { toast } from "sonner"
 
 import { Fold } from "@/components/ui/fold"
-import { ApprovalCommand } from "@/components/sheets/approval-command"
+import { ApprovalCommand, UnseenNotice } from "@/components/sheets/approval-command"
 import { DeliveryPreview } from "@/components/sheets/delivery-preview"
 import { DeliveryRoute } from "@/components/sheets/delivery-route"
 import { Button } from "@/components/ui/button"
@@ -49,8 +49,8 @@ function CardTitle({ title, compact }: Readonly<{ title: string; compact: boolea
 }
 
 /** Pourquoi la carte se redemande, ou ce qu'elle ne peut pas montrer : une phrase à lire avant le reste. */
-function Notice({ id, children }: Readonly<{ id?: string; children: React.ReactNode }>) {
-  return <span id={id} className="break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">{children}</span>
+function Notice({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <span className="break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">{children}</span>
 }
 
 /**
@@ -148,7 +148,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   )
   const first = (
     <>
-      {codes.length > 0 && <><Notice id={codesId}>{fillText(t.requestUnseen, { codes: codes.join(", ") })}</Notice>{command}</>}
+      {codes.length > 0 && <><UnseenNotice id={codesId} codes={codes} />{command}</>}
       {again && <Notice>{again}</Notice>}
       {delivery && <DeliveryRoute delivery={delivery} unshown={approval.unshownCommits} />}
       {unshown && <Notice>{unshown}</Notice>}

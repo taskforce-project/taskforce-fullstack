@@ -62,9 +62,13 @@ describe("DecisionPanel", () => {
     const command = container.querySelector("pre") as HTMLElement
     expect(command.closest("details")).toBeNull()
     expect(command).toHaveTextContent("npm testU+200B")
-    const warning = screen.getByText(/are marked with their code: U\+200B\.$/)
-    expect(warning.closest("details")).toBeNull()
-    expect(warning.compareDocumentPosition(screen.getByRole("button", { name: "Approve" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const said = /^Careful: this request has characters that don't show on screen.*U\+200B\.$/
+    const warning = screen.getByText(said)
+    expect(warning).toBeVisible()
+    expect(warning.compareDocumentPosition(command) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const approve = screen.getByRole("button", { name: "Approve" })
+    expect(command.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(approve).toHaveAccessibleDescription(said)
   })
 
   it("shows the whole address of a web read, unfolded, before the buttons: it is all there is to judge (R159 on #570, M3)", () => {
