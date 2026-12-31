@@ -1,8 +1,12 @@
 package com.taskforce.tf_api.core.dto.request;
 
+import java.util.List;
+
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -60,8 +64,19 @@ public record RunnerResultRequest(
 
     /** Le dernier commit de la branche de l'agent, quand il en a fait. */
     @Pattern(regexp = "[0-9a-f]{40,64}", message = "head must be a commit hash")
-    String head
+    String head,
+
+    /** Ce que la mission a consommé, tel que Claude Code l'annonce ; absent quand il ne l'a pas dit, ou d'un runner plus ancien. */
+    @Valid
+    Usage usage
 ) {
+
+    /** Un résultat comme l'envoie un runner d'avant l'arbre du travail : sans consommation. */
+    public RunnerResultRequest(String status, String summary, String resultUrl, String error, Boolean refused,
+                               String branch, Integer commits, Tests tests, String agentSession, Integer events, Session session,
+                               String head) {
+        this(status, summary, resultUrl, error, refused, branch, commits, tests, agentSession, events, session, head, null);
+    }
 
     /** Un résultat sans les faits de la carte, comme les envoie un runner plus ancien. */
     public RunnerResultRequest(String status, String summary, String resultUrl, String error, Boolean refused) {
@@ -89,6 +104,39 @@ public record RunnerResultRequest(
         @NotBlank @Pattern(regexp = RunnerEventsRequest.SHA256, message = "sha256 must be a sha256 digest") String sha256,
         @Min(0) long bytes
     ) {}
+
+    /**
+     * La consommation d'une mission, telle que Claude Code l'annonce : ce n'est ni une mesure de TaskForce, ni une facture.
+     *
+     * @param turns            les tours de l'agent principal
+     * @param durationMs       le temps que Claude Code a tourné, à l'horloge du runner
+     * @param main             les jetons de l'agent principal, sans ses sous-agents
+     * @param models           tout ce que la mission a consommé, sous-agents compris, un modèle par ligne
+     * @param apiPriceMicroUsd ce que ces jetons coûteraient au prix de l'API, en millionièmes de dollar : une équivalence, que la
+     *                         personne paie un abonnement ou à l'usage
+     * @param includesEarlier  vrai quand la session reprise recompte la mission d'avant et que la part de celle-ci n'est pas dite
+     */
+    public record Usage(
+        @Min(0) @Max(1_000_000) Integer turns,
+        @Min(0) @Max(MAX_COUNT) Long durationMs,
+        @Valid RunnerEventsRequest.Tokens main,
+        @Size(max = 20) List<@Valid ModelUsage> models,
+        @Min(0) @Max(MAX_COUNT) Long apiPriceMicroUsd,
+        Boolean includesEarlier
+    ) {}
+
+    /** Ce qu'un modèle a consommé dans la mission, et son équivalence au prix de l'API. */
+    public record ModelUsage(
+        @NotBlank @Size(max = 120) String model,
+        @NotNull @Min(0) @Max(MAX_COUNT) Long input,
+        @NotNull @Min(0) @Max(MAX_COUNT) Long output,
+        @NotNull @Min(0) @Max(MAX_COUNT) Long cacheRead,
+        @NotNull @Min(0) @Max(MAX_COUNT) Long cacheWrite,
+        @Min(0) @Max(MAX_COUNT) Long apiPriceMicroUsd
+    ) {}
+
+    /** Un entier que tout JSON relit exactement. */
+    private static final long MAX_COUNT = 9_007_199_254_740_991L;
 
     /**
      * @param passedCount combien ont passé, et {@code total} sur combien, quand la sortie des tests le dit

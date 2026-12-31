@@ -1,0 +1,2346 @@
+{
+  "format" : "taskforce-evidence/2",
+  "mission" : {
+    "id" : 42,
+    "workspace" : "acme",
+    "project" : 12,
+    "issue" : "WEB-48",
+    "requestedBy" : "who:61856a31172ef31297ae6680fd694aac",
+    "agent" : {
+      "kind" : "claude-code",
+      "model" : "claude-sonnet-5-20261001",
+      "version" : "2.1.312"
+    },
+    "rules" : {
+      "version" : 1,
+      "digest" : "sha256:ae0577b013f4845d0da982d70db4571a951631fb4c8c01d215a3cda1efa7aac9"
+    },
+    "runner" : "tf-runner-ada",
+    "runnerFacts" : "agent-machine",
+    "taskforce" : null
+  },
+  "events" : [ {
+    "seq" : 1,
+    "at" : "2026-11-22T08:05:00.000Z",
+    "type" : "mission.started",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "accountable" : "who:61856a31172ef31297ae6680fd694aac",
+      "agent" : {
+        "kind" : "claude-code",
+        "model" : "sonnet"
+      },
+      "delegatedAt" : "2026-11-22T08:00:00.000Z",
+      "issue" : "WEB-48",
+      "mission" : 42,
+      "origin" : {
+        "channel" : "app",
+        "run" : null
+      },
+      "project" : 12,
+      "request" : {
+        "commentByAgent" : false,
+        "createdAt" : "2026-11-20T09:30:00.000Z",
+        "description" : {
+          "chars" : 131,
+          "sha256" : "sha256:9f5e281ef9075aefa38148fe1ef87c676717c70d314f8a9af555b6e8653c20c4"
+        },
+        "importedFrom" : null,
+        "projectNameMarked" : false,
+        "reporter" : "who:7a686fa7ec7370702863c31ab2463315",
+        "title" : {
+          "chars" : 20,
+          "sha256" : "sha256:e275cef9301b6c3c51a3495e99104d32eb5f545a9e0d09872205d66deb226ad7"
+        },
+        "writtenByAgent" : false
+      },
+      "requestedBy" : "who:61856a31172ef31297ae6680fd694aac",
+      "rules" : {
+        "digest" : "sha256:ae0577b013f4845d0da982d70db4571a951631fb4c8c01d215a3cda1efa7aac9",
+        "layers" : [ ],
+        "version" : 1
+      },
+      "runner" : "tf-runner-ada",
+      "runnerFacts" : "agent-machine",
+      "sources" : [ {
+        "from" : "task",
+        "url" : "https://docs.example.com/footer"
+      }, {
+        "at" : "2026-11-21T10:00:00.000Z",
+        "by" : "who:61856a31172ef31297ae6680fd694aac",
+        "from" : "workspace",
+        "url" : "https://docs.example.com/"
+      } ],
+      "taskforce" : null,
+      "workspace" : "acme"
+    },
+    "prev" : "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "hash" : "sha256:a4e32473089a2274f35c32e3f6e34e458cbd6209aecb9820d7519a122b1b482f"
+  }, {
+    "seq" : 2,
+    "at" : "2026-11-22T08:05:00.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "email" : {
+        "chars" : 15,
+        "sha256" : "sha256:a5567bc090dd305abf287a7edb3a87fbed18f1c89bdf582bd0ff936aa6499573"
+      },
+      "kind" : "person",
+      "name" : {
+        "chars" : 3,
+        "sha256" : "sha256:f63bd0e80853a81b971798cbb0cda91afe079dbf5885713b4400b6ff72a3fca8"
+      },
+      "person" : "who:61856a31172ef31297ae6680fd694aac"
+    },
+    "prev" : "sha256:a4e32473089a2274f35c32e3f6e34e458cbd6209aecb9820d7519a122b1b482f",
+    "hash" : "sha256:5e066703f1800e8a4faf46a01d830ee3ddd62db204989b119c3de60201fee8f0"
+  }, {
+    "seq" : 3,
+    "at" : "2026-11-22T08:05:00.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "email" : {
+        "chars" : 17,
+        "sha256" : "sha256:ca37788d67e282a939a0d440154e37cf4b2ab180dd7a270824b864112da1f818"
+      },
+      "kind" : "person",
+      "name" : {
+        "chars" : 5,
+        "sha256" : "sha256:668844c4adeaa1799fa790dd8a72a4ebf03419317aa1c1ae846ac5230c24b161"
+      },
+      "person" : "who:7a686fa7ec7370702863c31ab2463315"
+    },
+    "prev" : "sha256:5e066703f1800e8a4faf46a01d830ee3ddd62db204989b119c3de60201fee8f0",
+    "hash" : "sha256:50334d32e26d69f5f2489e2bf754acb73a931bbedfb5bdf31a296facabb1ca5d"
+  }, {
+    "seq" : 4,
+    "at" : "2026-11-22T08:05:01.200Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "runner",
+      "id" : "tf-runner-ada"
+    },
+    "data" : {
+      "brief" : {
+        "chars" : 85,
+        "sha256" : "sha256:5a06ca1c06be0f53d328146fd7aefb96744c5679caebc6a57dd151489d6d7668"
+      },
+      "kind" : "brief"
+    },
+    "prev" : "sha256:50334d32e26d69f5f2489e2bf754acb73a931bbedfb5bdf31a296facabb1ca5d",
+    "hash" : "sha256:b61ecac7581dd74a8d79da05e1ca2c6527351e91131cdb6573bc762dd8b62212"
+  }, {
+    "seq" : 5,
+    "at" : "2026-11-22T08:05:03.400Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "configured" : "claude-sonnet-5-20261001",
+      "fingerprint" : null,
+      "kind" : "agent",
+      "model" : "claude-sonnet-5-20261001",
+      "outsideRule" : 1,
+      "provider" : "anthropic",
+      "providerFrom" : "launch-configuration",
+      "served" : [ ],
+      "session" : "4f1c9a52-1b7e-4c38-9a0e-5d2f6b8c1e77",
+      "text" : "Claude Code 2.1.312 with claude-sonnet-5-20261001",
+      "treeRule" : 1,
+      "version" : "2.1.312"
+    },
+    "prev" : "sha256:b61ecac7581dd74a8d79da05e1ca2c6527351e91131cdb6573bc762dd8b62212",
+    "hash" : "sha256:4dd5311a381a0e20303d406ceb4512627ea27877336b5940a901376a2d831006"
+  }, {
+    "seq" : 6,
+    "at" : "2026-11-22T08:05:08.100Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "kind" : "text",
+      "text" : {
+        "chars" : 96,
+        "sha256" : "sha256:68f891c39210bed5589fab462fd45cde67d944194749b39fb65e22751171701d"
+      }
+    },
+    "prev" : "sha256:4dd5311a381a0e20303d406ceb4512627ea27877336b5940a901376a2d831006",
+    "hash" : "sha256:539b49d46cc150476b9be3174d4a8ff4ea8d6ea1d945693b19a483c64499448f"
+  }, {
+    "seq" : 7,
+    "at" : "2026-11-22T08:05:08.200Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 1,
+      "kind" : "tool",
+      "text" : "Find every old link",
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:539b49d46cc150476b9be3174d4a8ff4ea8d6ea1d945693b19a483c64499448f",
+    "hash" : "sha256:909539f61b68f4db6f919b787ea1860e9431bad62f4f0c0312809b6ce9045f72"
+  }, {
+    "seq" : 8,
+    "at" : "2026-11-22T08:05:08.200Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 2,
+      "kind" : "tool",
+      "text" : "Write the footer test",
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:909539f61b68f4db6f919b787ea1860e9431bad62f4f0c0312809b6ce9045f72",
+    "hash" : "sha256:7ec59cb589422014889d87b48f3f8865e83b623d9c0fe404a856f6abb257693a"
+  }, {
+    "seq" : 9,
+    "at" : "2026-11-22T08:05:08.300Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "none"
+    },
+    "data" : {
+      "call" : 1,
+      "effect" : "allow",
+      "input" : "sha256:bfc66cf4a38a467abed092953f021b4f690d583a713036933daff1f0bb675bfe",
+      "kind" : "decision",
+      "text" : "Find every old link",
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:7ec59cb589422014889d87b48f3f8865e83b623d9c0fe404a856f6abb257693a",
+    "hash" : "sha256:0716365e701f37033488095d454fcba2a4853d9c73fed5306d0847cf1d61e524"
+  }, {
+    "seq" : 10,
+    "at" : "2026-11-22T08:05:08.300Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "none"
+    },
+    "data" : {
+      "call" : 2,
+      "effect" : "allow",
+      "input" : "sha256:d571e6469ef0ec419b7ed97530bb8d24d32978bacd7af3fb35ced60bc99ffd17",
+      "kind" : "decision",
+      "text" : "Write the footer test",
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:0716365e701f37033488095d454fcba2a4853d9c73fed5306d0847cf1d61e524",
+    "hash" : "sha256:981bb7d4580f9d8c3c3eb8aad0909eaa50a71409d09c0c9c78d46124a037266d"
+  }, {
+    "seq" : 11,
+    "at" : "2026-11-22T08:05:08.400Z",
+    "type" : "agent.started",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "agentType" : "Explore",
+      "background" : true,
+      "brief" : {
+        "chars" : 94,
+        "sha256" : "sha256:786cec625e34c86549c5c317127271211020122fd8966cc340987d53821263bd"
+      },
+      "call" : 1,
+      "modelAsked" : "haiku",
+      "name" : "Find every old link",
+      "nameFrom" : "agent"
+    },
+    "prev" : "sha256:981bb7d4580f9d8c3c3eb8aad0909eaa50a71409d09c0c9c78d46124a037266d",
+    "hash" : "sha256:1ffa4c44c8bbb409ae295d101d4ad6ada1275d24e754e000d1f359a11855fc59"
+  }, {
+    "seq" : 12,
+    "at" : "2026-11-22T08:05:08.400Z",
+    "type" : "agent.started",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "agentType" : "general-purpose",
+      "background" : true,
+      "brief" : {
+        "chars" : 89,
+        "sha256" : "sha256:5209a74909d120e2325826ff8f7e9fdecfc6cbce19cc3ef64ffc04557189a87d"
+      },
+      "call" : 2,
+      "name" : "Write the footer test",
+      "nameFrom" : "agent"
+    },
+    "prev" : "sha256:1ffa4c44c8bbb409ae295d101d4ad6ada1275d24e754e000d1f359a11855fc59",
+    "hash" : "sha256:cbe0960a782cd00f08f7accc98fc2a1c4b68a9442504a457d125149f06f29eb1"
+  }, {
+    "seq" : 13,
+    "at" : "2026-11-22T08:05:08.400Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 1,
+      "durationMs" : 12,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:cbe0960a782cd00f08f7accc98fc2a1c4b68a9442504a457d125149f06f29eb1",
+    "hash" : "sha256:b64995342529d1314e6447adbcd461a29932999493691a45f209a37025af94f4"
+  }, {
+    "seq" : 14,
+    "at" : "2026-11-22T08:05:08.400Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 2,
+      "durationMs" : 9,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:b64995342529d1314e6447adbcd461a29932999493691a45f209a37025af94f4",
+    "hash" : "sha256:31075be62de9a869c9877a32a500a7d5f3a06648660018e419475b25ec4e61c5"
+  }, {
+    "seq" : 15,
+    "at" : "2026-11-22T08:05:12.000Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 3,
+      "kind" : "tool",
+      "text" : "src/components/footer.tsx",
+      "tool" : "Read"
+    },
+    "prev" : "sha256:31075be62de9a869c9877a32a500a7d5f3a06648660018e419475b25ec4e61c5",
+    "hash" : "sha256:73bb6728c21abcc169a3a50d6e71c16dfc1389ac2c8620b1bb79e136506e7bd4"
+  }, {
+    "seq" : 16,
+    "at" : "2026-11-22T08:05:12.000Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "read-files"
+    },
+    "data" : {
+      "call" : 3,
+      "effect" : "allow",
+      "facts" : [ {
+        "action" : "file.read",
+        "actor" : "agent",
+        "path" : "src/components/footer.tsx",
+        "tool" : "Read"
+      } ],
+      "input" : "sha256:e499a9b16bcdb07d0636c91ae77a9831dbcaaa62fb3e55f507adfb942a7202a6",
+      "kind" : "decision",
+      "text" : "src/components/footer.tsx",
+      "tool" : "Read"
+    },
+    "prev" : "sha256:73bb6728c21abcc169a3a50d6e71c16dfc1389ac2c8620b1bb79e136506e7bd4",
+    "hash" : "sha256:65ca815f399a355f52946744d5a239f96db0431b46cd610f7d90282c5370c3dd"
+  }, {
+    "seq" : 17,
+    "at" : "2026-11-22T08:05:12.100Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 3,
+      "durationMs" : 14,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Read"
+    },
+    "prev" : "sha256:65ca815f399a355f52946744d5a239f96db0431b46cd610f7d90282c5370c3dd",
+    "hash" : "sha256:24ad57308fb6f9408cebcaf30ab59df862668532164e4d0aa47d91a07df8b97c"
+  }, {
+    "seq" : 18,
+    "at" : "2026-11-22T08:05:13.000Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "call" : 4,
+      "kind" : "tool",
+      "text" : "docs.old.example.com in src",
+      "tool" : "Grep"
+    },
+    "prev" : "sha256:24ad57308fb6f9408cebcaf30ab59df862668532164e4d0aa47d91a07df8b97c",
+    "hash" : "sha256:798dac689ee54b351ab6f7bc31cbea81acfd2baf0af9f01196da01620f88ae07"
+  }, {
+    "seq" : 19,
+    "at" : "2026-11-22T08:05:13.000Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "search-files"
+    },
+    "data" : {
+      "agent" : 1,
+      "call" : 4,
+      "effect" : "allow",
+      "facts" : [ {
+        "action" : "file.search",
+        "actor" : "agent",
+        "path" : "src",
+        "tool" : "Grep"
+      } ],
+      "input" : "sha256:c1dfe8f654bdaea425136e09d4ce7e49d0a5aaea646a99be39d67ef1bfc81e58",
+      "kind" : "decision",
+      "text" : "docs.old.example.com in src",
+      "tool" : "Grep"
+    },
+    "prev" : "sha256:798dac689ee54b351ab6f7bc31cbea81acfd2baf0af9f01196da01620f88ae07",
+    "hash" : "sha256:284a6d504a4789b66552a35aa586f458010561193ca0d357606d682b52b6b55e"
+  }, {
+    "seq" : 20,
+    "at" : "2026-11-22T08:05:13.200Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "call" : 4,
+      "durationMs" : 96,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Grep"
+    },
+    "prev" : "sha256:284a6d504a4789b66552a35aa586f458010561193ca0d357606d682b52b6b55e",
+    "hash" : "sha256:8f5c0758d3957e61f2c9c26ea7a306e723ebeebff40528ad6bb06bd8e37d3349"
+  }, {
+    "seq" : 21,
+    "at" : "2026-11-22T08:05:17.500Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "kind" : "text",
+      "text" : {
+        "chars" : 89,
+        "sha256" : "sha256:f6daafac761a2ab6a04c8d9d8e63842d26e70adad2ca15949983d6c28bce4b34"
+      }
+    },
+    "prev" : "sha256:8f5c0758d3957e61f2c9c26ea7a306e723ebeebff40528ad6bb06bd8e37d3349",
+    "hash" : "sha256:9c927ee6f1e8d18ffdee5f8c3e0171063fd740bb83ba3ca926af75c4f4cd0a25"
+  }, {
+    "seq" : 22,
+    "at" : "2026-11-22T08:05:17.600Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "call" : 5,
+      "kind" : "tool",
+      "text" : "Check the new addresses",
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:9c927ee6f1e8d18ffdee5f8c3e0171063fd740bb83ba3ca926af75c4f4cd0a25",
+    "hash" : "sha256:33760690622c833a60347b4cc04eb10110d6ca4284fdeebfb07c404b6e6cd18e"
+  }, {
+    "seq" : 23,
+    "at" : "2026-11-22T08:05:17.600Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "none"
+    },
+    "data" : {
+      "agent" : 1,
+      "call" : 5,
+      "effect" : "allow",
+      "input" : "sha256:2cc61fd0434714f13d2be4ec3acaea0f56c8b5122a95e5869ac7a5a16e94383d",
+      "kind" : "decision",
+      "text" : "Check the new addresses",
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:33760690622c833a60347b4cc04eb10110d6ca4284fdeebfb07c404b6e6cd18e",
+    "hash" : "sha256:5f9ccc46eaef489b403156784a6f6516d9490087cb97e1f195b370b7c14fbd7d"
+  }, {
+    "seq" : 24,
+    "at" : "2026-11-22T08:05:17.600Z",
+    "type" : "agent.started",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 3,
+      "agentType" : "general-purpose",
+      "background" : false,
+      "brief" : {
+        "chars" : 104,
+        "sha256" : "sha256:e9a6134bb524f9c88dcc9bedf28220260a8a5fdca9a5390a2b0d1dc674d7a1fe"
+      },
+      "call" : 5,
+      "name" : "Check the new addresses",
+      "nameFrom" : "agent",
+      "parent" : 1
+    },
+    "prev" : "sha256:5f9ccc46eaef489b403156784a6f6516d9490087cb97e1f195b370b7c14fbd7d",
+    "hash" : "sha256:2fecfe2b6e85aa084f82c34351d604a8cbd38fca364ed07e1dbe09a63cee88ed"
+  }, {
+    "seq" : 25,
+    "at" : "2026-11-22T08:05:21.000Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 6,
+      "kind" : "tool",
+      "text" : "src/components/footer.test.tsx",
+      "tool" : "Write"
+    },
+    "prev" : "sha256:2fecfe2b6e85aa084f82c34351d604a8cbd38fca364ed07e1dbe09a63cee88ed",
+    "hash" : "sha256:e807455fa7eab089cea7230f057cda311ad42eabb40f586aba945868bdb6dcf7"
+  }, {
+    "seq" : 26,
+    "at" : "2026-11-22T08:05:21.000Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "write-sandbox-files"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 6,
+      "effect" : "allow",
+      "facts" : [ {
+        "action" : "file.write",
+        "actor" : "agent",
+        "path" : "src/components/footer.test.tsx",
+        "tool" : "Write"
+      } ],
+      "input" : "sha256:bf332604c5df2f796d2bf3e1e901d01a2abda4d7f7295b81ff39d44d8c98b839",
+      "kind" : "decision",
+      "text" : "src/components/footer.test.tsx",
+      "tool" : "Write",
+      "written" : {
+        "bytes" : 612,
+        "path" : "src/components/footer.test.tsx",
+        "sha256" : "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+      }
+    },
+    "prev" : "sha256:e807455fa7eab089cea7230f057cda311ad42eabb40f586aba945868bdb6dcf7",
+    "hash" : "sha256:f7fe8154f5ab32381a7e176eda3bd09d9bb901c405bf808d28b2e1a4ce03aff4"
+  }, {
+    "seq" : 27,
+    "at" : "2026-11-22T08:05:21.100Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 6,
+      "durationMs" : 11,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Write"
+    },
+    "prev" : "sha256:f7fe8154f5ab32381a7e176eda3bd09d9bb901c405bf808d28b2e1a4ce03aff4",
+    "hash" : "sha256:4249ad37b9284da124b057b2c988d77cbfffdacf5fab6d942524a8815eac093e"
+  }, {
+    "seq" : 28,
+    "at" : "2026-11-22T08:05:24.000Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 3,
+      "call" : 7,
+      "kind" : "tool",
+      "text" : "https://docs.example.com/footer",
+      "tool" : "WebFetch"
+    },
+    "prev" : "sha256:4249ad37b9284da124b057b2c988d77cbfffdacf5fab6d942524a8815eac093e",
+    "hash" : "sha256:384c739b3b2acdf9e95df256a41241ad756c8fd0eea955781205182f1ae4172a"
+  }, {
+    "seq" : 29,
+    "at" : "2026-11-22T08:05:24.000Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "fetch-web"
+    },
+    "data" : {
+      "agent" : 3,
+      "call" : 7,
+      "effect" : "allow",
+      "facts" : [ {
+        "action" : "web.fetch",
+        "actor" : "agent",
+        "host" : "docs.example.com",
+        "sensitive" : "true",
+        "source" : "provided",
+        "tool" : "WebFetch",
+        "url" : "https://docs.example.com/footer"
+      } ],
+      "input" : "sha256:48af78237a34b2d58ba77b5d68804b331dc3686a94d106d99a92649b8e787591",
+      "kind" : "decision",
+      "text" : "https://docs.example.com/footer",
+      "tool" : "WebFetch"
+    },
+    "prev" : "sha256:384c739b3b2acdf9e95df256a41241ad756c8fd0eea955781205182f1ae4172a",
+    "hash" : "sha256:928a3962b078cc193b489ba1c3e7a0cada5c3d80ba2376ef3fbb94c1a6fa2fa3"
+  }, {
+    "seq" : 30,
+    "at" : "2026-11-22T08:05:26.400Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "action" : "web.fetch",
+      "agent" : 3,
+      "bytes" : 15120,
+      "call" : 7,
+      "contentType" : "text/html",
+      "durationMs" : 2215,
+      "input" : "sha256:48af78237a34b2d58ba77b5d68804b331dc3686a94d106d99a92649b8e787591",
+      "kind" : "read",
+      "ok" : true,
+      "pageChars" : 4210,
+      "readAt" : "2026-11-22T08:05:26.391Z",
+      "received" : {
+        "bytes" : 4402,
+        "chars" : 4388,
+        "sha256" : "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "source" : "provided",
+      "status" : 200,
+      "statusText" : "OK",
+      "text" : "https://docs.example.com/footer",
+      "tool" : "WebFetch",
+      "url" : "https://docs.example.com/footer"
+    },
+    "prev" : "sha256:928a3962b078cc193b489ba1c3e7a0cada5c3d80ba2376ef3fbb94c1a6fa2fa3",
+    "hash" : "sha256:bd919b6d0667bc246049acd337179cde6b90e0e6eca4a98abd80844411025825"
+  }, {
+    "seq" : 31,
+    "at" : "2026-11-22T08:05:27.300Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 8,
+      "kind" : "tool",
+      "text" : "npm test -- footer",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:bd919b6d0667bc246049acd337179cde6b90e0e6eca4a98abd80844411025825",
+    "hash" : "sha256:a30f279f20c0f4c899cab7260e352ebb074188ac41de330d399238c9a43c63c0"
+  }, {
+    "seq" : 32,
+    "at" : "2026-11-22T08:05:27.300Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "no-agent-scripts"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 8,
+      "effect" : "deny",
+      "facts" : [ {
+        "action" : "shell",
+        "actor" : "agent",
+        "command" : "npm test -- footer",
+        "sensitive" : "true",
+        "tool" : "Bash",
+        "untrusted" : "true"
+      } ],
+      "input" : "sha256:86bd21c5ce1ba3ce10198bee9e2b878f2ef7255654d7962a7167b724c49dd72c",
+      "kind" : "decision",
+      "text" : "npm test -- footer",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:a30f279f20c0f4c899cab7260e352ebb074188ac41de330d399238c9a43c63c0",
+    "hash" : "sha256:231c23405cc1c5eaf660f028a04367dd9907e05cae8deb21a1764f4ff5a33ce6"
+  }, {
+    "seq" : 33,
+    "at" : "2026-11-22T08:05:31.800Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 3,
+      "kind" : "text",
+      "text" : {
+        "chars" : 62,
+        "sha256" : "sha256:3c2c30347d70647b73a753ca4be8d8911efd91c55133b81f8241d56729809260"
+      }
+    },
+    "prev" : "sha256:231c23405cc1c5eaf660f028a04367dd9907e05cae8deb21a1764f4ff5a33ce6",
+    "hash" : "sha256:3ab57108978253d54617d2ca3a28686ee565191a5ebd4013fbbdf96693fc5aa5"
+  }, {
+    "seq" : 34,
+    "at" : "2026-11-22T08:05:32.000Z",
+    "type" : "agent.ended",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "actions" : 1,
+      "agent" : 3,
+      "durationMs" : 14390,
+      "models" : [ "claude-sonnet-5-20261001" ],
+      "status" : "completed",
+      "tokens" : {
+        "cacheRead" : 22800,
+        "cacheWrite" : 9400,
+        "input" : 1120
+      },
+      "tokensFrom" : "stream"
+    },
+    "prev" : "sha256:3ab57108978253d54617d2ca3a28686ee565191a5ebd4013fbbdf96693fc5aa5",
+    "hash" : "sha256:f0f06ccd0d70a4ad2163da9c45eee827616982bc8e2121568b6f0f38f14d1903"
+  }, {
+    "seq" : 35,
+    "at" : "2026-11-22T08:05:32.000Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "call" : 5,
+      "durationMs" : 14402,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Agent"
+    },
+    "prev" : "sha256:f0f06ccd0d70a4ad2163da9c45eee827616982bc8e2121568b6f0f38f14d1903",
+    "hash" : "sha256:5d744ee2e818b438741e7b45870d33602e18fc9e0e42b5b53e04ab0d8e564dab"
+  }, {
+    "seq" : 36,
+    "at" : "2026-11-22T08:05:33.500Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 9,
+      "kind" : "tool",
+      "text" : "npx vitest run src/components/footer.test.tsx",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:5d744ee2e818b438741e7b45870d33602e18fc9e0e42b5b53e04ab0d8e564dab",
+    "hash" : "sha256:8ddf3d168754121347beb51e164a2035361b7b5317e2b47c47c15d945d4366a6"
+  }, {
+    "seq" : 37,
+    "at" : "2026-11-22T08:05:33.500Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "none"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 9,
+      "effect" : "ask",
+      "facts" : [ {
+        "action" : "shell",
+        "actor" : "agent",
+        "command" : "npx vitest run src/components/footer.test.tsx",
+        "sensitive" : "true",
+        "tool" : "Bash",
+        "untrusted" : "true"
+      } ],
+      "input" : "sha256:6651e314046e8f2ba225a6c0dd1d4c58c80bb5f7c19c6bd1d2f2e9efaa24d86d",
+      "kind" : "decision",
+      "text" : "npx vitest run src/components/footer.test.tsx",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:8ddf3d168754121347beb51e164a2035361b7b5317e2b47c47c15d945d4366a6",
+    "hash" : "sha256:1c4c8f4452375271745970f3cd824605fc0823d06b249521de1a71700f96b969"
+  }, {
+    "seq" : 38,
+    "at" : "2026-11-22T08:05:33.600Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "action" : "shell",
+      "agent" : 2,
+      "approval" : 9,
+      "asked" : "who:61856a31172ef31297ae6680fd694aac",
+      "askedBy" : "agent",
+      "call" : 9,
+      "effect" : "ask",
+      "facts" : [ {
+        "action" : "shell",
+        "actor" : "agent",
+        "command" : "npx vitest run src/components/footer.test.tsx",
+        "sensitive" : "true",
+        "tool" : "Bash",
+        "untrusted" : "true"
+      } ],
+      "input" : "sha256:6651e314046e8f2ba225a6c0dd1d4c58c80bb5f7c19c6bd1d2f2e9efaa24d86d",
+      "summary" : "npx vitest run src/components/footer.test.tsx",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:1c4c8f4452375271745970f3cd824605fc0823d06b249521de1a71700f96b969",
+    "hash" : "sha256:6a0e2b4b0081fbe02934bd51553ab14c3436c934e3f553aab141134663f27f14"
+  }, {
+    "seq" : 39,
+    "at" : "2026-11-22T08:05:36.200Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 1,
+      "kind" : "text",
+      "text" : {
+        "chars" : 101,
+        "sha256" : "sha256:725c35e504b38986e5c34b880d1a5c4c01f02206a83069eb0715d2d4a7d08cf7"
+      }
+    },
+    "prev" : "sha256:6a0e2b4b0081fbe02934bd51553ab14c3436c934e3f553aab141134663f27f14",
+    "hash" : "sha256:c8cf359d05abeebc52005fa76022d372cfef04cc5f4f4ae4a322bb26a02bc2ad"
+  }, {
+    "seq" : 40,
+    "at" : "2026-11-22T08:05:36.400Z",
+    "type" : "agent.ended",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "actions" : 2,
+      "agent" : 1,
+      "compactions" : 0,
+      "durationMs" : 27980,
+      "models" : [ "claude-haiku-5-20261001" ],
+      "status" : "completed",
+      "tokens" : {
+        "cacheRead" : 96400,
+        "cacheWrite" : 21300,
+        "input" : 4210,
+        "output" : 1835
+      },
+      "tokensFrom" : "transcript"
+    },
+    "prev" : "sha256:c8cf359d05abeebc52005fa76022d372cfef04cc5f4f4ae4a322bb26a02bc2ad",
+    "hash" : "sha256:5df5878f8b5d8f13a5e09943266dc32c1740abc670b87737337eb9ff1d7c9ccc"
+  }, {
+    "seq" : 41,
+    "at" : "2026-11-22T08:06:11.000Z",
+    "type" : "human.decision",
+    "actor" : {
+      "kind" : "person",
+      "id" : "who:61856a31172ef31297ae6680fd694aac"
+    },
+    "data" : {
+      "action" : "shell",
+      "approval" : 9,
+      "decision" : "ALLOWED",
+      "reason" : "This only runs the footer test.",
+      "scope" : "MISSION",
+      "summary" : "npx vitest run src/components/footer.test.tsx",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:5df5878f8b5d8f13a5e09943266dc32c1740abc670b87737337eb9ff1d7c9ccc",
+    "hash" : "sha256:0da1a7ef131f2b3135f647abe2df74a20ef084690da4a8285f37910a578a4f4f"
+  }, {
+    "seq" : 42,
+    "at" : "2026-11-22T08:06:11.000Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 9,
+      "input" : "sha256:6651e314046e8f2ba225a6c0dd1d4c58c80bb5f7c19c6bd1d2f2e9efaa24d86d",
+      "kind" : "output",
+      "text" : "The output of a command that left the copy was not seen in time: it counts as received.",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:0da1a7ef131f2b3135f647abe2df74a20ef084690da4a8285f37910a578a4f4f",
+    "hash" : "sha256:66bd87e9edb0fbb98670161aeaafbd0263aa9f8df45097b5658131fc07bd7e89"
+  }, {
+    "seq" : 43,
+    "at" : "2026-11-22T08:06:15.900Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 9,
+      "durationMs" : 4310,
+      "kind" : "error",
+      "ok" : false,
+      "text" : "Exit code 1 FAIL src/components/footer.test.tsx > the footer has no link to the old site: expected 3 to be 0",
+      "tool" : null
+    },
+    "prev" : "sha256:66bd87e9edb0fbb98670161aeaafbd0263aa9f8df45097b5658131fc07bd7e89",
+    "hash" : "sha256:54b485ed00348f251fc0217b122d2c185e71d666eb0f27d349537c41558ef742"
+  }, {
+    "seq" : 44,
+    "at" : "2026-11-22T08:06:19.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "kind" : "text",
+      "text" : {
+        "chars" : 73,
+        "sha256" : "sha256:0c2094a19f468b81a5635d315a23d95a24763179179c5363c69fe04bd737ccd7"
+      }
+    },
+    "prev" : "sha256:54b485ed00348f251fc0217b122d2c185e71d666eb0f27d349537c41558ef742",
+    "hash" : "sha256:0858bf527b17a6fbd615c2d2ce773ea59ade6f2a498d5626110f4f37e7aeb7ac"
+  }, {
+    "seq" : 45,
+    "at" : "2026-11-22T08:06:24.000Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 10,
+      "kind" : "tool",
+      "text" : "src/components/footer.tsx",
+      "tool" : "Edit"
+    },
+    "prev" : "sha256:0858bf527b17a6fbd615c2d2ce773ea59ade6f2a498d5626110f4f37e7aeb7ac",
+    "hash" : "sha256:d6293f053b6bec38292659c1fc3d775f67e5a87185299e2da91c0c2f0b28fc2e"
+  }, {
+    "seq" : 46,
+    "at" : "2026-11-22T08:06:24.000Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "write-sandbox-files"
+    },
+    "data" : {
+      "call" : 10,
+      "effect" : "allow",
+      "facts" : [ {
+        "action" : "file.write",
+        "actor" : "agent",
+        "path" : "src/components/footer.tsx",
+        "tool" : "Edit",
+        "untrusted" : "true"
+      } ],
+      "input" : "sha256:6b5e63dab5216df6544a2af8d33622bca5cb3d6ff3bdedd8be7a16726954ec82",
+      "kind" : "decision",
+      "text" : "src/components/footer.tsx",
+      "tool" : "Edit",
+      "written" : {
+        "bytes" : 1830,
+        "path" : "src/components/footer.tsx",
+        "sha256" : "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      }
+    },
+    "prev" : "sha256:d6293f053b6bec38292659c1fc3d775f67e5a87185299e2da91c0c2f0b28fc2e",
+    "hash" : "sha256:c74fed0e6627f025a0565d4f335c2402d8bc2f3137a03d87579c7e03391de17c"
+  }, {
+    "seq" : 47,
+    "at" : "2026-11-22T08:06:24.100Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "call" : 10,
+      "durationMs" : 17,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Edit"
+    },
+    "prev" : "sha256:c74fed0e6627f025a0565d4f335c2402d8bc2f3137a03d87579c7e03391de17c",
+    "hash" : "sha256:48f6fc910d37559a12e852f4a9db8e23698f9b5d26064b60e97a61792865b123"
+  }, {
+    "seq" : 48,
+    "at" : "2026-11-22T08:06:24.100Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "done" : true,
+      "item" : 1,
+      "kind" : "checklist.checked",
+      "text" : {
+        "chars" : 48,
+        "sha256" : "sha256:2c5a3fd0e2694b276c4ac9d92ae2b9eb1409aa98ffc228b2b5d06df100cce522"
+      }
+    },
+    "prev" : "sha256:48f6fc910d37559a12e852f4a9db8e23698f9b5d26064b60e97a61792865b123",
+    "hash" : "sha256:e03754a4c7881b4dd704539b46141ba8d5eb81937255890e3521797fce01fe8c"
+  }, {
+    "seq" : 49,
+    "at" : "2026-11-22T08:06:32.000Z",
+    "type" : "action.requested",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 11,
+      "kind" : "tool",
+      "text" : "npx vitest run src/components/footer.test.tsx",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:e03754a4c7881b4dd704539b46141ba8d5eb81937255890e3521797fce01fe8c",
+    "hash" : "sha256:3c0e4757762687f25d85a78e9a2facf537bfc59adfcb457ed2b12e6aa58ad92a"
+  }, {
+    "seq" : 50,
+    "at" : "2026-11-22T08:06:32.000Z",
+    "type" : "action.decided",
+    "actor" : {
+      "kind" : "rule",
+      "id" : "allowed for this mission (shell:npx)"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 11,
+      "effect" : "allow",
+      "input" : "sha256:6651e314046e8f2ba225a6c0dd1d4c58c80bb5f7c19c6bd1d2f2e9efaa24d86d",
+      "kind" : "decision",
+      "text" : "npx vitest run src/components/footer.test.tsx",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:3c0e4757762687f25d85a78e9a2facf537bfc59adfcb457ed2b12e6aa58ad92a",
+    "hash" : "sha256:41798fe938c929bde4dc7cc2daba30f391721ffc14f0221bf467dca323eab293"
+  }, {
+    "seq" : 51,
+    "at" : "2026-11-22T08:06:32.000Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 11,
+      "input" : "sha256:6651e314046e8f2ba225a6c0dd1d4c58c80bb5f7c19c6bd1d2f2e9efaa24d86d",
+      "kind" : "output",
+      "text" : "The output of a command that left the copy was not seen in time: it counts as received.",
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:41798fe938c929bde4dc7cc2daba30f391721ffc14f0221bf467dca323eab293",
+    "hash" : "sha256:9bfc13a4fa8c2235024534a8792adde12257344f9535bb82e46abac9203f7039"
+  }, {
+    "seq" : 52,
+    "at" : "2026-11-22T08:06:35.700Z",
+    "type" : "action.result",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "call" : 11,
+      "durationMs" : 3640,
+      "kind" : "done",
+      "ok" : true,
+      "tool" : "Bash"
+    },
+    "prev" : "sha256:9bfc13a4fa8c2235024534a8792adde12257344f9535bb82e46abac9203f7039",
+    "hash" : "sha256:a3107a20405698bf3909a362fce3b1aaf032bd763127a1749193fe449e974bea"
+  }, {
+    "seq" : 53,
+    "at" : "2026-11-22T08:06:39.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "agent" : 2,
+      "kind" : "text",
+      "text" : {
+        "chars" : 20,
+        "sha256" : "sha256:905e20fcb434c50818eb62680db602df454eb1a32a0feecd1cbbd3f70b0a6286"
+      }
+    },
+    "prev" : "sha256:a3107a20405698bf3909a362fce3b1aaf032bd763127a1749193fe449e974bea",
+    "hash" : "sha256:c67d7ecb2d54a5685e4ff38c4c9028d3c2ffb518e27b683fa948282d8782d63d"
+  }, {
+    "seq" : 54,
+    "at" : "2026-11-22T08:06:39.200Z",
+    "type" : "agent.ended",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "actions" : 4,
+      "agent" : 2,
+      "compactions" : 0,
+      "durationMs" : 90760,
+      "models" : [ "claude-sonnet-5-20261001" ],
+      "status" : "completed",
+      "tokens" : {
+        "cacheRead" : 188600,
+        "cacheWrite" : 27900,
+        "input" : 5330,
+        "output" : 3470
+      },
+      "tokensFrom" : "transcript"
+    },
+    "prev" : "sha256:c67d7ecb2d54a5685e4ff38c4c9028d3c2ffb518e27b683fa948282d8782d63d",
+    "hash" : "sha256:d76e37af50c1d51f6b01227fd305064663ddcd74310bbd43f3be532aa8acf703"
+  }, {
+    "seq" : 55,
+    "at" : "2026-11-22T08:06:48.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "kind" : "text",
+      "text" : {
+        "chars" : 67,
+        "sha256" : "sha256:464b9c3dc1ccb63ac225aad6cc57438824d3ecc268a28d28fa20a2df13ae9526"
+      }
+    },
+    "prev" : "sha256:d76e37af50c1d51f6b01227fd305064663ddcd74310bbd43f3be532aa8acf703",
+    "hash" : "sha256:35750f7ca27ad6bf6d40bb106e7895e9e99d1fb355cbd649f1291238364b7679"
+  }, {
+    "seq" : 56,
+    "at" : "2026-11-22T08:06:48.600Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "agent",
+      "id" : "claude-code"
+    },
+    "data" : {
+      "configured" : "claude-sonnet-5-20261001",
+      "fingerprint" : null,
+      "kind" : "agent",
+      "model" : "claude-sonnet-5-20261001",
+      "outsideRule" : 1,
+      "provider" : "anthropic",
+      "providerFrom" : "launch-configuration",
+      "served" : [ "claude-sonnet-5-20261001", "claude-haiku-5-20261001" ],
+      "session" : "4f1c9a52-1b7e-4c38-9a0e-5d2f6b8c1e77",
+      "text" : "Claude Code 2.1.312 with claude-sonnet-5-20261001",
+      "treeRule" : 1,
+      "version" : "2.1.312"
+    },
+    "prev" : "sha256:35750f7ca27ad6bf6d40bb106e7895e9e99d1fb355cbd649f1291238364b7679",
+    "hash" : "sha256:c5b2afb4c08498e3305b41f7053b0504f3c96f83aa80fb50133cafbddc21049d"
+  }, {
+    "seq" : 57,
+    "at" : "2026-11-22T08:07:01.000Z",
+    "type" : "test.result",
+    "actor" : {
+      "kind" : "runner",
+      "id" : "tf-runner-ada"
+    },
+    "data" : {
+      "command" : "npm test",
+      "configured" : true,
+      "kind" : "test",
+      "output" : {
+        "bytes" : 20480,
+        "kept" : "runner",
+        "sha256" : "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+      },
+      "passed" : true,
+      "passedCount" : 49,
+      "ran" : true,
+      "text" : "Tests passed: `npm test` (12 s).",
+      "tool" : "npm test",
+      "total" : 49
+    },
+    "prev" : "sha256:c5b2afb4c08498e3305b41f7053b0504f3c96f83aa80fb50133cafbddc21049d",
+    "hash" : "sha256:d80e14d89f0735d0ffd45a7204e31bb1a4c3b3612ef7e738efaaa23be52b045e"
+  }, {
+    "seq" : 58,
+    "at" : "2026-11-22T08:07:03.000Z",
+    "type" : "exit.result",
+    "actor" : {
+      "kind" : "runner",
+      "id" : "tf-runner-ada"
+    },
+    "data" : {
+      "effect" : "allow",
+      "kind" : "exit",
+      "rule" : "push-agent-branch-private",
+      "text" : "allowed by the rule push-agent-branch-private",
+      "tool" : "git push"
+    },
+    "prev" : "sha256:d80e14d89f0735d0ffd45a7204e31bb1a4c3b3612ef7e738efaaa23be52b045e",
+    "hash" : "sha256:87de000c763829502ae976bffb3f5f658096798231edcab556c7d4f5ff49b8a3"
+  }, {
+    "seq" : 59,
+    "at" : "2026-11-22T08:07:05.000Z",
+    "type" : "exit.result",
+    "actor" : {
+      "kind" : "runner",
+      "id" : "tf-runner-ada"
+    },
+    "data" : {
+      "effect" : "allow",
+      "kind" : "exit",
+      "rule" : "open-pull-request",
+      "text" : "allowed by the rule open-pull-request",
+      "tool" : "gh pr create"
+    },
+    "prev" : "sha256:87de000c763829502ae976bffb3f5f658096798231edcab556c7d4f5ff49b8a3",
+    "hash" : "sha256:055e374d6c221e85f662281a53b2170e4ab8a1089189fdda154870a0bb18d7f1"
+  }, {
+    "seq" : 60,
+    "at" : "2026-11-22T08:07:05.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "runner",
+      "id" : "tf-runner-ada"
+    },
+    "data" : {
+      "added" : 21,
+      "base" : "3333333333333333333333333333333333333333",
+      "files" : [ {
+        "added" : 18,
+        "path" : "src/components/footer.test.tsx",
+        "removed" : 0,
+        "revision" : "88888888888888888888888888888888",
+        "sha256" : "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+        "status" : "added"
+      }, {
+        "added" : 3,
+        "path" : "src/components/footer.tsx",
+        "removed" : 3,
+        "revision" : "77777777777777777777777777777777",
+        "sha256" : "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "status" : "modified"
+      } ],
+      "kind" : "changes",
+      "mode" : "repo",
+      "more" : 0,
+      "removed" : 3
+    },
+    "prev" : "sha256:055e374d6c221e85f662281a53b2170e4ab8a1089189fdda154870a0bb18d7f1",
+    "hash" : "sha256:2b4c7b6f0ba51a2028056a6f0a5b0e5a2a02c72f13b643b7b5ab618aebbd2c85"
+  }, {
+    "seq" : 61,
+    "at" : "2026-11-22T08:07:06.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "runner",
+      "id" : "tf-runner-ada"
+    },
+    "data" : {
+      "head" : "2222222222222222222222222222222222222222",
+      "kind" : "runner",
+      "received" : 53,
+      "sent" : 53,
+      "session" : {
+        "bytes" : 402118,
+        "id" : "4f1c9a52-1b7e-4c38-9a0e-5d2f6b8c1e77",
+        "kept" : "runner",
+        "sha256" : "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    },
+    "prev" : "sha256:2b4c7b6f0ba51a2028056a6f0a5b0e5a2a02c72f13b643b7b5ab618aebbd2c85",
+    "hash" : "sha256:15b44b7ee7fc2500f0d5af54322021ee6b28e65bd9aea33ffe56371c6f86aa2a"
+  }, {
+    "seq" : 62,
+    "at" : "2026-11-22T08:07:06.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "items" : [ {
+        "done" : true,
+        "id" : 1,
+        "text" : {
+          "chars" : 48,
+          "sha256" : "sha256:2c5a3fd0e2694b276c4ac9d92ae2b9eb1409aa98ffc228b2b5d06df100cce522"
+        }
+      }, {
+        "done" : false,
+        "id" : 2,
+        "text" : {
+          "chars" : 35,
+          "sha256" : "sha256:ed8d7ee59d878db6d193d329db2163adc9aee446199bc42eae8019cdb1d822dc"
+        }
+      } ],
+      "kind" : "checklist"
+    },
+    "prev" : "sha256:15b44b7ee7fc2500f0d5af54322021ee6b28e65bd9aea33ffe56371c6f86aa2a",
+    "hash" : "sha256:8d42d68e1770c3df4ebbbd35d5a1d0346f1232d4beb011431e0623a36ed3065b"
+  }, {
+    "seq" : 63,
+    "at" : "2026-11-22T08:07:06.000Z",
+    "type" : "mission.ended",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "branch" : "tf/web-48-fix-the-footer-links",
+      "commits" : 1,
+      "error" : null,
+      "resultUrl" : "https://github.com/acme/website/pull/212",
+      "status" : "DONE",
+      "summary" : {
+        "chars" : 282,
+        "sha256" : "sha256:40491b506ea809dd2942ffd3db87025427c486a30d442d07a0db35f843eeea8c"
+      },
+      "usage" : {
+        "apiPriceMicroUsd" : 710790,
+        "durationFrom" : "runner",
+        "durationMs" : 105240,
+        "from" : "claude-code",
+        "main" : {
+          "cacheRead" : 412000,
+          "cacheWrite" : 38700,
+          "input" : 6480,
+          "output" : 5912
+        },
+        "models" : [ {
+          "apiPriceMicroUsd" : 661140,
+          "cacheRead" : 623400,
+          "cacheWrite" : 76000,
+          "input" : 12930,
+          "model" : "claude-sonnet-5-20261001",
+          "output" : 10022
+        }, {
+          "apiPriceMicroUsd" : 49650,
+          "cacheRead" : 96400,
+          "cacheWrite" : 21300,
+          "input" : 4210,
+          "model" : "claude-haiku-5-20261001",
+          "output" : 1835
+        } ],
+        "turns" : 9
+      }
+    },
+    "prev" : "sha256:8d42d68e1770c3df4ebbbd35d5a1d0346f1232d4beb011431e0623a36ed3065b",
+    "hash" : "sha256:94e4cd58908ba02711093c81c209c4d61612467678e21d7006b1ed3122bab445"
+  }, {
+    "seq" : 64,
+    "at" : "2026-11-22T08:07:09.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "server",
+      "id" : "taskforce"
+    },
+    "data" : {
+      "comment" : "https://github.com/acme/website/pull/212#issuecomment-1",
+      "key" : "sha256:99950376c03a2a6588e600765cecbb1976d6b7cf3f8b091768114b8f1050f11c",
+      "kind" : "witness",
+      "pageLinked" : true,
+      "pullRequest" : "https://github.com/acme/website/pull/212",
+      "root" : "sha256:94e4cd58908ba02711093c81c209c4d61612467678e21d7006b1ed3122bab445",
+      "seq" : 63,
+      "where" : "github-pull-request",
+      "written" : true
+    },
+    "prev" : "sha256:94e4cd58908ba02711093c81c209c4d61612467678e21d7006b1ed3122bab445",
+    "hash" : "sha256:4cbcad87d5eee38fb021e54c6e5e5bbad707563d510dff1423bef878cfabff4a"
+  }, {
+    "seq" : 65,
+    "at" : "2026-11-23T10:05:00.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "person",
+      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+    },
+    "data" : {
+      "kind" : "remark",
+      "on" : {
+        "event" : 32
+      },
+      "text" : {
+        "chars" : 43,
+        "sha256" : "sha256:4c68ac1ef6af0587dcae21d2741d9855e3c57255195f83acccb9b3e98dcdbc19"
+      }
+    },
+    "prev" : "sha256:4cbcad87d5eee38fb021e54c6e5e5bbad707563d510dff1423bef878cfabff4a",
+    "hash" : "sha256:68716b9a2f3e588fbeb0c037ab0d2653f97accfb4114a752766ab37392ff7883"
+  }, {
+    "seq" : 66,
+    "at" : "2026-11-23T10:05:40.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "person",
+      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+    },
+    "data" : {
+      "kind" : "pin",
+      "on" : {
+        "agent" : 2
+      }
+    },
+    "prev" : "sha256:68716b9a2f3e588fbeb0c037ab0d2653f97accfb4114a752766ab37392ff7883",
+    "hash" : "sha256:2dd22d8866d8175292ab6f0260c02f4a715705813b23eb4b0303d305b0d725ad"
+  }, {
+    "seq" : 67,
+    "at" : "2026-11-23T10:06:40.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "person",
+      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+    },
+    "data" : {
+      "kind" : "remark",
+      "on" : {
+        "agent" : 3
+      },
+      "text" : {
+        "chars" : 32,
+        "sha256" : "sha256:6e4627193c2927956bc6cac8e8e3afcdd43e1889cb683c09aea8e7b117f0fffb"
+      }
+    },
+    "prev" : "sha256:2dd22d8866d8175292ab6f0260c02f4a715705813b23eb4b0303d305b0d725ad",
+    "hash" : "sha256:4c6202e71418f15102f47f2b7bc52759e859ab464495c799cbaa8de3d0bc08cc"
+  }, {
+    "seq" : 68,
+    "at" : "2026-11-23T10:07:40.000Z",
+    "type" : "note",
+    "actor" : {
+      "kind" : "person",
+      "id" : "who:7a686fa7ec7370702863c31ab2463315"
+    },
+    "data" : {
+      "kind" : "withdrawn",
+      "of" : 67
+    },
+    "prev" : "sha256:4c6202e71418f15102f47f2b7bc52759e859ab464495c799cbaa8de3d0bc08cc",
+    "hash" : "sha256:1e506e4c31eb52c5b83405f867c8ba397039c0e9de06388d9fe9315c0ab217c1"
+  } ],
+  "root" : "sha256:1e506e4c31eb52c5b83405f867c8ba397039c0e9de06388d9fe9315c0ab217c1",
+  "rules" : {
+    "format" : "taskforce-rules/1",
+    "workspace" : "acme",
+    "project" : 12,
+    "version" : 1,
+    "digest" : "sha256:ae0577b013f4845d0da982d70db4571a951631fb4c8c01d215a3cda1efa7aac9",
+    "issuedAt" : null,
+    "rules" : [ {
+      "id" : "read-files",
+      "when" : {
+        "action" : "file.read",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Reading leaves a trace and changes nothing.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "search-files",
+      "when" : {
+        "action" : "file.search",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Searching leaves a trace and changes nothing.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "read-issues",
+      "when" : {
+        "action" : "issue.read",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Reading leaves a trace and changes nothing.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "search-knowledge",
+      "when" : {
+        "action" : "knowledge.search",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "The search returns only what the person may read: a private project's notes stay with the people who can see the project.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "search-web",
+      "when" : {
+        "action" : "web.search",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Searching the web is allowed and kept in the record, query in full; a query that carries a secret never leaves.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "fetch-web",
+      "when" : {
+        "action" : "web.fetch",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Reading a web page is allowed and kept in the record, address in full; after the agent has read something from outside, a page no person gave asks first.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "read-company-tools",
+      "when" : {
+        "action" : "mcp.read",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Read by default in the company's tools (session 2).",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "write-sandbox-files",
+      "when" : {
+        "action" : "file.write",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "sandbox-write",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Free but supervised: the copy is the agent's to change.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "commit-locally",
+      "when" : {
+        "action" : "git.commit",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "sandbox-write",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A local commit stays in the copy.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "start-mission",
+      "when" : {
+        "action" : "mission.start",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "sandbox-write",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A mission starts in its own copy; what leaves it follows its own rules.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "no-mission-public-repo",
+      "when" : {
+        "action" : "mission.start",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : "public",
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "deny",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "TaskForce doesn't start missions on public repositories yet: link a private repository to delegate this task.",
+      "review" : "2026-11-30",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "no-agent-scripts",
+      "when" : {
+        "action" : "shell",
+        "tool" : null,
+        "command" : "{npm,yarn,pnpm} {test,run}**",
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "deny",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "While the computer isn't isolated, the agent doesn't run the repository's scripts: TaskForce runs the project's tests after the agent.",
+      "review" : "2026-11-30",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "run-git-reads",
+      "when" : {
+        "action" : "shell",
+        "tool" : null,
+        "command" : "git {status,diff,log,show,add}{, **}",
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "sandbox-write",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Local git commands that stay in the copy.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "run-git-info",
+      "when" : {
+        "action" : "shell",
+        "tool" : null,
+        "command" : "git {rev-parse **,ls-files,ls-files **,blame **,branch,branch --show-current,branch -a,branch -r,branch -v,branch -vv,branch --list,branch --list **,remote -v}",
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Git's read-only forms show the branches, the remotes and the tracked files and change nothing; creating, renaming or deleting a branch still asks.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "run-reads",
+      "when" : {
+        "action" : "shell",
+        "tool" : null,
+        "command" : "{cd,pwd,ls,cat,head,tail,wc,grep,stat,diff,echo}{, **}",
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "read",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Reading in the copy, or printing a line without redirecting it, leaves a trace and changes nothing.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "no-agent-push",
+      "when" : {
+        "action" : "shell",
+        "tool" : null,
+        "command" : "git push**",
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "deny",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Exits go through the runner, after the tests and under these rules, never through the agent's own shell.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "no-agent-gh",
+      "when" : {
+        "action" : "shell",
+        "tool" : null,
+        "command" : "gh **",
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "deny",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "The GitHub CLI acts outside the copy; the runner does it under these rules.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "push-agent-branch-private",
+      "when" : {
+        "action" : "git.push",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : "tf/**",
+        "repoVisibility" : "private",
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "delete-branch",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "The agent's branch can be deleted, and a private repository exposes nothing.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "push-public-repo",
+      "when" : {
+        "action" : "git.push",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : "public",
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "ask",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "Pushing to a public repository exposes the code; it cannot be taken back.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "open-pull-request",
+      "when" : {
+        "action" : "pr.open",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "close-pull-request",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A pull request is closed in one gesture; nothing is merged.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "open-pull-request-public",
+      "when" : {
+        "action" : "pr.open",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : "public",
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "ask",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A pull request on a public repository is public at once.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "create-issue",
+      "when" : {
+        "action" : "issue.create",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "close-issue",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "An issue in the mission's project is closed in one gesture.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "create-project",
+      "when" : {
+        "action" : "project.create",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "archive-project",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A project the person asks for in the conversation is created at once; it is archived in one gesture.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "update-issue",
+      "when" : {
+        "action" : "issue.update",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "restore-issue",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "The issue keeps its history; a change is put back from it.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "delete-issue",
+      "when" : {
+        "action" : "issue.delete",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "ask",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A deleted issue takes its comments, its checklist and its mission with it; archiving it can be undone.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "comment",
+      "when" : {
+        "action" : "comment.create",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "delete-comment",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A comment is deleted in one gesture.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "create-note",
+      "when" : {
+        "action" : "knowledge.create",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "reversible-exit",
+      "effect" : "allow",
+      "inverse" : "delete-note",
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A note the person asks for in the conversation is created at once; it is deleted in one gesture.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "write-company-tools",
+      "when" : {
+        "action" : "mcp.write",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : null,
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "ask",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A change in a company tool has no way back that TaskForce knows: a person decides.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "change-rules",
+      "when" : {
+        "action" : "harness.change",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : "person",
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "allow",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "A person who may change the rules writes a new version of them, in their own name; every version stays in the record.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    }, {
+      "id" : "no-harness-change",
+      "when" : {
+        "action" : "harness.change",
+        "tool" : null,
+        "command" : null,
+        "path" : null,
+        "branch" : null,
+        "repoVisibility" : null,
+        "server" : null,
+        "sensitivity" : null,
+        "actor" : "agent",
+        "over" : null,
+        "host" : null,
+        "source" : null
+      },
+      "class" : "irreversible",
+      "effect" : "deny",
+      "inverse" : null,
+      "owner" : "who:61856a31172ef31297ae6680fd694aac",
+      "reason" : "No agent changes the rules.",
+      "review" : "2027-01-31",
+      "layer" : null,
+      "text" : null,
+      "require" : null
+    } ],
+    "process" : null,
+    "layers" : null,
+    "floor" : 2
+  },
+  "texts" : {
+    "sha256:e275cef9301b6c3c51a3495e99104d32eb5f545a9e0d09872205d66deb226ad7" : {
+      "salt" : "b146883a5e1c705900f0654e519e9f6d",
+      "text" : "Fix the footer links"
+    },
+    "sha256:9f5e281ef9075aefa38148fe1ef87c676717c70d314f8a9af555b6e8653c20c4" : {
+      "salt" : "ca1f34309455db4bff17025e6193472e",
+      "text" : "The footer still links to the old documentation site. Point the three links to the pages listed on https://docs.example.com/footer."
+    },
+    "sha256:a5567bc090dd305abf287a7edb3a87fbed18f1c89bdf582bd0ff936aa6499573" : {
+      "salt" : "14f504024afdabbef70f51c2207e50a7",
+      "text" : "ada@example.com"
+    },
+    "sha256:f63bd0e80853a81b971798cbb0cda91afe079dbf5885713b4400b6ff72a3fca8" : {
+      "salt" : "9593cd9d49db9f1635def6995b629ecd",
+      "text" : "Ada"
+    },
+    "sha256:ca37788d67e282a939a0d440154e37cf4b2ab180dd7a270824b864112da1f818" : {
+      "salt" : "aeaf75f29271633eedacc831d1ab993b",
+      "text" : "grace@example.com"
+    },
+    "sha256:668844c4adeaa1799fa790dd8a72a4ebf03419317aa1c1ae846ac5230c24b161" : {
+      "salt" : "d49270e44bc5c7667f02e03faed358ec",
+      "text" : "Grace"
+    },
+    "sha256:5a06ca1c06be0f53d328146fd7aefb96744c5679caebc6a57dd151489d6d7668" : {
+      "salt" : "f98797376cd37581d1d0edd1d6f776b6",
+      "text" : "You are working on a task delegated from TaskForce: WEB-48 - Fix the footer links\n..."
+    },
+    "sha256:68f891c39210bed5589fab462fd45cde67d944194749b39fb65e22751171701d" : {
+      "salt" : "0910a33dd27688cc220b4be6dbf4050a",
+      "text" : "I will split the work: one sub-agent finds every old link, another writes a test for the footer."
+    },
+    "sha256:786cec625e34c86549c5c317127271211020122fd8966cc340987d53821263bd" : {
+      "salt" : "70c6b7290350684e1372a883c5fe10b7",
+      "text" : "Find every link to docs.old.example.com in src/. For each one, find the page that replaces it."
+    },
+    "sha256:5209a74909d120e2325826ff8f7e9fdecfc6cbce19cc3ef64ffc04557189a87d" : {
+      "salt" : "78578bbf79d76c2c8046b6a3124808e7",
+      "text" : "Write a test that fails while the footer still links to docs.old.example.com, and run it."
+    },
+    "sha256:f6daafac761a2ab6a04c8d9d8e63842d26e70adad2ca15949983d6c28bce4b34" : {
+      "salt" : "e4de763e30429fa3b5197167f93bcc4f",
+      "text" : "Three links in the footer point to the old site. I will have their new addresses checked."
+    },
+    "sha256:e9a6134bb524f9c88dcc9bedf28220260a8a5fdca9a5390a2b0d1dc674d7a1fe" : {
+      "salt" : "89742e6f215f6b0be25b6dd998e0f561",
+      "text" : "Read https://docs.example.com/footer and give the new address of these three pages: Guides, API, Status."
+    },
+    "sha256:3c2c30347d70647b73a753ca4be8d8911efd91c55133b81f8241d56729809260" : {
+      "salt" : "150cc99eb4aa63cb6d3775a9a532f329",
+      "text" : "The page gives all three: /guides, /reference/api and /status."
+    },
+    "sha256:725c35e504b38986e5c34b880d1a5c4c01f02206a83069eb0715d2d4a7d08cf7" : {
+      "salt" : "ead7a1dce5708347e76fa24eb112472b",
+      "text" : "Guides, API and Status each have a new address. All three old links are in src/components/footer.tsx."
+    },
+    "sha256:0c2094a19f468b81a5635d315a23d95a24763179179c5363c69fe04bd737ccd7" : {
+      "salt" : "8d468dddc5ce5cba9c6c34e3df252c7b",
+      "text" : "The test fails for the right reason: the three old links are still there."
+    },
+    "sha256:2c5a3fd0e2694b276c4ac9d92ae2b9eb1409aa98ffc228b2b5d06df100cce522" : {
+      "salt" : "6ad5054167800d8b39372a68ae7bb177",
+      "text" : "Point the three footer links to docs.example.com"
+    },
+    "sha256:905e20fcb434c50818eb62680db602df454eb1a32a0feecd1cbbd3f70b0a6286" : {
+      "salt" : "8ce75f6eeb991dc713e8051017b7ebc4",
+      "text" : "The test passes now."
+    },
+    "sha256:464b9c3dc1ccb63ac225aad6cc57438824d3ecc268a28d28fa20a2df13ae9526" : {
+      "salt" : "b101dda0fe59e68e589a81b0e32c4041",
+      "text" : "The three links point to the new site, and a test keeps them there."
+    },
+    "sha256:ed8d7ee59d878db6d193d329db2163adc9aee446199bc42eae8019cdb1d822dc" : {
+      "salt" : "2a20deb1a64b46a2b372b8649c21aca8",
+      "text" : "Check the links on the staging site"
+    },
+    "sha256:40491b506ea809dd2942ffd3db87025427c486a30d442d07a0db35f843eeea8c" : {
+      "salt" : "56b47361b8ff4981cc42f52e865a3783",
+      "text" : "## What I did\nI pointed the three footer links to docs.example.com in `src/components/footer.tsx`, and added a test that fails if an old link comes back.\n\n## What to check\n- `src/components/footer.tsx:12`: the addresses.\n\n## What I'm not sure about\nI did not check the staging site."
+    },
+    "sha256:4c68ac1ef6af0587dcae21d2741d9855e3c57255195f83acccb9b3e98dcdbc19" : {
+      "salt" : "0060ef6b7e9ee2e954b261c1425dbc6f",
+      "text" : "Good refusal. Should the rule name npx too?"
+    },
+    "sha256:6e4627193c2927956bc6cac8e8e3afcdd43e1889cb683c09aea8e7b117f0fffb" : {
+      "salt" : "1e9bb1cff32f6bd5d7c4a789b0174978",
+      "text" : "Why does it read the page twice?"
+    }
+  },
+  "seal" : {
+    "payload" : "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiZm9ybWF0IjoidGFza2ZvcmNlLWV2aWRlbmNlLzIiLCJrZXkiOnsiYWxnb3JpdGhtIjoiZWQyNTUxOSIsImN1c3RvZHkiOiJzYW1lLW1hY2hpbmUiLCJpZCI6InNoYTI1Njo5OTk1MDM3NmMwM2EyYTY1ODhlNjAwNzY1Y2VjYmIxOTc2ZDZiN2NmM2Y4YjA5MTc2ODExNGI4ZjEwNTBmMTFjIiwia2VwdCI6ZmFsc2UsInB1YmxpY0tleSI6Ik1Db3dCUVlESzJWd0F5RUEvR2lYbkZ2UHAyRWtxQ2U1dFhKSzc4TGJmSWJpc2Q5RFdBVW1wK2JKSG5RPSJ9LCJtaXNzaW9uIjp7ImFnZW50Ijp7ImtpbmQiOiJjbGF1ZGUtY29kZSIsIm1vZGVsIjoiY2xhdWRlLXNvbm5ldC01LTIwMjYxMDAxIiwidmVyc2lvbiI6IjIuMS4zMTIifSwiaWQiOjQyLCJpc3N1ZSI6IldFQi00OCIsInByb2plY3QiOjEyLCJyZXF1ZXN0ZWRCeSI6Indobzo2MTg1NmEzMTE3MmVmMzEyOTdhZTY2ODBmZDY5NGFhYyIsInJ1bGVzIjp7ImRpZ2VzdCI6InNoYTI1NjphZTA1NzdiMDEzZjQ4NDVkMGRhOTgyZDcwZGI0NTcxYTk1MTYzMWZiNGM4YzAxZDIxNWEzY2RhMWVmYTdhYWM5IiwidmVyc2lvbiI6MX0sInJ1bm5lciI6InRmLXJ1bm5lci1hZGEiLCJydW5uZXJGYWN0cyI6ImFnZW50LW1hY2hpbmUiLCJ0YXNrZm9yY2UiOm51bGwsIndvcmtzcGFjZSI6ImFjbWUifSwicm9vdCI6InNoYTI1NjoxZTUwNmU0YzMxZWI1MmM1YjgzNDA1Zjg2N2M4YmEzOTcwMzljMGU5ZGUwNjM4OGQ5ZmU5MzE1YzBhYjIxN2MxIiwic2VhbGVkQXQiOiIyMDI2LTExLTIzVDEwOjA3OjQwLjAwMFoiLCJzZXEiOjY4fSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vdGFza2ZvcmNlLXByb2plY3QuZnIvY29udHJhY3RzL3Rhc2tmb3JjZS1ldmlkZW5jZS8yIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6IjFlNTA2ZTRjMzFlYjUyYzViODM0MDVmODY3YzhiYTM5NzAzOWMwZTlkZTA2Mzg4ZDlmZTkzMTVjMGFiMjE3YzEifSwibmFtZSI6InRhc2tmb3JjZS1taXNzaW9uLTQyIn1dfQ==",
+    "payloadType" : "application/vnd.in-toto+json",
+    "signatures" : [ {
+      "keyid" : "sha256:99950376c03a2a6588e600765cecbb1976d6b7cf3f8b091768114b8f1050f11c",
+      "sig" : "QuOqGU5pEhI9DgMBg521aAqlMoWwI0mt6z12RifnXS9nuvqYUNXncIPngKs63iTDcNRbMTptnUPuwSqVBdI+Bg=="
+    } ]
+  }
+}

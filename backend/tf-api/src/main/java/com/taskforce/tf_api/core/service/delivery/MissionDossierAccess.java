@@ -184,6 +184,11 @@ public class MissionDossierAccess {
         return dossier.getDelegatedBy() != null && Objects.equals(dossier.getDelegatedBy().getId(), userId);
     }
 
+    /** Un responsable de l'espace du dossier (propriétaire, administrateur) ? */
+    boolean manages(MissionDossier dossier, Long userId) {
+        return manager(dossier, userId);
+    }
+
     private boolean manager(MissionDossier dossier, Long userId) {
         return members.findByWorkspaceIdAndUserId(dossier.getWorkspace().getId(), userId)
             .map(m -> m.getRole() == WorkspaceRole.OWNER || m.getRole() == WorkspaceRole.ADMIN)

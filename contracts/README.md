@@ -7,7 +7,7 @@ cases.
 | Contract | Files | Read by | Proved by |
 | --- | --- | --- | --- |
 | Rules bundle, `taskforce-rules/1` | `rules/taskforce-rules-1.schema.json`, `rules/default.rules.json` | the server publishes it and judges its own tools with it, the runner applies it to the agent's actions | `rules/cases.json`: the same actions must get the same decision, and the same bundle the same digest, on both sides |
-| Evidence file, `taskforce-evidence/1` and `/2` | `evidence/taskforce-evidence-1.schema.json`, `evidence/taskforce-evidence-2.schema.json`, an example of each (`evidence/example-mission.json`, `evidence/example-mission-2.json`) | the server writes the chain, anyone can check an export | `evidence/chain-cases.json`: the same events must give the same hashes on both sides |
+| Evidence file, `taskforce-evidence/1` and `/2` | `evidence/taskforce-evidence-1.schema.json`, `evidence/taskforce-evidence-2.schema.json`, an example of each (`evidence/example-mission.json`, `evidence/example-mission-2.json`), and one with sub-agents and notes (`evidence/example-mission-tree.json`) | the server writes the chain, anyone can check an export | `evidence/chain-cases.json`: the same events must give the same hashes on both sides |
 | Agent adapter | `agent/adapter.md` | the runner, one adapter per agent | the adapter tests in `taskforce-runner` |
 | Mission step, `taskforce-mission-steps/1` | `mission-steps/cases.json` | the server gives the step of each mission to the workflow view (`MissionSteps`), the screen draws the steps of one mission (`frontend/lib/delivery/mission-sequence.ts`) | the same cases: the same status, timeline and requests must give the same step on both sides |
 | Process, `taskforce-process/1` | `process/README.md` (the BPMN 2.0 subset, the `tf:` extension), `process/taskforce-process-1.xsd`, `process/integrate-a-module.bpmn` | the server exports and imports it; any BPMN modeler opens it | `ProcessContractTest` (the XSD, the round trip, the subset frozen on E20) and `frontend/lib/process/bpmn-moddle.test.ts` (bpmn-moddle reads and rewrites it) |
@@ -287,6 +287,78 @@ that reads only the first format answers `Not a TaskForce evidence file (taskfor
 judges a record of floor 2 with floor 1, so it never passes one wrongly. A record made with a version of TaskForce is
 checked with that version or a newer one.
 
+### The work tree
+
+A record can say which sub-agent did what, so that the work reads as a tree: the main agent, the sub-agents it launched,
+those they launched. It does when its `note` of kind `agent` carries `treeRule` (1 today): in such a record an action
+without `agent` is the main agent's; in any other record, it only means that the record does not say. The runner sends all
+of this only to a server that says it keeps it (`keepsWorkTree` in the claim). `evidence/example-mission-tree.json` is a
+whole mission: two sub-agents at the same time, one of which launches a third, a request to a person, a refusal, a test
+that fails then passes, and notes written the day after.
+
+**Where each event belongs.** Two numbers of TaskForce's own, never Claude Code's ids:
+
+| Field | Means | Carried by |
+| --- | --- | --- |
+| `agent` | The sub-agent, numbered in the order of the launches: 1, 2, 3. Absent for the main agent. | `action.requested`, `action.decided`, `action.result`, and the `note` of kind `text` |
+| `call` | One tool call. The same number on its request, its decision, the request TaskForce opens to a person, and its result. | `action.requested`, `action.decided`, `action.result`, `agent.started` |
+
+A person's answer (`human.decision`) is tied to its request by `approval`, and that request carries `call`. Tie events by
+these numbers, never by their place: a person can answer long after, while the agents go on. A request the runner itself
+opens (run the tests, push) belongs to no tool call: it has an `approval` and no `call`.
+
+**What came of a call.** An `action.result` with `call`: `done` (it returned, without an error: `ok`, `tool`, no text),
+`error` (what the agent received), `read` (a reading of the web), and `output` (when the output of a command that left the
+copy counts as received: a mark, not an end). `durationMs` is the time the tool ran, as Claude Code gives it, without the
+wait for a person; absent when it did not give it. A call with no result has none in the record: refused, still running
+when the mission ended, or not seen. The same `input` judged again is the same action done again.
+
+**`agent.started`** (actor `agent`): `agent`, `parent` (the sub-agent that launched it, absent for the main agent), `call`
+(the call that launched it), `name` (the words the agent gave it, `nameFrom: "agent"`), `agentType`, `modelAsked` (absent
+when the agent asked for none), `background` (true when the one that launched it goes on meanwhile), and `brief`, what it
+was told: a text kept beside the chain, `{ sha256, chars }`, that can be erased.
+
+**`agent.ended`** (actor `agent`): `agent`, `status` (`completed`, `failed`, `stopped`: what Claude Code says, never that the
+work is right), `text` (why it failed), `durationMs`, `actions` (the tool calls Claude Code counts), `tokens` (`input`,
+`output`, `cacheRead`, `cacheWrite`), `tokensFrom` (`transcript`, or `stream`, which does not give `output`), `models` (those
+its answers named) and `compactions` (how many times its conversation was summed up). A sub-agent without `agent.ended`:
+Claude Code did not say how it ended. More `actions` than calls in the record: it worked without showing all of them, and
+that is what to say, never that it did nothing.
+
+**`mission.ended.usage`**: what the whole mission used, as Claude Code announces it (`from: "claude-code"`): TaskForce does
+not measure it. `turns` and `main` (its tokens) are the main agent's alone; `models` is everything, sub-agents included, one line
+per model; `durationMs` is how long Claude Code ran, by the runner's clock (`durationFrom: "runner"`). `apiPriceMicroUsd`, in
+millionths of a dollar, is what these tokens would cost at the price of the API. It is not a bill, and with a subscription
+nobody pays it: name it so. The main agent and its sub-agents can add up to less than `models`: Claude Code's own
+requests, such as summing up a conversation, belong to none of them. `includesEarlier: true`: the session was resumed, and
+these numbers also count the mission before.
+
+**A number that is missing is unknown, never zero**, and every number of this section comes from the agent's computer.
+
+After `mission.ended`, events still come: a late answer and its push, the witness, notes. They belong to the mission, not to
+a sub-agent: they have no `agent`.
+
+The verifier fails a record whose tree contradicts itself: an `agent` or a `parent` never launched, a sub-agent launched or
+ended twice, one that ends before it starts, a `call` used by two agents or two tools, a result whose `call` was neither
+requested nor decided, a call that launches two sub-agents. When the record says events are missing (a `gap`), what may be in
+the gap is said, not failed. Sums that differ are never a fault.
+
+### Notes and pins
+
+Whoever can read a record can note it. Each gesture is a `note` added to the end of the chain, whose actor is the person, by
+their opaque id, and it works on a record of either format:
+
+- `{ kind: "remark", on, text }`: a note. `text` is kept beside the chain, `{ sha256, chars }`, and can be erased.
+- `{ kind: "pin", on }`: a pin, without text. Every reader of the record sees it.
+- `{ kind: "withdrawn", of }`: the note or pin at event `of` is withdrawn, by its author or by an owner or admin of the
+  workspace. What it said stays in the record.
+
+`on` is `{ event: <seq> }` or `{ agent: <number> }`. A record takes 200 notes and pins at most, withdrawn ones included.
+
+A note never touches what is written. The chain only grows: the seal of the end of the mission stays true for the event it
+names, and a new seal, dated the day of the note, covers the chain with it. The verifier fails a note on an event or a sub-agent that is not there, a withdrawal of something else than a note or a pin, a second
+withdrawal, and any of the three that a person did not write.
+
 ### Gaps and the cap
 
 The runner numbers its events (`n`: 1, 2, 3...) and sends a batch again until it gets through. The server keeps the
@@ -299,7 +371,7 @@ A dossier keeps 10,000 events of what the mission gives rise to: what comes from
 becomes a `limit.reached` written by the server (`max`, `stopped`), and TaskForce stops the mission, so that nothing
 goes on without being written. A reserve of 1,000 more keeps only what the server and people write, and nothing else:
 `mission.ended`, the people's gestures (`human.decision`), the `limit.reached` itself, the notes of kind `person`,
-`checklist`, `witness`, `erased` and `late-seal`, and the `gap` of a lost runner. A text is kept beside the chain only
+`checklist`, `witness`, `erased`, `late-seal`, `remark`, `pin` and `withdrawn`, and the `gap` of a lost runner. A text is kept beside the chain only
 with the event that names it: an event the cap drops leaves none.
 
 A fact longer than 4,000 characters (a long command) arrives cut, its end replaced by `[TaskForce cut this text here:

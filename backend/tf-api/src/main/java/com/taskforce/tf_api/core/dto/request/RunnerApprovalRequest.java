@@ -61,14 +61,24 @@ public record RunnerApprovalRequest(
      * se demande seule, et la carte le dit.
      */
     @Positive @Max(1_000_000)
-    Integer unshownCommits
+    Integer unshownCommits,
+    /** L'appel d'outil que la personne accorde, et le sous-agent qui l'a fait ; absent quand TaskForce demande lui-même. */
+    @Valid
+    RunnerEventsRequest.Work work
 ) {
+
+    /** Une demande sans sa place dans l'arbre du travail : celle de TaskForce, ou d'un runner plus ancien. */
+    public RunnerApprovalRequest(String tool, String summary, String askedBy, String action, String rule, String reason,
+                                 List<Map<String, String>> facts, String input, RunnerEventsRequest.Written written,
+                                 List<String> covers, Delivery delivery, Long coveredBy, Integer unshownCommits) {
+        this(tool, summary, askedBy, action, rule, reason, facts, input, written, covers, delivery, coveredBy, unshownCommits, null);
+    }
 
     /** Une demande sans les commits qu'une carte ne montre pas, comme les envoie un runner d'avant V145. */
     public RunnerApprovalRequest(String tool, String summary, String askedBy, String action, String rule, String reason,
                                  List<Map<String, String>> facts, String input, RunnerEventsRequest.Written written,
                                  List<String> covers, Delivery delivery, Long coveredBy) {
-        this(tool, summary, askedBy, action, rule, reason, facts, input, written, covers, delivery, coveredBy, null);
+        this(tool, summary, askedBy, action, rule, reason, facts, input, written, covers, delivery, coveredBy, null, null);
     }
 
     /**
