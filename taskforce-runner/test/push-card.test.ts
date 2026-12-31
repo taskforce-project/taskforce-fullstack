@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Claim, RunResult } from "../src/api.js";
-import { bundleDigest, type RulesBundle } from "../src/harness/engine/rules-engine.js";
+import { bundleDigest, decideAll, type Facts, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 
 /**
  * Une mission qui pousse, de bout en bout, par la vraie commande du runner (`--once`) : un faux TaskForce la remet et accorde
@@ -210,6 +210,15 @@ describe("la carte de la poussée, telle que le runner l'envoie à TaskForce", (
       assert.equal(push.delivery.commits?.length, 1);
       assert.equal(push.delivery.files, 1, JSON.stringify(push.delivery));
       assert.equal(push.delivery.filesUnknown, undefined);
+
+      // La décision du démarrage porte ce que les règles ont jugé, le texte du dehors compris : le dossier la rejuge pareil.
+      const start = taskforce.posts.filter((post) => post.path === "/delivery/runner/runs/7/events")
+        .flatMap((post) => (post.body as { events: Array<{ kind: string; tool?: string; effect?: string; rule?: string; facts?: Facts[] }> }).events)
+        .find((event) => event.kind === "decision" && event.tool === "mission.start");
+      assert.equal(start?.facts?.[0]?.action, "mission.start", JSON.stringify(start));
+      assert.equal(start?.facts?.[0]?.untrusted, "true", JSON.stringify(start));
+      const again = decideAll(claim.rules as RulesBundle, start?.facts ?? []);
+      assert.deepEqual([again.effect, again.rule?.id], [start?.effect, start?.rule]);
     } finally {
       await taskforce.close();
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });

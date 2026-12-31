@@ -39,6 +39,7 @@ import {
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, homeRelative, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
+import { decide, type Facts } from "./harness/engine/rules-engine.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -106,8 +107,9 @@ const TEST_TIMEOUT_MS = 15 * 60_000;
  * démarrage de la mission (`decision`, au seul dossier), numérotée à la suite de celles de l'agent. Elle part avant la
  * suite (l'ordre du dossier est celui du run) ; un échec d'envoi n'arrête rien, le lot repart, ou le dossier marque le trou.
  */
-async function traceExit(relay: EventRelay, tool: string, verdict: ExitVerdict, kind: "exit" | "decision" = "exit"): Promise<void> {
-  relay.push([{ kind, tool, text: verdict.why, effect: verdict.go ? "allow" : "deny", ...(verdict.rule ? { rule: verdict.rule } : {}) }]);
+async function traceExit(relay: EventRelay, tool: string, verdict: ExitVerdict, kind: "exit" | "decision" = "exit", facts?: Facts): Promise<void> {
+  relay.push([{ kind, tool, text: verdict.why, effect: verdict.go ? "allow" : "deny", ...(verdict.rule ? { rule: verdict.rule } : {}),
+    ...(facts ? { facts: [facts] } : {}) }]);
   await relay.flush();
 }
 
@@ -207,9 +209,11 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1) : la première étape de
     // la préparation, une fois levée l'alerte d'une mission d'avant.
     const judgeStart = async (): Promise<void> => {
-      const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
+      const facts: Facts = { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() };
+      const start = await judgeExit(rules, facts,
         "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
-      await traceExit(relay, "mission.start", start, "decision");
+      // Avec ses faits, le dossier rejuge le démarrage ; pas quand une personne l'a tranché : sa demande les porte déjà.
+      await traceExit(relay, "mission.start", start, "decision", decide(rules, facts).effect === "ask" ? undefined : facts);
       if (!start.go) throw new MissionNotStarted(start.reason ? `${start.reason}.` : `This mission does not start: ${start.why}.`);
     };
     if (claim.repoFullName) {
