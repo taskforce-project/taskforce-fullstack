@@ -66,12 +66,14 @@ export function CommandText({ text, web = false, numbered = true, plain = false 
  * `onUnfold` : la commande vient d'être montrée entière (la carte n'accorde qu'après, R159 de #567, M1). `whole` : jamais
  * repliée (une lecture du web, R159 de #570, M3).
  */
-function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: string; text: string; onUnfold?: () => void; whole?: boolean }>) {
+function CommandBlock({ tool, text, onUnfold, whole = false, warned = false }: Readonly<{
+  tool: string; text: string; onUnfold?: () => void; whole?: boolean; warned?: boolean
+}>) {
   const t = usePreferencesStore((s) => s.t.missions)
   const [all, setAll] = useState(false)
   const id = useId()
   const fold = whole ? { ...foldCommand(text), head: text, folded: false } : foldCommand(text)
-  const codes = whole ? webCodes(text) : unseenCodes(text)
+  const codes = warned ? [] : whole ? webCodes(text) : unseenCodes(text)
   const showAll = fold.lines > 1
     ? fillText(t.commandShowAll, { lines: count(fold.lines), characters: count(fold.characters) })
     : fillText(t.commandShowAllOneLine, { characters: count(fold.characters) })
@@ -98,18 +100,20 @@ function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: 
  * après quelques lignes. `open` : l'interrupteur « Show commands » de la vue du travail est mis, le premier clic tombe.
  * `whole` : l'adresse ou la requête d'une lecture du web, tout ce que la personne a à juger, se montre toujours, entière
  * et dépliée (R159 de #570, M3), sous un nom qui se lit : « The address » ou « The search », pas le nom interne de l'outil,
- * qui passerait sinon au premier plan (R161 de #570, F4).
+ * qui passerait sinon au premier plan (R161 de #570, F4). Une commande qui porte un caractère marqué s'ouvre d'office, où
+ * qu'elle se montre : l'avertissement se lit sans un clic. `warned` : la carte l'a déjà dit en tête, il ne se répète pas.
  */
-export function ApprovalCommand({ tool, text, open = false, whole = false, onUnfold }: Readonly<{
+export function ApprovalCommand({ tool, text, open = false, whole = false, warned = false, onUnfold }: Readonly<{
   tool: string
   text: string
   open?: boolean
   whole?: boolean
+  warned?: boolean
   onUnfold?: () => void
 }>) {
   const t = usePreferencesStore((s) => s.t.missions)
-  if (whole) return <CommandBlock tool={tool === "WebSearch" ? t.commandQuery : t.commandAddress} text={text} whole />
-  if (open) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} />
+  if (whole) return <CommandBlock tool={tool === "WebSearch" ? t.commandQuery : t.commandAddress} text={text} whole warned={warned} />
+  if (open || unseenCodes(text).length > 0) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} warned={warned} />
   return (
     <Fold title={t.showCommand}><CommandBlock tool={tool} text={text} onUnfold={onUnfold} /></Fold>
   )

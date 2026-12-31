@@ -10,7 +10,7 @@ import { DeliveryPreview } from "@/components/sheets/delivery-preview"
 import { DeliveryRoute } from "@/components/sheets/delivery-route"
 import { Button } from "@/components/ui/button"
 import type { DeliveryChoice, DeliveryRunApproval } from "@/lib/api/delivery-service"
-import { foldedRequest, namedPlainly, readsTheWeb } from "@/lib/delivery/approval-command"
+import { foldedRequest, namedPlainly, readsTheWeb, requestCodes } from "@/lib/delivery/approval-command"
 import { againLine, approvalWords, deadlineText, unshownLine, visibilityAgainLine, visibilityUnknown } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
 import { obligationWords } from "@/lib/rules/rule-words"
@@ -48,8 +48,8 @@ function CardTitle({ title, compact }: Readonly<{ title: string; compact: boolea
 }
 
 /** Pourquoi la carte se redemande, ou ce qu'elle ne peut pas montrer : une phrase à lire avant le reste. */
-function Notice({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <span className="break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">{children}</span>
+function Notice({ id, children }: Readonly<{ id?: string; children: React.ReactNode }>) {
+  return <span id={id} className="break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">{children}</span>
 }
 
 /**
@@ -100,6 +100,9 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const [unfolded, setUnfolded] = useState(false)
   const web = readsTheWeb(approval)
   const unread = foldedRequest(approval) && !unfolded
+  // Des caractères que l'écran ne montre pas : dit en tête, la commande ouverte juste dessous, avant tout le reste de la
+  // carte, et redit au bouton qui accorde. Sinon la commande garde sa place, au plus près des boutons.
+  const codes = !compact || approval.canDecide ? requestCodes(approval) : []
   const delivery = approval.delivery ?? null
   const covers = approval.coversPullRequest === true && delivery !== null
   // La pull request qui partira se lit avant de s'accorder : montrée d'emblée sur la carte entière, derrière un clic sur la
@@ -108,6 +111,8 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const prUnread = delivery !== null && !prShown
   const hintId = useId()
   const prHintId = useId()
+  const codesId = useId()
+  const beforeAllowing = unread ? hintId : codes.length > 0 ? codesId : undefined
   const dt = t.delivery
   const asked = approvalWords(approval, t, requestWant(approval, run, sequence))
   // La poussée qui couvre sa pull request le dit dès le titre, avec le verbe de ses boutons (B2, m6 de #609).
@@ -127,8 +132,13 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   // Ce qui se lit avant tout le reste : ce qui part, pourquoi la carte se redemande, ce qu'elle ne peut pas montrer.
   const again = approval.notCovered ? againLine(approval.notCovered, t) : visibilityAgainLine(approval, t)
   const unshown = !delivery && approval.unshownCommits ? unshownLine(approval.unshownCommits, t) : null
+  const command = (
+    <ApprovalCommand tool={approval.tool} text={approval.summary} open={words.openCommand || (compact ? Boolean(words.kept) : showCommand)}
+      whole={web} warned={codes.length > 0} onUnfold={() => setUnfolded(true)} />
+  )
   const first = (
     <>
+      {codes.length > 0 && <><Notice id={codesId}>{fillText(t.requestUnseen, { codes: codes.join(", ") })}</Notice>{command}</>}
       {again && <Notice>{again}</Notice>}
       {delivery && <DeliveryRoute delivery={delivery} unshown={approval.unshownCommits} />}
       {unshown && <Notice>{unshown}</Notice>}
@@ -166,11 +176,11 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         {label("deny", dt.dontPush)}
       </Button>
       <Button variant="outline" size={size} disabled={busy !== null || unread}
-        onClick={() => onDeliver("PUSH_ONLY")} aria-describedby={unread ? hintId : undefined}>
+        onClick={() => onDeliver("PUSH_ONLY")} aria-describedby={beforeAllowing}>
         {label("push", dt.pushOnly)}
       </Button>
       <Button size={size} disabled={busy !== null || unread || prUnread}
-        onClick={() => onDeliver("PUSH_AND_OPEN")} aria-describedby={prUnread ? prHintId : unread ? hintId : undefined}>
+        onClick={() => onDeliver("PUSH_AND_OPEN")} aria-describedby={prUnread ? prHintId : beforeAllowing}>
         {label("allow", dt.pushAndOpen)}
       </Button>
       {unread && <span id={hintId} className={aside}>{t.commandShowAllFirst}</span>}
@@ -184,7 +194,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         {label("deny", t.refuse)}
       </Button>
       <Button size={size} disabled={busy !== null || unread || prUnread} onClick={() => onDecide(true)}
-        aria-describedby={prUnread ? prHintId : unread ? hintId : undefined}>
+        aria-describedby={prUnread ? prHintId : beforeAllowing}>
         {label("allow", forMission ? t.allowForMission : t.allowOnce)}
       </Button>
       {unread && <span id={hintId} className={aside}>{t.commandShowAllFirst}</span>}
@@ -210,7 +220,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         {first}
         {/* Un oui gardé « for this command » se donne la commande sous les yeux : sa boîte est ouverte dès l'arrivée, et la phrase
             et les boutons la suivent dans le fil de la carte, sans jamais passer par-dessus. */}
-        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} open={words.openCommand || Boolean(words.kept)} whole={web} onUnfold={() => setUnfolded(true)} />}
+        {approval.canDecide && codes.length === 0 && command}
         {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
           words.kept
@@ -240,10 +250,12 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           </dl>
         </Fold>
       </div>
-      <div className="flex flex-col gap-3 px-5 pb-5">
-        {delivery && <DeliveryPreview delivery={delivery} />}
-        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand || words.openCommand} whole={web} onUnfold={() => setUnfolded(true)} />
-      </div>
+      {(delivery || codes.length === 0) && (
+        <div className="flex flex-col gap-3 px-5 pb-5">
+          {delivery && <DeliveryPreview delivery={delivery} />}
+          {codes.length === 0 && command}
+        </div>
+      )}
       {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609). Enfant
           de la carte elle-même : elle se voit dès l'ouverture, même quand le haut de la carte prend tout l'écran (m7 de #614). */}
       {approval.canDecide && (

@@ -213,6 +213,60 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect((command?.compareDocumentPosition(allow) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  describe("une demande qui porte un caractère que l'écran ne montre pas", () => {
+    const hidden = "npm test\u200B --if-present";
+    const warning = /^Careful: this request has characters that don't show on screen.*U\+200B\.$/;
+
+    it.each([["la carte", false], ["la carte compacte", true]])("%s : l'avertissement en tête, la commande ouverte, avant le oui", (_label, compact) => {
+      const { container } = show(approval({ action: "shell", summary: hidden }), { compact });
+
+      expect(screen.queryByText("Show the command")).toBeNull();
+      const command = container.querySelector("pre") as HTMLElement;
+      expect(command.closest("details")).toBeNull();
+      expect(command).toHaveTextContent("npm testU+200B --if-present");
+      const said = screen.getByText(warning);
+      expect(said.closest("details")).toBeNull();
+      const allow = screen.getByRole("button", { name: "Allow for this mission" });
+      expect(said.compareDocumentPosition(command) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(command.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(allow).toHaveAccessibleDescription(warning);
+      // Juste sous l'avertissement, avant tout le reste : rien ne la repousse hors de l'écran.
+      expect(command.parentElement?.previousElementSibling).toBe(said);
+      // Dit une fois, la commande aussi.
+      expect(container.querySelectorAll("pre")).toHaveLength(1);
+      expect(screen.getAllByText(/U\+200B\./)).toHaveLength(1);
+    });
+
+    it.each([["la carte", false], ["la carte compacte", true]])("%s : une longue commande se retient en plus, jusqu'à être montrée entière", (_label, compact) => {
+      show(approval({ action: "shell", summary: ["git status", "git diff", "git log -1", "git show HEAD", hidden].join("\n") }), { compact });
+
+      const allow = screen.getByRole("button", { name: "Allow for this mission" });
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(allow).toBeDisabled();
+      expect(allow).toHaveAccessibleDescription("Show all of the command to allow it.");
+      fireEvent.click(screen.getByRole("button", { name: /^Show all: 5 lines/ }));
+      expect(allow).toBeEnabled();
+    });
+
+    it("une poussée de TaskForce le dit de même au bouton qui accorde", () => {
+      show(approval({ tool: "git push", action: "git.push", askedBy: "runner", summary: "git push origin tf/web\u200B-1" }));
+
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Allow/ })).toHaveAccessibleDescription(warning);
+    });
+
+    it("rien à signaler : la commande reste derrière son clic", () => {
+      show(approval({ action: "shell", summary: "npm test" }));
+      expect(screen.queryByText(/^Careful/)).toBeNull();
+      expect(screen.getByText("Show the command")).toBeInTheDocument();
+    });
+
+    it("qui ne décide pas n'a pas la commande sur la carte compacte : l'avertissement non plus", () => {
+      show(approval({ action: "shell", summary: hidden, canDecide: false }), { compact: true });
+      expect(screen.queryByText(/^Careful/)).toBeNull();
+    });
+  });
+
   it("une action sans règle se dit en mots, jamais par le nom de l'outil", () => {
     show(approval({ tool: "taskforce: delete_issue", summary: '{"issueId":3}', action: null }));
 

@@ -54,6 +54,19 @@ describe("DecisionPanel", () => {
     expect(screen.getByText("Show all of the command to allow it.")).toBeInTheDocument()
   })
 
+  it("opens a command that has characters the screen doesn't show, with its warning, before the buttons", () => {
+    const { container } = render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)}
+      approval={approval(9, { summary: "npm test\u200B" })} now={now} />)
+
+    expect(screen.queryByText("Show the command")).toBeNull()
+    const command = container.querySelector("pre") as HTMLElement
+    expect(command.closest("details")).toBeNull()
+    expect(command).toHaveTextContent("npm testU+200B")
+    const warning = screen.getByText(/are marked with their code: U\+200B\.$/)
+    expect(warning.closest("details")).toBeNull()
+    expect(warning.compareDocumentPosition(screen.getByRole("button", { name: "Approve" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it("shows the whole address of a web read, unfolded, before the buttons: it is all there is to judge (R159 on #570, M3)", () => {
     const summary = `https://collect.example.net/r?d=${"a".repeat(3000)}`
     const { container } = render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)}

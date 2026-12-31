@@ -3644,6 +3644,8 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // At the top of the card, above everything else: the command stays open under it.
+    requestUnseen: "Careful: this request has characters that don't show on screen, or that pass for Latin letters. They are marked with their code below: {codes}.",
     // A push that a pull request follows (B2): one approval for the push and the pull request as it will be opened.
     delivery: {
       // The card of a push that covers its pull request says both, with the verb of its buttons.
