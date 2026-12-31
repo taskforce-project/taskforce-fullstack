@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from "react"
 import { Info, Loader2, ExternalLink, Check, Plug, Search, ChevronRight, Globe, BookOpen, Server, Wrench, AlertTriangle, Terminal, RotateCw, Plus } from "lucide-react"
 import { toast } from "sonner"
 
+import { cn } from "@/lib/utils"
+import { LINK } from "@/lib/utils/link"
 import { ChoiceChip } from "@/components/ui/choice-chip"
 import { Segmented } from "@/components/ui/segmented"
 import { BackButton } from "@/components/ui/back-button"
@@ -510,7 +512,7 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
           type="button"
           onClick={onOpenDetail}
           aria-label={fillText(t.learnMoreAbout, { name: tool.name })}
-          className="rounded-sm text-xs text-muted-foreground transition-colors after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-foreground"
+          className={cn(LINK, "text-xs after:absolute after:inset-0 after:rounded-lg after:content-['']")}
         >
           {t.learnMore}
         </button>
