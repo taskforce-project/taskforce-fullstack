@@ -377,7 +377,7 @@ last number it received: a number already received is dropped, a number that ski
 `gap` (`from`, `to`). At the end, the runner says how many events it numbered; the ones that never came are marked too.
 A runner that stops answering leaves a `gap` with `to: null`: any event after `from - 1` may be missing.
 
-A dossier keeps 10,000 events of what the mission gives rise to: what comes from the agent's computer (actors `agent`,
+A dossier keeps 15,000 events of what the mission gives rise to: what comes from the agent's computer (actors `agent`,
 `rule`, `runner`) and what the server writes because of it (a `gap`, a request for approval, its expiry). The next one
 becomes a `limit.reached` written by the server (`max`, `stopped`), and TaskForce stops the mission, so that nothing
 goes on without being written. A reserve of 1,000 more keeps only what the server and people write, and nothing else:

@@ -93,9 +93,10 @@ public class MissionEvidenceService {
      * Plafond de ce que la mission fait naître, bien au-delà de la chronologie affichée et loin d'une mission ordinaire (25
      * événements pour l'exemple de contracts/evidence ; 60 tours de l'agent par défaut) : ce qui vient du poste de l'agent,
      * et ce que le serveur écrit à cause de lui (un trou, une demande d'accord, son expiration). Atteint, la mission
-     * s'arrête : un événement le dit, et rien de ce qu'elle envoie ensuite n'est gardé.
+     * s'arrête : un événement le dit, et rien de ce qu'elle envoie ensuite n'est gardé. Une action de l'agent en prend trois
+     * (demandée, jugée, rendue) : 15 000 gardent environ 5 000 actions.
      */
-    static final int MAX_EVENTS = 10_000;
+    static final int MAX_EVENTS = 15_000;
     /**
      * Au-delà du plafond, une réserve pour ce que seuls le serveur et les personnes écrivent, et rien d'autre (R159, M4 ;
      * second tour, N2) : la fin, les gestes des personnes, le témoin, la purge, le sceau tardif et le plafond lui-même.
