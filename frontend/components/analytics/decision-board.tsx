@@ -330,9 +330,7 @@ export function DecisionBoard({
           <SnapshotRow s={brief.snapshot} />
 
           {brief.situation && (
-            <div className="text-xs leading-relaxed text-foreground">
-              <Markdown content={brief.situation} />
-            </div>
+            <Markdown content={brief.situation} quoted className="space-y-2 border-l-2 border-foreground/25 pl-3 text-sm leading-relaxed text-foreground" />
           )}
 
           {brief.risks.length > 0 && (

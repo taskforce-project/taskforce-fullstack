@@ -3830,8 +3830,10 @@ export const CONSTANTS_EN = {
       final: "final",
       canBeUndone: "can be undone",
       inItsWords: "What the agent says it did",
-      // Folds the rest of a long report, under its first paragraph.
-      readAll: "Read the full report",
+      // Folds the rest of a long report, under its first paragraph: how much is left is said, an agent often writes what it
+      // couldn't do at the end.
+      readRest: "Read the rest: {count} more paragraphs",
+      readRestOne: "Read the rest: 1 more paragraph",
       discard: "Discard",
       tryAgain: "Try again",
       retryNote: "What should it do differently? Your note goes on the issue, where the agent reads it.",

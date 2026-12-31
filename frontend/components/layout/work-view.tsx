@@ -269,7 +269,6 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
     </section>
   ) : words ? (
     <section aria-label={t.result} className="flex min-w-0 flex-col gap-2 @min-[372px]:col-span-full">
-      <h3 className="text-section text-foreground">{missions.result.inItsWords}</h3>
       <AgentWords words={words} />
     </section>
   ) : null

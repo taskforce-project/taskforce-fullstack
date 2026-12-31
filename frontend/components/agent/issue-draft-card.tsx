@@ -209,7 +209,8 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                   />
                 ) : (
                   // Les mots de Cortex sont rendus, jamais en Markdown brut (R123, constat 14) ; le texte se modifie tel quel.
-                  <Markdown content={draft.description} compact className="space-y-1 text-sm leading-relaxed" />
+                  // À côté du bouton qui crée : ses mots gardent leur trait, et rien n'y prend l'allure de la carte.
+                  <Markdown content={draft.description} quoted className="space-y-1 border-l-2 border-foreground/25 pl-3 text-sm leading-relaxed" />
                 )}
               </dd>
             </>

@@ -14,19 +14,21 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
  * son style, jamais mêlé aux mots du modèle. Tout le reste est dit par Cortex (R136), les questions d'un geste comprises :
  * quand leur carte est là (`withCard`), c'est elle qui les montre ; sans elle (une conversation rouverte), elles se lisent
  * comme ses mots. Les issues et les projets que Cortex nomme sont des liens vers leur volet (R120) ; les gestes de la
- * réponse (`toolCalls`) disent quelles issues.
+ * réponse (`toolCalls`) disent quelles issues. `deciding` : la réponse porte une carte où l'on décide ; ses mots se lisent
+ * alors comme ceux d'un agent (`quoted`), sans l'allure de la carte, qui est, elle, dans sa propre boîte.
  */
-export function AnswerText({ text, withCard = false, toolCalls }: Readonly<{
+export function AnswerText({ text, withCard = false, deciding = false, toolCalls }: Readonly<{
   text: string
   withCard?: boolean
+  deciding?: boolean
   toolCalls?: readonly AssistantToolCall[]
 }>) {
   const links = useAnswerLinks(toolCalls)
   return (
     <>
       {splitAnswer(text).map((part, i) => {
-        if (part.by === "cortex") return <Markdown key={i} content={part.text} renderText={links} />
-        if (part.kind === "asks") return withCard ? null : <Markdown key={i} content={part.lines.join("\n\n")} renderText={links} />
+        if (part.by === "cortex") return <Markdown key={i} content={part.text} quoted={deciding} renderText={links} />
+        if (part.kind === "asks") return withCard ? null : <Markdown key={i} content={part.lines.join("\n\n")} quoted={deciding} renderText={links} />
         return <TaskForceSays key={i} lines={part.lines} kind={part.kind} />
       })}
     </>

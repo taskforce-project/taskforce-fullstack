@@ -131,11 +131,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
         {card.unconfirmed && <p className="w-full break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">{unconfirmed}</p>}
       </div>
 
-      {run.summary && (
-        <Zone label={r.inItsWords}>
-          <AgentWords words={agentWords(run.summary)} />
-        </Zone>
-      )}
+      {run.summary && <AgentWords words={agentWords(run.summary)} />}
 
       <Zone label={r.isItGood}>
         <ul className="flex flex-col gap-2">

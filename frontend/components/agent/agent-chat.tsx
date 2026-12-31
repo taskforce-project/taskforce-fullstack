@@ -554,13 +554,14 @@ function AgentAnswerView({ answer, slug }: { answer: AssistantAnswer; slug: stri
   const record = answer.record ?? answer.read?.record ?? answer.toolCalls.find((tc) => tc.record)?.record
   // Les questions d'un geste se lisent sur leur carte (R115) : le texte de la réponse ne les répète pas au-dessus.
   const asking = answer.toolCalls.some(isQuestionCard)
+  const deciding = answer.toolCalls.some((call) => isApprovable(call) || isPreparedIssue(call) || isDeletion(call) || isMission(call))
   return (
     <div className="group/answer space-y-1">
       <WorkedLine answer={answer} />
       {/* Ce qu'il a fallu condenser ou couper pour tenir la fenêtre du modèle, avant que la requête parte (TF-J1-13). */}
       <ContextFitNotice context={answer.read?.context} model={answer.model} />
       {/* La correction d'une phrase fausse se montre comme la parole de TaskForce, pas celle du modèle (R116). */}
-      <AnswerText text={answer.answer} withCard={asking} toolCalls={answer.toolCalls} />
+      <AnswerText text={answer.answer} withCard={asking} deciding={deciding} toolCalls={answer.toolCalls} />
       {answer.toolCalls.map((tc, i) => <ToolCallView key={i} slug={slug} call={tc} />)}
       <ReadLine slug={slug} answer={answer} />
       <AnswerActions slug={slug} text={answer.answer} record={record} />

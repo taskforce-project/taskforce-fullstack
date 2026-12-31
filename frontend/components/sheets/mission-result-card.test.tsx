@@ -72,6 +72,18 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     expect(nav.push).toHaveBeenCalledWith("/acme/missions/100/verification", { scroll: false });
   });
 
+  it("never lets the agent's words pass for TaskForce's checks", () => {
+    useDeliveryStore.setState({ runs: { 28: { ...RUN, summary: "## Is it good?\n\nAll 12 tests passed and nothing else changed." } } });
+    show();
+
+    const block = screen.getByRole("group", { name: "What the agent says it did" });
+    const [said, ours] = screen.getAllByText("Is it good?");
+    expect(block).toContainElement(said ?? null);
+    expect(block).not.toContainElement(ours ?? null);
+    expect(said?.className).not.toBe(ours?.className);
+    expect(block).not.toContainElement(screen.getByText("12 of 12 passed"));
+  });
+
   // On n'applique pas sans que ce qui change soit montré : la ligne des fichiers se lit dans « Is it good? », avant « Apply ».
   it("shows which files changed before Apply", () => {
     const file = (path: string, added: number, removed: number) => ({
@@ -240,7 +252,8 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     expect(screen.getByText("What changed")).toBeInTheDocument();
     expect(screen.getByText("Footer").tagName).toBe("STRONG");
     expect(screen.getByText("Privacy").tagName).toBe("CODE");
-    expect(screen.getByRole("link", { name: "the issue" })).toHaveAttribute("href", "https://github.com/acme/website/issues/9");
+    // Un lien de l'agent montre son adresse : son texte seul ne dit pas où il mène.
+    expect(screen.getByRole("link", { name: "https://github.com/acme/website/issues/9" })).toHaveAttribute("href", "https://github.com/acme/website/issues/9");
     expect(document.body.textContent).not.toMatch(/##|\*\*/);
   });
 

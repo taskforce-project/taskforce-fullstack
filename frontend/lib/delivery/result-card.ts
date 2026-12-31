@@ -207,6 +207,12 @@ export function leadAndRest(words: string): { lead: string; rest: string } {
   return rest.length > SHORT_REST && !lead.includes("```") ? { lead, rest } : { lead: text, rest: "" };
 }
 
+/** Combien de paragraphes un texte a : un bloc de code en est un, ses lignes vides comprises ; un titre va avec ce qu'il annonce. */
+export function paragraphCount(text: string): number {
+  const blocks = text.replace(/```[\s\S]*?(?:```|$)/g, "code").split(/\n\s*\n/).filter((block) => block.trim() !== "");
+  return blocks.filter((block) => !/^#+ [^\n]*$/.test(block.trim())).length || blocks.length;
+}
+
 /** Le nom de l'agent d'une mission : Cortex suivi de son modèle pour l'agent de TaskForce (R144) ; sinon {@code fallback}. */
 export function missionAgentName(run: Pick<DeliveryRun, "providerKey" | "model">, fallback: string): string {
   if (run.providerKey !== TRIAL_AGENT) return fallback;
