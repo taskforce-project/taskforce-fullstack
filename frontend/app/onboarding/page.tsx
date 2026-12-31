@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { notFound } from "next/navigation";
-import { Sparkles, X, Plus, ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
+import { Sparkles, X, Plus, ArrowRight, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ChoiceChip } from "@/components/ui/choice-chip";
+import { BackButton } from "@/components/ui/back-button";
 import { useAuth, useRequireAuth } from "@/lib/contexts/auth-context";
 import { useUserStore } from "@/lib/store/user-store";
 import { listWorkspaces, updateWorkspace } from "@/lib/api/workspace-service";
@@ -21,7 +23,6 @@ import { getAvatarUrl } from "@/lib/utils/avatar";
 import { ACCOUNT_ONLY } from "@/lib/account-only";
 import { CONSTANTS_EN } from "@/lib/constants_en";
 import { IS_DESKTOP } from "@/lib/desktop";
-import { cn } from "@/lib/utils";
 
 /**
  * Wizard d'onboarding - universel (tous les comptes, au 1ᵉʳ login), sautable.
@@ -322,29 +323,20 @@ function OnboardingWizard() {
       onSelectStep={goToStep}
       account={account}
       footer={
-        <>
-          <Button
-            variant="ghost"
-            onClick={() => setStep(previousStep)}
-            disabled={position === 1 || submitting}
-          >
-            <ArrowLeft /> Back
+        position < FLOW.length ? (
+          <Button onClick={() => setStep(nextStep)} disabled={!canNext || submitting}>
+            Next <ArrowRight />
           </Button>
-
-          {position < FLOW.length ? (
-            <Button onClick={() => setStep(nextStep)} disabled={!canNext || submitting}>
-              Next <ArrowRight />
-            </Button>
-          ) : (
-            <Button onClick={persistAndLeave} disabled={submitting}>
-              {submitting ? <Loader2 className="animate-spin" /> : <Check />}
-              Finish
-            </Button>
-          )}
-        </>
+        ) : (
+          <Button onClick={persistAndLeave} disabled={submitting}>
+            {submitting ? <Loader2 className="animate-spin" /> : <Check />}
+            Finish
+          </Button>
+        )
       }
     >
       <div className="space-y-8">
+        {position > 1 && <BackButton place={STEPS[position - 2] ?? ""} onClick={() => setStep(previousStep)} disabled={submitting} />}
         {/* ── Étape 1 : Vous ─────────────────────────────────────────── */}
         {step === 1 && (
           <div className="space-y-5">
@@ -374,20 +366,9 @@ function OnboardingWizard() {
               </span>
               <div className="flex flex-wrap gap-2">
                 {SENIORITIES.map((s) => (
-                  <button
-                    key={s.value}
-                    type="button"
-                    onClick={() => setSeniority((cur) => (cur === s.value ? null : s.value))}
-                    aria-pressed={seniority === s.value}
-                    className={cn(
-                      "rounded-full px-3 py-1.5 text-sm transition-colors",
-                      seniority === s.value
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-soft text-muted-foreground hover:bg-soft-hover hover:text-foreground"
-                    )}
-                  >
+                  <ChoiceChip key={s.value} pressed={seniority === s.value} onClick={() => setSeniority((cur) => (cur === s.value ? null : s.value))} className="h-control text-sm">
                     {s.label}
-                  </button>
+                  </ChoiceChip>
                 ))}
               </div>
             </div>

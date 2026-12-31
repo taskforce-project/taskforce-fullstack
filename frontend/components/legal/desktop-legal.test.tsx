@@ -42,7 +42,7 @@ describe("DesktopLegal", () => {
       const { unmount } = render(<DesktopLegal kind={kind} />)
       const main = screen.getByRole("main")
       expect(main).toContainElement(screen.getByRole("heading", { level: 1 }))
-      expect(main).toContainElement(screen.getByRole("link", { name: "Back" }))
+      expect(main).toContainElement(screen.getByRole("link", { name: "Back to TaskForce" }))
       unmount()
     }
   })

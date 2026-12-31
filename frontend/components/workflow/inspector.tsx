@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
-import { ArrowLeft, ExternalLink, Sparkles, X } from "lucide-react"
+import { ExternalLink, Sparkles, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { LINK } from "@/lib/utils/link"
+import { BackButton } from "@/components/ui/back-button"
 import { MissionSteps } from "@/components/delivery/mission-steps"
 import { PaneLink } from "@/components/layout/pane-link"
 import { DecisionPanel } from "@/components/workflow/decision-panel"
@@ -158,21 +160,10 @@ export function Inspector({
         />
       )}
       {/* L'en-tête : le titre, le menu du nœud et la croix ; dessous, la marque et le mot de l'état, la clé, et « Ask about
-          this step ». Deux lignes : rien ne se coupe à 360 px. */}
+          this step ». Quand il couvre la vue, le retour est au-dessus. Deux lignes : rien ne se coupe à 360 px. */}
       <header className="flex shrink-0 flex-col gap-1 border-b border-border px-3 py-2">
+        {mode !== "side" && <BackButton buttonRef={backRef} place={t.inspector.workflow} onClick={onClose} className="mb-1 self-start" />}
         <div className="flex items-start gap-1">
-          {mode !== "side" && (
-            <button
-              ref={backRef}
-              type="button"
-              onClick={onClose}
-              aria-label={t.inspector.back}
-              title={t.inspector.back}
-              className="flex size-7 shrink-0 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-            </button>
-          )}
           <h3 className="line-clamp-2 min-w-0 flex-1 px-1 pt-1 text-sm font-[550] text-foreground" title={node.issue.title}>{node.issue.title}</h3>
           <NodeMenu
             node={node}
@@ -366,10 +357,8 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
       {can.handable && ready.length === 0 && <p className="text-xs text-muted-foreground">{t.gesture.noAgentReady}</p>}
 
       <div className="flex flex-wrap items-center gap-3 text-xs">
-        <button type="button" onClick={() => onOpen(node)} className="text-ink-blue underline-offset-2 hover:underline">{i.openIssue}</button>
-        <button type="button" onClick={() => setRaw((was) => !was)} aria-expanded={raw} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-          {raw ? i.hideRaw : i.showRaw}
-        </button>
+        <Button variant="secondary" size="sm" onClick={() => onOpen(node)}>{i.openIssue}</Button>
+        <Button variant="ghost" size="sm" onClick={() => setRaw((was) => !was)} aria-expanded={raw}>{raw ? i.hideRaw : i.showRaw}</Button>
       </div>
       {raw && (
         <pre tabIndex={0} className="max-h-64 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
@@ -540,7 +529,7 @@ function Evidence({ slug, node, onOpenMission, now }: Readonly<{
       </Row>
       {pr && (
         <Row label={t.pullRequest}>
-          <a href={pr} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink-blue underline-offset-2 hover:underline">
+          <a href={pr} target="_blank" rel="noopener noreferrer" className={cn("inline-flex items-center gap-1", LINK)}>
             {pullRequestLabel(pr, t.pullRequestNumber)}
             <ExternalLink className="size-3" aria-hidden="true" />
           </a>

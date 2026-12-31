@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useMemo, type ReactNode } from "react"
 import { useParams, usePathname } from "next/navigation"
 
+import { LINK } from "@/lib/utils/link"
 import { PaneLink } from "@/components/layout/pane-link"
 import type { AssistantToolCall } from "@/lib/api/assistant-service"
 import { fillText } from "@/lib/delivery/result-card"
@@ -15,8 +16,7 @@ import { hrefWith, workflowProjectOf } from "@/lib/window/address"
 import { linkIndex, splitLinks, type AnswerLink } from "@/lib/window/answer-links"
 import { boardPath, issuePath, workflowPath } from "@/lib/window/pane"
 
-// L'encre bleue des liens : `text-primary` ne tenait que 4.17:1 sur le fond sombre, sous le 4.5:1 d'un texte (R161, N11).
-const LINK = "font-medium text-ink-blue underline decoration-ink-blue/30 underline-offset-2 hover:decoration-ink-blue"
+const ANSWER_LINK = `font-medium ${LINK}`
 
 const NO_CALLS: readonly AssistantToolCall[] = []
 
@@ -36,7 +36,7 @@ function AnswerLinkView({ slug, link }: Readonly<{ slug: string; link: AnswerLin
         href={workflowPath(slug, link.projectId, mission)}
         open={() => openWorkflow(link.projectId, mission)}
         title={fillText(t.missionOnWorkflow, { key: link.key })}
-        className={LINK}
+        className={ANSWER_LINK}
       >
         {link.text}
       </PaneLink>
@@ -50,7 +50,7 @@ function AnswerLinkView({ slug, link }: Readonly<{ slug: string; link: AnswerLin
         href={workflowPath(slug, link.projectId, node)}
         open={() => openWorkflow(link.projectId, node)}
         title={link.kind === "issue" ? fillText(t.showOnWorkflow, { key: link.key }) : fillText(t.workflowOf, { project: link.text })}
-        className={LINK}
+        className={ANSWER_LINK}
       >
         {link.text}
       </PaneLink>
@@ -58,7 +58,7 @@ function AnswerLinkView({ slug, link }: Readonly<{ slug: string; link: AnswerLin
   }
   if (link.kind === "project") {
     return (
-      <PaneLink href={boardPath(slug, link.projectId)} open={() => openBoard(link.projectId)} title={fillText(t.boardOf, { project: link.text })} className={LINK}>
+      <PaneLink href={boardPath(slug, link.projectId)} open={() => openBoard(link.projectId)} title={fillText(t.boardOf, { project: link.text })} className={ANSWER_LINK}>
         {link.text}
       </PaneLink>
     )
@@ -71,7 +71,7 @@ function AnswerLinkView({ slug, link }: Readonly<{ slug: string; link: AnswerLin
       href={href}
       open={() => openIssue({ projectId: link.projectId, issueId: link.issueId, key: link.key })}
       title={fillText(t.openIssue, { key: link.key })}
-      className={LINK}
+      className={ANSWER_LINK}
     >
       {link.text}
     </PaneLink>

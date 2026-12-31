@@ -20,6 +20,7 @@ import {
   HardDrive,
 } from "lucide-react"
 
+import { ChoiceChip } from "@/components/ui/choice-chip"
 import { Button } from "@/components/ui/button"
 import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
@@ -268,17 +269,7 @@ export default function ProjectSettingsPage() {
         {/* Sous-nav mobile (pills) */}
         <div className="mb-5 flex gap-1.5 overflow-x-auto pb-1 @xl:hidden">
           {[...SECTIONS, { key: "danger", label: "Danger", icon: AlertTriangle }].map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => setSection(s.key)}
-              className={cn(
-                "flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                section === s.key ? "bg-primary text-primary-foreground" : "bg-soft text-muted-foreground hover:bg-soft-hover",
-              )}
-            >
-              {s.label}
-            </button>
+            <ChoiceChip key={s.key} pressed={section === s.key} onClick={() => setSection(s.key)}>{s.label}</ChoiceChip>
           ))}
         </div>
 

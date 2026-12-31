@@ -28,6 +28,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core"
 
+import { ChoiceChip } from "@/components/ui/choice-chip"
 import { useTranslation } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { LabelChip } from "@/components/ui/label-chip"
@@ -504,19 +505,10 @@ function AddColumnPopover({
             <p className="text-xs text-muted-foreground mb-1.5">Category</p>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORY_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={category === opt.value}
-                  onClick={() => setCategory(opt.value)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 text-xs transition-colors hover:bg-soft-hover",
-                    category === opt.value ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground"
-                  )}
-                >
+                <ChoiceChip key={opt.value} pressed={category === opt.value} onClick={() => setCategory(opt.value)}>
                   <span className="size-2 rounded-full" style={{ backgroundColor: opt.color }} />
                   {opt.label}
-                </button>
+                </ChoiceChip>
               ))}
             </div>
           </div>

@@ -251,7 +251,7 @@ export function OnboardingShell({
 
         {/* Footer ancré : les gestes restent à la même place d'une étape à l'autre. */}
         <div className="flex h-16 shrink-0 items-center px-5 sm:px-6 md:px-10">
-          <div className="mx-auto flex w-full max-w-2xl items-center justify-between">{footer}</div>
+          <div className="mx-auto flex w-full max-w-2xl items-center justify-end">{footer}</div>
         </div>
       </main>
     </SidebarProvider>

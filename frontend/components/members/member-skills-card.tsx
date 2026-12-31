@@ -279,15 +279,10 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              No skills added yet.
-              {canEdit && (
-                // L'encre bleue des textes : le bleu des boutons pleins tombe à 3,89:1 sur la carte en sombre.
-                <button onClick={startEditing} className="ml-1 inline-flex items-center gap-1 text-ink-blue hover:underline">
-                  <Plus className="h-3 w-3" /> Add some
-                </button>
-              )}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">No skills added yet.</p>
+              {canEdit && <Button variant="secondary" size="sm" onClick={startEditing}><Plus /> Add some</Button>}
+            </div>
           )}
           {(profile?.seniority || profile?.capacityHoursPerWeek != null) && (
             <div className="flex flex-wrap items-center gap-2 text-xs">

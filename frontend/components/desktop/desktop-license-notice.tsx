@@ -71,7 +71,7 @@ export function DesktopLicenseNotice() {
       </div>
       {shown && (
         <div className="flex shrink-0 items-center gap-1">
-          <Button size="sm" variant="link" className="h-7 px-1 text-ink-blue" onClick={() => openSettings("account", "plan")}>
+          <Button size="sm" variant="secondary" onClick={() => openSettings("account", "plan")}>
             {t.seePlan}
           </Button>
           <Button size="icon" variant="ghost" className="size-7" title={t.dismiss} aria-label={t.dismiss} onClick={close}>

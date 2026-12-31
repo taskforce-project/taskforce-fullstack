@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, ChevronLeft, Wrench, Play, Search, ShieldCheck, Pencil, AlertTriangle, Copy, Check } from "lucide-react"
+import { Loader2, Wrench, Play, Search, ShieldCheck, Pencil, AlertTriangle, Copy, Check } from "lucide-react"
 import { toast } from "sonner"
 
+import { BackButton } from "@/components/ui/back-button"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -165,10 +166,7 @@ export function McpActionConsole({
   if (selected) {
     return (
       <div className="flex flex-col gap-3">
-        <button type="button" onClick={() => setSelected(null)}
-                className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
-          <ChevronLeft className="size-3.5" /> All tools
-        </button>
+        <BackButton place="All tools" onClick={() => setSelected(null)} className="self-start" />
 
         <div className="flex flex-wrap items-center gap-2">
           <Wrench className="size-4 text-primary" />

@@ -69,7 +69,7 @@ describe("Pane", () => {
     expect(screen.queryByRole("button", { name: "Full width" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
     expect(screen.getByRole("region", { name: "Dashboard" })).toHaveTextContent("composer")
-    fireEvent.click(screen.getByRole("button", { name: "Back to the conversation" }))
+    fireEvent.click(screen.getByRole("button", { name: "Back to Conversation" }))
     expect(nav.push).toHaveBeenCalledWith("/acme?c=9", { scroll: false })
   })
 

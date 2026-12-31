@@ -39,7 +39,7 @@ describe("MicrosoftFolderDialog", () => {
 
     fireEvent.click(await screen.findByText("Finance · Documents"))
     expect(await screen.findByText(t.empty)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.up) }))
+    fireEvent.click(screen.getByRole("button", { name: `Back to ${t.start}` }))
     expect(await screen.findByText(t.failed)).toBeTruthy()
   })
 })

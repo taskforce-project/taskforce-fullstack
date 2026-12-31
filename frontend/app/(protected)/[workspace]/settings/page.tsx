@@ -8,6 +8,8 @@ import {
   Activity, Gauge, Search, Bot, Sparkles, FlaskConical, Scale, HardDrive,
 } from "lucide-react"
 import { toast } from "sonner"
+import { Segmented } from "@/components/ui/segmented"
+import { LINK } from "@/lib/utils/link"
 import { CONSTANTS_EN } from "@/lib/constants_en"
 import { serviceOf } from "@/lib/cortex/work-lines"
 import { useTheme } from "next-themes"
@@ -445,7 +447,7 @@ function DesktopAccountPanel() {
   const earlierNote = !online && unreadable ? (
     <p className="text-sm text-muted-foreground">
       {earlierBefore}
-      <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+      <a href={`mailto:${TEAM_CONTACT}`} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>
       {earlierAfter}
     </p>
   ) : null
@@ -489,7 +491,7 @@ function DesktopAccountPanel() {
             ) : (
               <p className="text-sm text-muted-foreground">
                 {contactBefore}
-                <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+                <a href={`mailto:${TEAM_CONTACT}`} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>
                 {contactAfter}
               </p>
             )}
@@ -912,22 +914,7 @@ function AppearancePanel() {
           {/* Taille du texte */}
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">Text size</p>
-            <div className="inline-flex p-0.5 rounded-full bg-block">
-              {FONT_SIZES.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  aria-pressed={fontSize === f.value}
-                  onClick={() => setFontSize(f.value)}
-                  className={cn(
-                    "rounded-full px-3 py-1.5 text-sm transition-colors",
-                    fontSize === f.value ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Text size" options={FONT_SIZES} value={fontSize} onChange={setFontSize} />
           </div>
 
           <Separator />
@@ -1855,7 +1842,7 @@ function PrivacyPanel() {
         </ul>
         <p className="text-xs text-muted-foreground mt-3">
           Read our full{" "}
-          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-foreground hover:text-ink-blue">
+          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className={LINK}>
             Privacy Policy
           </a>
           .
@@ -1907,7 +1894,7 @@ function PrivacyPanel() {
           <p className="text-sm text-muted-foreground">
             TaskForce needs no account. The online accounts of earlier versions are closed, and we have no copy of them.
             A question about your data? Write to us at{" "}
-            <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>.
+            <a href={`mailto:${TEAM_CONTACT}`} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>.
           </p>
         </SectionCard>
       )}

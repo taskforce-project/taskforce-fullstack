@@ -4,8 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import {
-  ArrowLeft,
+import {
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -21,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { UserAvatar } from "@/components/ui/user-avatar"
@@ -49,7 +49,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyCont
 import { useCycleStore } from "@/lib/store/cycle-store"
 import { useIssueStore } from "@/lib/store/issue-store"
 import type { CycleStatus } from "@/lib/api/cycle-service"
-import type { Issue, IssuePriority, IssueStatusCategory } from "@/lib/api/issue-service"
+import type { Issue, IssueStatusCategory } from "@/lib/api/issue-service"
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ function IssueRow({
         className="flex items-center gap-3 flex-1 min-w-0 group/link"
       >
         <span className="text-xs text-muted-foreground font-mono shrink-0 w-16">{issue.identifier}</span>
-        <span className="text-sm text-foreground flex-1 min-w-0 truncate group-hover/link:text-ink-blue transition-colors">{issue.title}</span>
+        <span className="text-sm text-foreground flex-1 min-w-0 truncate underline-offset-4 group-hover/link:underline">{issue.title}</span>
       </Link>
       {issue.assignee ? (
         <UserAvatar
@@ -346,11 +346,7 @@ export default function CycleDetailPage() {
           <EmptyDescription>{error ?? "This cycle doesn't exist or has been deleted."}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Link href={`/${workspace}/projects/${projectId}/cycles`}>
-            <Button variant="outline" size="sm" className="gap-2">
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to cycles
-            </Button>
-          </Link>
+          <BackButton place="Cycles" href={`/${workspace}/projects/${projectId}/cycles`} />
         </EmptyContent>
       </Empty>
     )
@@ -377,14 +373,7 @@ export default function CycleDetailPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full">
-      {/* Back nav */}
-      <Link
-        href={`/${workspace}/projects/${projectId}/cycles`}
-        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        All cycles
-      </Link>
+      <BackButton place="Cycles" href={`/${workspace}/projects/${projectId}/cycles`} className="self-start" />
 
       {/* Header */}
       <div className="rounded-lg p-5 bg-card shadow-card">

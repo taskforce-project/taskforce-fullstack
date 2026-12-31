@@ -223,10 +223,9 @@ export function EvalCaseDialog({
                     </div>
                   ))}
                   {args.length < 10 && (
-                    <button type="button" onClick={() => setArgs((rows) => [...rows, { key: "", values: "" }])}
-                      className="flex w-fit items-center gap-1 text-xs font-medium text-ink-blue hover:underline">
-                      <Plus className="size-3" /> Add an argument
-                    </button>
+                    <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => setArgs((rows) => [...rows, { key: "", values: "" }])}>
+                      <Plus /> Add an argument
+                    </Button>
                   )}
                 </div>
               )}

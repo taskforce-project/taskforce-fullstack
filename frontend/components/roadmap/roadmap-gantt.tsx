@@ -10,6 +10,7 @@ import {
   CalendarRange,
 } from "lucide-react"
 import { format } from "date-fns"
+import { Segmented } from "@/components/ui/segmented"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -34,6 +35,11 @@ import { parseServerDate } from "@/lib/utils/server-date"
 // ─────────────────────────────────────────────────────────────────────────────
 
 type TimeScale = "week" | "month" | "quarter"
+const SCALES: readonly { value: TimeScale; label: string }[] = [
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+  { value: "quarter", label: "Quarter" },
+]
 
 interface RoadmapItem {
   id: string
@@ -362,23 +368,7 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
       {/* Controls */}
       <div className="flex items-center gap-2 flex-wrap">
         {/* Scale */}
-        <div className="flex items-center gap-0.5 rounded-full bg-block p-0.5">
-          {(["week", "month", "quarter"] as TimeScale[]).map((s) => (
-            <button
-              key={s}
-              aria-pressed={scale === s}
-              onClick={() => { setScale(s); setViewOffset(0) }}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors",
-                scale === s
-                  ? "bg-card text-foreground shadow-card dark:bg-block-hover"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Scale" options={SCALES} value={scale} onChange={(s) => { setScale(s); setViewOffset(0) }} />
 
         {/* Nav */}
         <div className="flex items-center gap-1">

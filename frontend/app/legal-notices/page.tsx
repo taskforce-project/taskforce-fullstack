@@ -1,6 +1,5 @@
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { DesktopLegal } from "@/components/legal/desktop-legal"
 import { SelfHostedLegal, isSelfHosted } from "@/components/legal/self-hosted-legal"
 import { IS_DESKTOP } from "@/lib/desktop"
@@ -18,13 +17,7 @@ export default function LegalNoticesPage() {
   return (
     <main className="min-h-screen bg-background">
       <div className="max-w-3xl mx-auto px-6 py-12">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Link>
+        <BackButton place="TaskForce" href="/" className="mb-8" />
 
         <h1 className="text-3xl font-bold text-foreground mb-2">Legal Notices & Terms of Service</h1>
         <p className="text-sm text-muted-foreground mb-10">Last updated: December 15, 2026</p>

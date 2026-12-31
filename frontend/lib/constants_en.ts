@@ -193,7 +193,6 @@ export const CONSTANTS_EN = {
       createAccount: "Create an account",
       noAccount: "Don't have an account?",
       alreadyHaveAccount: "Already have an account?",
-      backToSite: "Back to site",
       // Split-screen visual panel (left)
       panelTitle: "Where teams and AI agents ship together.",
       panelSubtitle: "Plan the work, delegate to the right person or agent, and watch it move, all in one workspace.",
@@ -266,7 +265,6 @@ export const CONSTANTS_EN = {
       resetting: "Resetting…",
       codeNotReceived: "Didn't get the code?",
       resend: "Resend",
-      backToLogin: "Back to login",
       enterEmail: "Please enter your email address",
       toastCodeSentTitle: "Code sent",
       toastCodeSentDesc: "Check your inbox",
@@ -308,7 +306,7 @@ export const CONSTANTS_EN = {
       resendCode: "Resend code",
       resendIn: "Resend code in {seconds}s",
       sendingShort: "Sending...",
-      backToRegister: "Back to sign-up",
+      signUpPlace: "Sign-up",
       // Signing in with a sign-up whose code was never typed: back to the page where it is typed, which sends a new one.
       confirmFirstTitle: "Confirm your address first",
       confirmFirstDesc: "Type the code sent to your email to finish creating your account.",
@@ -342,7 +340,7 @@ export const CONSTANTS_EN = {
   // Accessibility
   // From a member's page back to the list: the pane above it is titled "Members" already.
   members: {
-    backToAll: "All members",
+    all: "Members",
   },
 
   // What a cycle is, wherever the app explains it: the same word everywhere.
@@ -430,7 +428,6 @@ export const CONSTANTS_EN = {
   // docker-compose.cloud.yml do: it changes with them. "What it keeps about people", in ops/cloud/README.md, gives the
   // same facts to the person who installs the service: change them together.
   accountPrivacy: {
-    back: "Back",
     title: "Privacy Policy",
     updated: "Last updated: December 23, 2026",
     scope: "This policy covers your TaskForce account and the pages where you manage it. Your projects, issues, notes and files are not part of it: they stay on your computer, in TaskForce Desktop.",
@@ -924,7 +921,7 @@ export const CONSTANTS_EN = {
       hideRaw: "Hide raw",
       moreEdges: "and {count} more",
       close: "Close",
-      back: "Back to the workflow",
+      workflow: "Workflow",
       resize: "Resize the inspector",
       whatIssue: "An issue in {stage}.",
       whatSubIssue: "A sub-issue of {parent}, in {stage}.",
@@ -1443,10 +1440,10 @@ export const CONSTANTS_EN = {
     version: "version {version}",
     folders: {
       title: "Choose a folder",
+      start: "All folders",
       myFiles: "My files",
       libraries: "SharePoint libraries",
       empty: "No folders here.",
-      up: "Back",
       useThis: "Use this folder",
       failed: "Couldn't list the folders. Check your Microsoft 365 connection.",
     },
@@ -1599,6 +1596,7 @@ export const CONSTANTS_EN = {
 
   // Integrations catalog (Settings > Integrations): GitHub, Slack and Plane next to the tried MCP presets.
   integrations: {
+    title: "Integrations",
     catalogWeb: "GitHub, Slack and Plane sync natively; any other tool connects through its MCP server.",
     catalogDesktop: "GitHub works with GitHub CLI on this computer and Plane syncs natively; any other tool connects through its MCP server.",
     // Desktop app: GitHub goes through the person's GitHub CLI, Slack can't be connected there yet.
@@ -1671,7 +1669,6 @@ export const CONSTANTS_EN = {
     liveTitle: "Cortex reads {name}",
     liveText: "With your own account, Cortex reads {name} in your conversations. It asks you before any change.",
     liveConnect: "Connect for Cortex",
-    liveBack: "Back to {name}",
     // The card and the toasts name the access that is connected when only Cortex's own access is (R161)
     liveConnected: "Cortex connected",
     liveNeedsReconnecting: "Cortex needs reconnecting",
@@ -2357,7 +2354,7 @@ export const CONSTANTS_EN = {
     fullWidth: "Full width",
     sideBySide: "Beside the conversation",
     closePane: "Close",
-    backToConversation: "Back to the conversation",
+    conversation: "Conversation",
     // The handle between the conversation and the pane.
     resizePane: "Resize the pane",
     resizeHint: "Drag to resize the pane, double-click to give it half the width",
@@ -2368,7 +2365,6 @@ export const CONSTANTS_EN = {
       backlog: "Backlog",
       workflow: "Workflow",
     },
-    backTo: "Back to {screen}",
     openIssue: "Open {key} in the pane",
     issueLoading: "Opening the issue",
     issueMissing: "{key} isn't on this board: it may be archived or deleted.",

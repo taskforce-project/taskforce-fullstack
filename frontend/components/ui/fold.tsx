@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 const SUMMARY = {
   // Une ligne parmi le texte : soulignée comme un lien, avec le chevron qui dit qu'elle s'ouvre sur place.
-  line: "-ml-1 w-fit gap-1 text-xs font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground",
+  line: "-ml-1 w-fit gap-1 text-xs font-medium text-foreground underline decoration-foreground/50 underline-offset-4 hover:decoration-foreground",
   // Une rangée sur toute la largeur : un titre, et à droite ce qui se sait sans ouvrir.
   row: "min-h-control w-full gap-2 bg-block-soft px-3 py-2 text-sm font-medium text-foreground hover:bg-block-hover",
 } as const

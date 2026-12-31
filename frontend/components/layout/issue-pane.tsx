@@ -1,17 +1,15 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowLeft, ChevronRight, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { IssueDetail, type SheetIssue } from "@/components/sheets/issue-sheet"
 import { getIssue, type Issue } from "@/lib/api/issue-service"
 import { fillText } from "@/lib/delivery/result-card"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import type { IssueTarget } from "@/lib/window/address"
-
-const ICON_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
 
 /** L'issue de l'API, telle que son contenu la lit : la date d'échéance brute, que son sélecteur relit. */
 export function toSheetIssue(issue: Issue): SheetIssue {
@@ -58,7 +56,7 @@ function OpenedIssue({ slug, issue, onClose }: Readonly<{ slug: string; issue: I
 
 /**
  * L'issue dans le volet (R120, séance n°18 ; constat 5 de la revue UX) : par-dessus l'écran qui la liste, jamais
- * par-dessus la fenêtre, avec une flèche de retour et son fil d'Ariane (« Board › OPS-35 »). L'écran d'en dessous reste
+ * par-dessus la fenêtre, avec le retour vers cet écran (« Board ») et sa clé. L'écran d'en dessous reste
  * monté : le retour le retrouve tel qu'il était, son défilement et ses filtres compris. L'issue vient du tableau déjà
  * chargé quand il la montre, sinon de l'API ; par sa clé, elle se cherche dans le tableau de son projet.
  */
@@ -98,22 +96,8 @@ export function IssuePane({ slug, target, under, actions, onBack }: Readonly<{
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={fillText(t.backTo, { screen: under })}
-          title={fillText(t.backTo, { screen: under })}
-          className={ICON_BUTTON}
-        >
-          <ArrowLeft className="size-4" />
-        </button>
-        <nav aria-label={shownKey} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-          <button type="button" onClick={onBack} className="shrink-0 rounded-sm px-1 text-muted-foreground transition-colors duration-150 hover:text-foreground">
-            {under}
-          </button>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span aria-current="page" className="min-w-0 truncate font-medium text-foreground">{shownKey}</span>
-        </nav>
+        <BackButton place={under} onClick={onBack} />
+        <span aria-current="page" className="min-w-0 flex-1 truncate px-2 font-mono text-xs text-muted-foreground">{shownKey}</span>
         {actions}
       </div>
       {issue ? (

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 import {
   Sparkles, ChevronDown, ChevronUp, Plus, Trash2, Play, CircleAlert,
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Message, TokenMeter } from "@/components/chat"
 import { DisclosureButton } from "@/components/ui/disclosure-button"
 import { cn } from "@/lib/utils"
@@ -80,11 +81,8 @@ function AiUnavailableNotice() {
           ? "Cortex still searches your workspace's knowledge and cites the notes it finds. To get written answers, choose a model: Ollama on this computer, or any OpenAI-compatible API."
           : "Cortex still searches your workspace's knowledge and cites the notes it finds. To get written answers, an administrator connects a model to the AI service: Ollama on this machine, or any OpenAI-compatible API."}
       </p>
-      {/* Le bleu fait pour le texte : le bleu primaire reste sous 4,5:1 sur le fond de la carte, en clair comme en sombre. */}
       {IS_DESKTOP && (
-        <button type="button" onClick={() => openSettings("ai")} className="self-start text-xs font-medium text-ink-blue hover:underline">
-          Set up AI
-        </button>
+        <Button variant="secondary" size="sm" onClick={() => openSettings("ai")} className="self-start">Set up AI</Button>
       )}
     </div>
   )

@@ -198,15 +198,10 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
             </ul>
           ) : (
             !adding && (
-              <p className="text-sm text-muted-foreground">
-                No unavailability declared.
-                {canEdit && (
-                  // L'encre bleue des textes, comme « Add some » des compétences.
-                  <button onClick={() => setAdding(true)} className="ml-1 inline-flex items-center gap-1 text-ink-blue hover:underline">
-                    <Plus className="h-3 w-3" /> Add one
-                  </button>
-                )}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">No unavailability declared.</p>
+                {canEdit && <Button variant="secondary" size="sm" onClick={() => setAdding(true)}><Plus /> Add one</Button>}
+              </div>
             )
           )}
         </div>

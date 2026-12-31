@@ -45,21 +45,18 @@ describe("IssuePane", () => {
     expect(toSheetIssue(issue({ assignee: null, description: null }))).toMatchObject({ assignee: null, assigneeId: null, description: undefined })
   })
 
-  it("opens at once the issue of the board already loaded, under its breadcrumb, and goes back", () => {
+  it("opens at once the issue of the board already loaded, under its key, and goes back", () => {
     useIssueStore.setState({ issues: [issue()], loadedProjectId: 3 })
     render(<IssuePane slug="acme" target={{ projectId: 3, issueId: 34, key: null }} under="Board" actions={<button type="button">full</button>} onBack={onBack} />)
 
     expect(screen.getByRole("article", { name: "WEB-34 in project 3" })).toBeInTheDocument()
     expect(getIssue).not.toHaveBeenCalled()
-    const crumbs = screen.getByRole("navigation", { name: "WEB-34" })
-    expect(crumbs).toHaveTextContent("Board")
     expect(screen.getByText("WEB-34", { selector: "[aria-current]" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "full" })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("button", { name: "Back to Board" }))
-    fireEvent.click(screen.getByRole("button", { name: "Board" }))
     fireEvent.click(screen.getByRole("button", { name: "delete it" }))
-    expect(onBack).toHaveBeenCalledTimes(3)
+    expect(onBack).toHaveBeenCalledTimes(2)
   })
 
   it("keeps the issue as it was at its opening while it is edited", () => {
@@ -76,7 +73,7 @@ describe("IssuePane", () => {
     render(<IssuePane slug="acme" target={{ projectId: 3, issueId: 34, key: null }} under="Waiting for you" onBack={onBack} />)
 
     expect(screen.getByRole("status")).toHaveTextContent("Opening the issue")
-    expect(screen.getByRole("navigation", { name: "#34" })).toBeInTheDocument()
+    expect(screen.getByText("#34", { selector: "[aria-current]" })).toBeInTheDocument()
     expect(getIssue).toHaveBeenCalledWith("acme", 3, 34)
     await act(async () => { resolve(issue({ archived: true })) })
     expect(screen.getByRole("article", { name: "WEB-34 in project 3" })).toBeInTheDocument()

@@ -87,16 +87,13 @@ describe("the license of the desktop app on screen", () => {
     expect(grace.container.querySelector("[data-tone]")).toHaveAttribute("data-tone", "warning")
   })
 
-  it("writes the link to the plan in the blue made for text, readable on both backgrounds of the notice", async () => {
+  it("leads to the plan with a button of the same family as the others", async () => {
     const { DesktopLicenseNotice, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ ...BASE, state: "ENDING", endsAt: "2027-03-31T00:00:00" })
 
     render(<DesktopLicenseNotice />)
 
-    // Le bleu primaire manque de contraste sur le fond du bandeau ; l'encre bleue en a assez, en clair et en sombre.
-    const link = await screen.findByRole("button", { name: "See your plan" })
-    expect(link).toHaveClass("text-ink-blue")
-    expect(link).not.toHaveClass("text-primary")
+    expect(await screen.findByRole("button", { name: "See your plan" })).toHaveAttribute("data-variant", "secondary")
   })
 
   it("does not come back once closed, from one launch to the next, until the last three days", async () => {
@@ -209,7 +206,7 @@ describe("the license of the desktop app on screen", () => {
       const again = await screen.findByRole("button", { name: "Try again" })
       expect(screen.getByText(/^TaskForce couldn't read your plan just now\./)).toBeInTheDocument()
       expect(screen.queryByText(/come back to the window/)).not.toBeInTheDocument()
-      expect(again).toHaveClass("text-ink-blue")
+      expect(again).toHaveAttribute("data-variant", "secondary")
       expect(scrolled).toEqual([])
       await user.click(again)
       expect(await screen.findByText("Team")).toBeInTheDocument()

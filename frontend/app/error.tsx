@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ErrorScreen } from "@/components/layout/error-screen";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { reportClientError } from "@/lib/client-logger";
 
 interface ErrorPageProps {
@@ -35,7 +35,6 @@ export default function ErrorPage({ error, reset }: Readonly<ErrorPageProps>) {
     >
       <Button asChild size="sm" variant="outline">
         <Link href="/">
-          <ArrowLeft className="h-4 w-4" />
           Dashboard
         </Link>
       </Button>

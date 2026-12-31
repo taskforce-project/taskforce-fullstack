@@ -10,7 +10,7 @@ describe("BackButton", () => {
     render(<BackButton place="Integrations" onClick={back} />)
     const button = screen.getByRole("button", { name: "Back to Integrations" })
     expect(button).toHaveTextContent(/^Integrations$/)
-    expect(button).toHaveClass("bg-soft")
+    expect(button).toHaveClass("bg-soft", "h-control")
     fireEvent.click(button)
     expect(back).toHaveBeenCalledOnce()
   })

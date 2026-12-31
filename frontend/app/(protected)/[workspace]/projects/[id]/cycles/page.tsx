@@ -64,7 +64,7 @@ function CycleCard({ cycle, href }: { readonly cycle: Cycle; readonly href: stri
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-medium text-sm text-foreground group-hover:text-ink-blue transition-colors">
+          <span className="font-medium text-sm text-foreground underline-offset-4 group-hover:underline">
             {cycle.name}
           </span>
           <Badge variant="outline" className={cn("text-xs", cfg.badgeClass)}>

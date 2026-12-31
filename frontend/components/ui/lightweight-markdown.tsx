@@ -5,6 +5,8 @@ import {
   Check, Copy, Info, Lightbulb, AlertTriangle, CheckCircle2, XCircle, AlertCircle, Quote,
 } from "lucide-react"
 
+import { LINK } from "@/lib/utils/link"
+
 /**
  * Rendu Markdown riche et SANS dépendance (pas de react-markdown/shiki/tiptap - réseau du poste).
  * Couvre : titres H1–H4, listes, gras/italique, ==surlignage==, code inline, **blocs de code**
@@ -104,14 +106,13 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
     } else if (token.startsWith("[[")) {
       const title = token.slice(2, -2).trim()
       out.push(
-        // Sans geste à faire, le lien ne se présente pas comme cliquable. Le bleu des textes (`ink-blue`), pas celui
-        // des boutons (`primary`) : lisible sur les fonds de la page dans les deux thèmes.
+        // Sans geste à faire, le lien ne se présente pas comme cliquable.
         opts.onWikiLink ? (
           <button key={key} type="button" onClick={() => opts.onWikiLink!(title)}
-            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-tint-blue rounded-sm px-0.5">
+            className="rounded-sm px-0.5 text-foreground underline decoration-dotted underline-offset-4 hover:bg-soft">
             {title}
           </button>
-        ) : <span key={key} className="text-ink-blue">{title}</span>,
+        ) : <span key={key} className="font-medium text-foreground">{title}</span>,
       )
     } else if (token.startsWith("==")) {
       out.push(<mark key={key} className="rounded-sm bg-shape-yellow/30 px-0.5">{token.slice(2, -2)}</mark>)
@@ -124,17 +125,17 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
       out.push(
         opts.onTag ? (
           <button key={key} type="button" onClick={() => opts.onTag!(tag)}
-            className="inline-flex items-center rounded-full bg-tint-blue px-1.5 text-[0.8em] font-medium text-ink-blue hover:bg-accent">
+            className="inline-flex items-center rounded-full bg-soft px-2 text-xs font-medium text-foreground hover:bg-soft-hover">
             #{tag}
           </button>
-        ) : <span key={key} className="inline-flex items-center rounded-full bg-tint-blue px-1.5 text-[0.8em] font-medium text-ink-blue">#{tag}</span>,
+        ) : <span key={key} className="inline-flex items-center rounded-full bg-soft px-2 text-xs font-medium text-foreground">#{tag}</span>,
       )
     } else {
       const mm = /\[([^\]]+)\]\(([^)]+)\)/.exec(token)
       const href = mm ? safeLinkUrl(mm[2]) : null
       out.push(mm && href
         ? <a key={key} href={href} target="_blank" rel="noopener noreferrer"
-             className="text-ink-blue underline underline-offset-2 hover:decoration-2">{mm[1]}</a>
+             className={LINK}>{mm[1]}</a>
         : (mm ? mm[1] : token))
     }
     last = m.index + token.length
