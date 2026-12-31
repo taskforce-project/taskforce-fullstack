@@ -234,7 +234,7 @@ class DeliveryRunnerControllerWebMvcTest {
         assertThat(sent.getValue().events().get(2).work().ended().tokens().output()).isNull();
     }
 
-    @ParameterizedTest(name = "POST /events : place refusée (400) : {0}")
+    @ParameterizedTest(name = "POST /events : une place hors de ses bornes ne fait refuser ni l'événement, ni son lot : {0}")
     @ValueSource(strings = {
         "{\"call\":0}",
         "{\"agent\":-1}",
@@ -244,13 +244,14 @@ class DeliveryRunnerControllerWebMvcTest {
         "{\"agent\":1,\"ended\":{\"status\":\"completed\",\"tokens\":{\"output\":4}}}",
         "{\"agent\":1,\"ended\":{\"status\":\"completed\",\"tokensFrom\":\"a guess\"}}",
     })
-    void events_reject_an_invalid_place(String work) throws Exception {
+    void an_invalid_place_never_loses_the_batch(String work) throws Exception {
         mockMvc.perform(post("/api/delivery/runner/runs/100/events").with(runner())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"events\":[{\"kind\":\"agent-ended\",\"text\":\"\",\"work\":" + work + "}]}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isOk());
 
-        verify(localRunnerService, never()).appendEvents(any(), any(), any());
+        // Le service laisse tomber la place et le dit au dossier (MissionWorkTreeTest).
+        verify(localRunnerService).appendEvents(eq(100L), any(RunnerIdentity.class), any());
     }
 
     @Test

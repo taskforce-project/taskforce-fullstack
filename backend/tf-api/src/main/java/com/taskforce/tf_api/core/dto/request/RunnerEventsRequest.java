@@ -97,7 +97,8 @@ public record RunnerEventsRequest(
         @Valid
         WebRead read,
 
-        @Valid
+        // Sans @Valid : une place qui ne tient pas dans ses bornes se laisse tomber, jamais l'événement ni son lot
+        // (MissionWorkTree.sound).
         Work work
     ) {
 
@@ -135,14 +136,21 @@ public record RunnerEventsRequest(
      * l'appel d'outil dans la mission, tiré par le runner, le même pour son jugement, sa demande et son résultat.
      * {@code agent} : le numéro du sous-agent qui agit, dans l'ordre des lancements ; absent pour l'agent principal.
      * {@code durationMs} : le temps que l'outil a pris, tel que Claude Code le donne ; absent quand il ne le donne pas.
+     * {@code unplaced} : la place n'a pas pu se dire ; elle est inconnue, ce n'est pas celle de l'agent principal.
      */
     public record Work(
         @Min(1) @Max(MAX_NUMBER) Integer call,
         @Min(1) @Max(MAX_NUMBER) Integer agent,
         @Min(0) @Max(MAX_COUNT) Long durationMs,
         @Valid Launch started,
-        @Valid Finish ended
+        @Valid Finish ended,
+        Boolean unplaced
     ) {
+
+        /** Une place qui se dit. */
+        public Work(Integer call, Integer agent, Long durationMs, Launch started, Finish ended) {
+            this(call, agent, durationMs, started, ended, null);
+        }
 
         /** Un appel d'outil, et le sous-agent qui l'a fait ; sans durée. */
         public Work(Integer call, Integer agent) {

@@ -124,10 +124,10 @@ describe("l'arbre du travail d'un dossier", () => {
 describe("l'exemple de l'arbre du travail, par le vérificateur entier", () => {
   const text = readFileSync(new URL("../../contracts/evidence/example-mission-tree.json", import.meta.url), "utf8");
 
-  it("tient, avec ses trois sous-agents et ses notes", async () => {
+  it("tient, avec ses quatre sous-agents, dont un en échec, et ses notes", async () => {
     const verdict = await verifyEvidence(text);
     assert.equal(verdict.state, "holds", verdict.message);
-    assert.match(verdict.message, /\[ok\] The work tree agrees with itself: 3 sub-agents, each launched once\./);
+    assert.match(verdict.message, /\[ok\] The work tree agrees with itself: 4 sub-agents, each launched once\./);
     assert.match(verdict.message, /\[--\] People added 3 notes and pins to this record, 1 withdrawn since/);
   });
 

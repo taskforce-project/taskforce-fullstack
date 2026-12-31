@@ -644,6 +644,7 @@ public class MissionEvidenceService {
      */
     private Map<String, Object> dataOf(Long runId, RunnerEventsRequest.Event event, String testCommand) {
         Map<String, Object> data = new LinkedHashMap<>();
+        RunnerEventsRequest.Work work = MissionWorkTree.sound(event.work());
         // Le lancement et la fin d'un sous-agent ont leur propre type d'événement, comme la fin d'une mission.
         if (!event.kind().startsWith("agent-")) data.put("kind", event.kind());
         switch (event.kind()) {
@@ -677,14 +678,17 @@ public class MissionEvidenceService {
                 data.put("text", EvidenceIntake.clip(event.text(), MAX_TEXT));
             }
             case "agent-started" -> {
-                RunnerEventsRequest.Launch launch = event.work() == null ? null : event.work().started();
+                RunnerEventsRequest.Launch launch = work == null ? null : work.started();
                 data.putAll(MissionWorkTree.started(launch));
                 // Sa consigne se garde à côté de la chaîne, comme le brief de la mission, et s'efface de même.
                 if (blankToNull(event.body()) != null) data.put("brief", ref(runId, "agent-brief", event.body()));
             }
             case "agent-ended" -> {
-                data.putAll(MissionWorkTree.ended(event.work() == null ? null : event.work().ended()));
-                if (blankToNull(event.text()) != null) data.put("text", EvidenceIntake.clip(event.text().strip(), MAX_TEXT));
+                data.putAll(MissionWorkTree.ended(work == null ? null : work.ended()));
+                // Pourquoi il a échoué : les mots de Claude Code et de son fournisseur, à côté de la chaîne, effaçables.
+                if (blankToNull(event.text()) != null) {
+                    data.put("text", ref(runId, "agent-end", EvidenceIntake.clip(event.text().strip(), MAX_TEXT)));
+                }
             }
             // Un appel qui a rendu son résultat sans erreur : son numéro mène à ce qu'il a fait, son texte ne se répète pas.
             case "done" -> {
@@ -696,7 +700,7 @@ public class MissionEvidenceService {
                 data.put("text", EvidenceIntake.clip(event.text() == null ? "" : event.text().strip(), MAX_TEXT));
             }
         }
-        if (event.work() != null) data.putAll(MissionWorkTree.place(event.work()));
+        if (work != null) data.putAll(MissionWorkTree.place(work));
         if (event.effect() != null) data.put("effect", event.effect());
         // La règle d'une sortie (git push, la pull request) : celle d'une décision est son acteur.
         if (event.rule() != null && !event.rule().isBlank() && !"decision".equals(event.kind())) data.put("rule", event.rule().strip());

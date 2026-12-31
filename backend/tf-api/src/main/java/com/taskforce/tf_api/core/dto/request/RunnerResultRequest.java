@@ -115,6 +115,7 @@ public record RunnerResultRequest(
      * @param apiPriceMicroUsd ce que ces jetons coûteraient au prix de l'API, en millionièmes de dollar : une équivalence, que la
      *                         personne paie un abonnement ou à l'usage
      * @param includesEarlier  vrai quand la session reprise recompte la mission d'avant et que la part de celle-ci n'est pas dite
+     * @param unread           vrai quand TaskForce a refusé ces nombres et que le résultat est revenu sans eux
      */
     public record Usage(
         @Min(0) @Max(1_000_000) Integer turns,
@@ -122,8 +123,16 @@ public record RunnerResultRequest(
         @Valid RunnerEventsRequest.Tokens main,
         @Size(max = 20) List<@Valid ModelUsage> models,
         @Min(0) @Max(MAX_COUNT) Long apiPriceMicroUsd,
-        Boolean includesEarlier
-    ) {}
+        Boolean includesEarlier,
+        Boolean unread
+    ) {
+
+        /** Une consommation que TaskForce a lue. */
+        public Usage(Integer turns, Long durationMs, RunnerEventsRequest.Tokens main, List<ModelUsage> models, Long apiPriceMicroUsd,
+                     Boolean includesEarlier) {
+            this(turns, durationMs, main, models, apiPriceMicroUsd, includesEarlier, null);
+        }
+    }
 
     /** Ce qu'un modèle a consommé dans la mission, et son équivalence au prix de l'API. */
     public record ModelUsage(

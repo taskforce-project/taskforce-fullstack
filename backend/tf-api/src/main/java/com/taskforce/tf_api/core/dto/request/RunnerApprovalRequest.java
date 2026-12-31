@@ -63,7 +63,7 @@ public record RunnerApprovalRequest(
     @Positive @Max(1_000_000)
     Integer unshownCommits,
     /** L'appel d'outil que la personne accorde, et le sous-agent qui l'a fait ; absent quand TaskForce demande lui-même. */
-    @Valid
+    // Sans @Valid : une place qui ne tient pas dans ses bornes ne fait pas refuser l'action (MissionWorkTree.sound).
     RunnerEventsRequest.Work work
 ) {
 

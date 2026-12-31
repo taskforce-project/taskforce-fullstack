@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.taskforce.tf_api.core.dto.request.RunnerEventsRequest;
 import com.taskforce.tf_api.core.dto.request.RunnerResultRequest;
@@ -30,6 +33,51 @@ class MissionWorkTreeTest {
         assertThat(MissionWorkTree.usage(null)).isNull();
         assertThat(MissionWorkTree.usage(new RunnerResultRequest.Usage(null, null, null, List.of(), null, false)))
             .containsExactlyEntriesOf(Map.of("from", "claude-code"));
+    }
+
+    @Test
+    @DisplayName("une consommation refusée et revenue sans ses nombres dit qu'ils manquent")
+    void a_refused_usage_says_it_is_missing() {
+        assertThat(MissionWorkTree.usage(new RunnerResultRequest.Usage(null, null, null, null, null, null, true)))
+            .isEqualTo(Map.of("from", "claude-code", "unread", true));
+    }
+
+    private static RunnerEventsRequest.Finish finish(String status, Integer actions, RunnerEventsRequest.Tokens tokens, String from) {
+        return new RunnerEventsRequest.Finish(status, 5L, actions, tokens, from, null, null);
+    }
+
+    static Stream<RunnerEventsRequest.Work> placesOutOfBounds() {
+        return Stream.of(
+            new RunnerEventsRequest.Work(0, null),
+            new RunnerEventsRequest.Work(1_000_001, 1),
+            new RunnerEventsRequest.Work(1, -1),
+            new RunnerEventsRequest.Work(1, null, -5L, null, null),
+            new RunnerEventsRequest.Work(1, null, Long.MAX_VALUE, null, null),
+            new RunnerEventsRequest.Work(1, 2, null, new RunnerEventsRequest.Launch(0, "x", null, null, null), null),
+            new RunnerEventsRequest.Work(null, 1, null, null, finish("perfect", 1, TOKENS, "stream")),
+            new RunnerEventsRequest.Work(null, 1, null, null, finish(null, 1, TOKENS, "stream")),
+            new RunnerEventsRequest.Work(null, 1, null, null, finish("completed", 1_000_001, TOKENS, "stream")),
+            new RunnerEventsRequest.Work(null, 1, null, null, finish("completed", 1, new RunnerEventsRequest.Tokens(-1L, 1L, 1L, 1L), "stream")),
+            new RunnerEventsRequest.Work(null, 1, null, null, finish("completed", 1, TOKENS, "a guess")),
+            new RunnerEventsRequest.Work(1, 1, 5L, null, null, true));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("placesOutOfBounds")
+    @DisplayName("une place hors de ses bornes se laisse tomber en entier, et l'événement dit qu'elle manque")
+    void a_place_out_of_bounds_is_dropped_and_said(RunnerEventsRequest.Work work) {
+        RunnerEventsRequest.Work kept = MissionWorkTree.sound(work);
+        assertThat(MissionWorkTree.place(kept)).isEqualTo(Map.of("unplaced", true));
+        assertThat(MissionWorkTree.started(kept.started())).isEmpty();
+        assertThat(MissionWorkTree.ended(kept.ended())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("une place qui tient dans ses bornes ne change pas, et un événement sans place n'en reçoit pas")
+    void a_sound_place_is_kept() {
+        RunnerEventsRequest.Work work = new RunnerEventsRequest.Work(1_000_000, 1, 14L, null, finish("completed", 0, TOKENS, "stream"));
+        assertThat(MissionWorkTree.sound(work)).isSameAs(work);
+        assertThat(MissionWorkTree.sound(null)).isNull();
     }
 
     @Test

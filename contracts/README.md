@@ -296,8 +296,14 @@ A record can say which sub-agent did what, so that the work reads as a tree: the
 those they launched. It does when its `note` of kind `agent` carries `treeRule` (1 today): in such a record an action
 without `agent` is the main agent's; in any other record, it only means that the record does not say. The runner sends all
 of this only to a server that says it keeps it (`keepsWorkTree` in the claim). `evidence/example-mission-tree.json` is a
-whole mission: two sub-agents at the same time, one of which launches a third, a request to a person, a refusal, a test
-that fails then passes, and notes written the day after.
+whole mission: two sub-agents at the same time, one of which launches a third, a fourth that fails, a request to a person,
+a refusal, a test that fails then passes, and notes written the day after.
+
+**What the tree is worth.** The tree is what the agent's computer reports: Claude Code says which sub-agent acts, and the
+runner sends it on. It helps a person understand who did what. It does not prove it: a program that controls that computer
+can report another tree. The decisions of the rules do not depend on it: TaskForce writes them, whichever agent acts, and
+the verifier judges them again; the requests to people and their answers are written by the server. Never present the tree
+as proof of who did an action.
 
 **Where each event belongs.** Two numbers of TaskForce's own, never Claude Code's ids:
 
@@ -305,6 +311,9 @@ that fails then passes, and notes written the day after.
 | --- | --- | --- |
 | `agent` | The sub-agent, numbered in the order the runner first sees them, which is the order of the launches: 1, 2, 3. Absent for the main agent. | `action.requested`, `action.decided`, `action.result`, and the `note` of kind `text` |
 | `call` | One tool call. The same number on its request, its decision, the request TaskForce opens to a person, and its result. | `action.requested`, `action.decided`, `action.result`, `agent.started` |
+
+`unplaced: true`, in place of these numbers: TaskForce received a place it could not read, and kept the event without it.
+Which agent did it is unknown. Never show it as the main agent's.
 
 A person's answer (`human.decision`) is tied to its request by `approval`, and that request carries `call`. Tie events by
 these numbers, never by their place: a person can answer long after, while the agents go on. A request the runner itself
@@ -326,10 +335,10 @@ launched this sub-agent. A missing `parent` is then unknown, not the main agent,
 they are missing: say "TaskForce did not see who launched it".
 
 **`agent.ended`** (actor `agent`): `agent`, `status` (`completed`, `failed`, `stopped`: what Claude Code says, never that the
-work is right), `text` (why it failed), `durationMs`, `actions` (the tool calls Claude Code counts), `tokens` (`input`,
-`output`, `cacheRead`, `cacheWrite`), `tokensFrom` (`transcript`, or `stream`, which does not give `output`), `models` (those
-its answers named) and `compactions` (how many times its conversation was summed up). A sub-agent without `agent.ended`:
-Claude Code did not say how it ended. More `actions` than calls in the record: it worked without showing all of them, and
+work is right), `text` (why it failed: a text kept beside the chain, `{ sha256, chars }`, that can be erased), `durationMs`,
+`actions` (the tool calls Claude Code counts), `tokens` (`input`, `output`, `cacheRead`, `cacheWrite`), `tokensFrom`
+(`transcript`, or `stream`, which does not give `output`), `models` (those its answers named) and `compactions` (how many
+times its conversation was summed up). A sub-agent without `agent.ended`: Claude Code did not say how it ended. More `actions` than calls in the record: it worked without showing all of them, and
 that is what to say, never that it did nothing.
 
 **`mission.ended.usage`**: what the whole mission used, as Claude Code announces it (`from: "claude-code"`): TaskForce does
@@ -338,7 +347,8 @@ per model; `durationMs` is how long Claude Code ran, by the runner's clock (`dur
 millionths of a dollar, is what these tokens would cost at the price of the API. It is not a bill, and with a subscription
 nobody pays it: name it so. The main agent and its sub-agents can add up to less than `models`: Claude Code's own
 requests, such as summing up a conversation, belong to none of them. `includesEarlier: true`: the session was resumed, and
-these numbers also count the mission before.
+these numbers also count the mission before. `unread: true`, with no number: TaskForce could not read what the agent's
+computer announced, so what the mission used is unknown.
 
 **A number that is missing is unknown, never zero**, and every number of this section comes from the agent's computer.
 

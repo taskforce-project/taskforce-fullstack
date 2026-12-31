@@ -38,7 +38,7 @@ import com.taskforce.tf_api.core.model.MissionDossierSeal;
 
 /**
  * L'exemple de l'arbre du travail, {@code contracts/evidence/example-mission-tree.json} : le dossier d'une mission où l'agent
- * lance deux sous-agents en parallèle, dont l'un en lance un troisième ; une question à une personne, un refus, des essais qui
+ * lance deux sous-agents en parallèle, dont l'un en lance un troisième, puis un quatrième qui échoue ; une question à une personne, un refus, des essais qui
  * échouent puis passent, puis une note, une épingle et un retrait après la fin. Écrit par le vrai service, comme les autres
  * exemples ({@link EvidenceExampleContractTest}) : {@link #a_fresh_mission_with_sub_agents_holds} en écrit un neuf dans
  * {@code target/example-mission-tree.json}, de quoi le refaire quand le contrat change.
@@ -49,7 +49,7 @@ class EvidenceTreeExampleContractTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    @DisplayName("l'exemple tient, et porte l'arbre : trois sous-agents, l'un lancé par un autre, chacun avec son début et sa fin")
+    @DisplayName("l'exemple tient, et porte l'arbre : quatre sous-agents, l'un lancé par un autre, un en échec, chacun avec son début et sa fin")
     void the_example_holds_and_carries_the_tree() throws Exception {
         JsonNode file = EvidenceExampleContractTest.example("example-mission-tree.json");
 
@@ -72,12 +72,17 @@ class EvidenceTreeExampleContractTest {
     private static void carriesTheTree(JsonNode file) {
         List<JsonNode> events = StreamSupport.stream(file.get("events").spliterator(), false).toList();
         List<JsonNode> started = of(events, "agent.started");
-        assertThat(started).extracting(e -> e.get("data").get("agent").asInt()).containsExactly(1, 2, 3);
-        assertThat(started).extracting(e -> e.get("data").path("parent").asInt(0)).containsExactly(0, 0, 1);
-        assertThat(of(events, "agent.ended")).extracting(e -> e.get("data").get("agent").asInt()).containsExactlyInAnyOrder(1, 2, 3);
+        assertThat(started).extracting(e -> e.get("data").get("agent").asInt()).containsExactly(1, 2, 3, 4);
+        assertThat(started).extracting(e -> e.get("data").path("parent").asInt(0)).containsExactly(0, 0, 1, 0);
+        assertThat(of(events, "agent.ended")).extracting(e -> e.get("data").get("agent").asInt()).containsExactlyInAnyOrder(1, 2, 3, 4);
         // Un jeton que Claude Code n'a pas dit est absent, jamais zéro.
         JsonNode third = of(events, "agent.ended").stream().filter(e -> e.get("data").get("agent").asInt() == 3).findFirst().orElseThrow();
         assertThat(third.get("data").get("tokens").has("output")).isFalse();
+        // Pourquoi le quatrième a échoué est à côté de la chaîne, qui n'en porte que l'empreinte : ce texte s'efface.
+        JsonNode why = of(events, "agent.ended").getLast().get("data").get("text");
+        assertThat(why.get("chars").asInt()).isPositive();
+        assertThat(file.get("texts").get(why.get("sha256").asText()).toString()).contains("529 Overloaded");
+        assertThat(file.get("events").toString()).doesNotContain("terminated early");
         // Un même numéro relie la demande, son jugement, la question à la personne et le résultat.
         int asked = events.stream().filter(e -> e.get("data").path("approval").isInt() && "action.decided".equals(e.get("type").asText()))
             .findFirst().orElseThrow().get("data").get("call").asInt();
@@ -259,8 +264,21 @@ class EvidenceTreeExampleContractTest {
             at(99.2);
             ended(2, new RunnerEventsRequest.Finish("completed", 90_760L, 4,
                 new RunnerEventsRequest.Tokens(5_330L, 3_470L, 188_600L, 27_900L), "transcript", List.of(SONNET), 0));
+            // Un quatrième, qui échoue : le service de l'agent est plein. Claude Code ne donne alors ni durée, ni compte.
+            at(100.6);
+            String reading = "Read the change to src/components/footer.tsx once more. Say if a link still points to docs.old.example.com.";
+            requested(12, null, "Agent", "Read the change once more", null);
+            decided(12, null, "Agent", "Read the change once more", input("Read the change once more", reading), null, null);
+            at(100.7);
+            started(4, null, 12, "Read the change once more", "general-purpose", null, true, reading);
+            done(12, null, "Agent", 10L);
+            at(105.8);
+            text(4, "API Error: 529 Overloaded");
+            event("agent-ended", null, "Agent terminated early due to an API error: API Error: 529 Overloaded", null, null, null, null, null,
+                new RunnerEventsRequest.Work(null, 4, null, null, new RunnerEventsRequest.Finish("failed", null, null, null, null, null, null)));
             at(108.0);
-            text(null, "The three links point to the new site, and a test keeps them there.");
+            text(null, "The three links point to the new site, and a test keeps them there. The last reading could not run: I checked the "
+                + "links myself.");
             at(108.6);
             agent(List.of(SONNET, HAIKU));
 

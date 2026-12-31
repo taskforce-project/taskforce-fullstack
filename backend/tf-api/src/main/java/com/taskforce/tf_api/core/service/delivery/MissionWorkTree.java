@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+
 import com.taskforce.tf_api.core.dto.request.RunnerEventsRequest;
 import com.taskforce.tf_api.core.dto.request.RunnerResultRequest;
 import com.taskforce.tf_api.core.harness.evidence.EvidenceIntake;
@@ -21,13 +24,25 @@ final class MissionWorkTree {
     /** Qui mesure le temps que l'agent a tourné. */
     static final String CLOCK = "runner";
     private static final int MAX_NAME = 120;
+    private static final Validator BOUNDS = Validation.buildDefaultValidatorFactory().getValidator();
+    private static final RunnerEventsRequest.Work UNPLACED = new RunnerEventsRequest.Work(null, null, null, null, null, true);
 
     private MissionWorkTree() {
+    }
+
+    /**
+     * La place telle que le dossier peut la garder : une place hors de ses bornes se laisse tomber en entier, et l'événement dit
+     * qu'elle manque. Sans cette marque, il passerait pour une action de l'agent principal.
+     */
+    static RunnerEventsRequest.Work sound(RunnerEventsRequest.Work work) {
+        if (work == null) return null;
+        return Boolean.TRUE.equals(work.unplaced()) || !BOUNDS.validate(work).isEmpty() ? UNPLACED : work;
     }
 
     /** La place d'un événement : son appel, son sous-agent (absent pour l'agent principal), la durée de son outil. */
     static Map<String, Object> place(RunnerEventsRequest.Work work) {
         Map<String, Object> data = new LinkedHashMap<>();
+        if (Boolean.TRUE.equals(work.unplaced())) data.put("unplaced", true);
         if (work.call() != null) data.put("call", work.call());
         if (work.agent() != null) data.put("agent", work.agent());
         if (work.durationMs() != null) data.put("durationMs", work.durationMs());
@@ -89,6 +104,7 @@ final class MissionWorkTree {
         }
         if (usage.apiPriceMicroUsd() != null) data.put("apiPriceMicroUsd", usage.apiPriceMicroUsd());
         if (Boolean.TRUE.equals(usage.includesEarlier())) data.put("includesEarlier", true);
+        if (Boolean.TRUE.equals(usage.unread())) data.put("unread", true);
         return data;
     }
 

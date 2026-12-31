@@ -233,7 +233,7 @@ public class DeliveryActivityService {
         // celle du contenu que le fichier aura ; les faits jugés, pour qu'un tiers rejuge la demande.
         if (ruling != null && ruling.input() != null) asked.put("input", ruling.input());
         // L'appel que la personne accorde, par son numéro dans la mission : la demande, son jugement et son résultat le portent.
-        if (ruling != null && ruling.work() != null) asked.putAll(MissionWorkTree.place(ruling.work()));
+        if (ruling != null && ruling.work() != null) asked.putAll(MissionWorkTree.place(MissionWorkTree.sound(ruling.work())));
         if (ruling != null && ruling.written() != null) asked.put("written", MissionEvidenceService.written(ruling.written()));
         if (facts != null) asked.put("facts", MissionEvidenceService.facts(facts));
         evidenceService.append(run, "action.decided", MissionEvidenceService.Actor.SERVER, asked);
