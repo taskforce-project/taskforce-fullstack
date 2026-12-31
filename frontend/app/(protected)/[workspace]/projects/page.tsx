@@ -35,7 +35,6 @@ import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { usePagination } from "@/hooks/use-pagination"
 import { SectionCard, MetricSplit, Metric } from "@/components/ui/section-card"
 import { PageContainer, PageHeader } from "@/components/layout/page-shell"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Table,
   TableBody,

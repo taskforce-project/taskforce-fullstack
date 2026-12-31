@@ -95,7 +95,7 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
     const token = m[0]
     const key = `${keyPrefix}-${i++}`
     if (token.startsWith("`")) {
-      out.push(<code key={key} className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.85em]">{token.slice(1, -1)}</code>)
+      out.push(<code key={key} className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{token.slice(1, -1)}</code>)
     } else if (token.startsWith("![")) {
       const mm = /!\[([^\]]*)\]\(([^)]+)\)/.exec(token)
       const src = mm ? safeImageUrl(mm[2]) : null
