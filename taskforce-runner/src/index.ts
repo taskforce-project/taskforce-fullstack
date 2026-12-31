@@ -177,6 +177,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   });
   const kept = evidenceDir(config.home, claim.runId);
   let session: RunResult["session"];
+  let usage: RunResult["usage"];
   let head: string | undefined;
   const onConversation = (tell: ((text: string) => boolean) | null): void => {
     if (tell) live.attach(claim.runId, tell);
@@ -250,6 +251,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             relay, sessionFile: join(kept, "session.jsonl"), guard,
           }, api);
           session = run.session;
+          usage = run.usage;
           logOutcome(run);
           return run;
         },
@@ -533,6 +535,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             relay, sessionFile: join(kept, "session.jsonl"), guard,
           }, api);
           session = run.session;
+          usage = run.usage;
           logOutcome(run);
           return run;
         },
@@ -570,7 +573,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   // La chronologie part en entier avant le résultat, qui dit combien d'événements elle compte : le dossier marque ceux
   // qui ne sont pas arrivés. La session brute de l'agent reste sur ce poste ; le dossier la référence par son empreinte.
   await relay.close();
-  result = { ...result, events: relay.count, ...(session ? { session } : {}), ...(head ? { head } : {}) };
+  result = { ...result, events: relay.count, ...(session ? { session } : {}), ...(usage ? { usage } : {}), ...(head ? { head } : {}) };
   if (session) log.info(`Agent session kept in ${join(kept, "session.jsonl")} (${session.sha256.slice(0, 19)}...)`);
 
   try {

@@ -1,6 +1,6 @@
 import { basename, isAbsolute } from "node:path";
 
-import { MAX_FACT, type ReadRecord, type RunnerEvent } from "./api.js";
+import { MAX_FACT, type MissionUsage, type ReadRecord, type RunnerEvent, type WorkPlace } from "./api.js";
 import { maskSecrets } from "./harness/engine/rules-engine.js";
 import { carriesSecret, inputCarriesSecret, withhold, WITHHELD, withholdAddress } from "./harness/facts.js";
 import { place, toolPath, type Place } from "./harness/tool-path.js";
@@ -20,6 +20,15 @@ export interface RunEvent {
   kind: "start" | "text" | "tool" | "error" | "denied";
   tool?: string;
   text: string;
+  /** Sa place dans l'arbre du travail, quand le serveur le garde. */
+  work?: WorkPlace;
+}
+
+/** Où se place ce qu'une ligne de la sortie montre (work-tree.ts) : un appel demandé, son résultat, un texte. */
+export interface Places {
+  asked(message: unknown, id: unknown): WorkPlace | undefined;
+  answered(message: unknown, id: unknown): WorkPlace | undefined;
+  said(message: unknown): WorkPlace | undefined;
 }
 
 export interface AgentOutcome {
@@ -34,6 +43,8 @@ export interface AgentOutcome {
   sessionLost?: boolean;
   /** La session brute telle que le runner l'a lue, gardée sur ce poste : son identifiant, son empreinte, sa taille. */
   session?: { id?: string; sha256: string; bytes: number };
+  /** Ce que la mission a consommé, tel que Claude Code l'annonce ; absent quand il ne l'a pas dit, ou d'un serveur qui ne le garde pas. */
+  usage?: MissionUsage;
   /** Le runner a arrêté l'agent parce que la porte a cédé ; le dossier de preuve le dit déjà (guard.ts). */
   alarm?: boolean;
 }
@@ -219,7 +230,7 @@ export class ReadWatcher {
       this.open.delete(id);
       // Un appel qui porte un secret n'a pas d'empreinte d'entrée au dossier, pas plus que sa décision (R157).
       const input = carriesSecret(call.tool, call.input) ? null : inputHash(call.input);
-      entries.push({ tool: call.tool, input, read: this.record(call.action, call.input, part, given, now()) });
+      entries.push({ id, tool: call.tool, input, read: this.record(call.action, call.input, part, given, now()) });
     }
     return entries;
   }
@@ -259,6 +270,8 @@ export class ReadWatcher {
  * et ce que le dossier en garde.
  */
 export interface ReadEntry {
+  /** L'appel, tel que Claude Code le nomme : pour sa place dans l'arbre du travail, jamais au dossier. */
+  id?: string;
   tool: string;
   input: string | null;
   read: ReadRecord;
@@ -268,11 +281,11 @@ export interface ReadEntry {
  * Une lecture telle qu'elle part au dossier (ADR-032), au seul dossier, comme une décision : son texte dit ce qui est parti,
  * l'adresse ou la requête, que `read` porte entière.
  */
-export function readEvent(entry: ReadEntry): RunnerEvent {
+export function readEvent(entry: ReadEntry, work?: WorkPlace): RunnerEvent {
   const what = entry.read.url ?? entry.read.query ?? "";
   return {
     kind: "read", tool: toolLabel(entry.tool), text: shown(what, 300) || "(no details)",
-    ...(entry.input ? { input: entry.input } : {}), read: entry.read,
+    ...(entry.input ? { input: entry.input } : {}), read: entry.read, ...(work ? { work } : {}),
   };
 }
 
@@ -358,7 +371,7 @@ function clip(text: string, max = MAX_TEXT): string {
  * Un texte de l'agent tel qu'il part à TaskForce : retenu entier s'il porte un secret, sinon borné. Le texte entier se lit
  * avant la coupe : un secret à cheval sur elle n'en laisse pas partir le début (R157 : aucun secret ne sort).
  */
-function shown(text: string, max = MAX_TEXT): string {
+export function shown(text: string, max = MAX_TEXT): string {
   const kept = withhold(text);
   return kept === text ? clip(text, max) : kept;
 }
@@ -425,6 +438,11 @@ export function describeToolInput(tool: string, input: unknown, workDir: string,
     }
     case "WebSearch":
       return shown(String(args.query ?? ""), 200);
+    // Le nom que l'agent donne à ce sous-agent ; sa consigne se garde à part, avec son lancement (work-tree.ts). Un secret dans
+    // l'un de ses arguments retient le texte entier, comme pour tout autre outil.
+    case "Agent":
+    case "Task":
+      return inputCarriesSecret(args) ? WITHHELD : shown(String(args.description ?? ""), 200);
     default: {
       // Les arguments se lisent texte par texte, comme pour les faits (second tour de R159, N1).
       const json = JSON.stringify(args);
@@ -500,8 +518,11 @@ function contentText(content: unknown): string {
   return "";
 }
 
-/** Événements de la chronologie portés par une ligne de la sortie, souvent aucun. */
-export function toEvents(message: unknown, workDir: string): RunEvent[] {
+/**
+ * Événements de la chronologie portés par une ligne de la sortie, souvent aucun ; avec `places`, chacun dit de quel appel et
+ * de quel sous-agent il vient.
+ */
+export function toEvents(message: unknown, workDir: string, places?: Places): RunEvent[] {
   if (!message || typeof message !== "object") return [];
   const line = message as Record<string, unknown>;
 
@@ -512,7 +533,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   }
   if (line.type === "system" && line.subtype === "permission_denied") {
     const tool = typeof line.tool_name === "string" ? line.tool_name : "";
-    return [{ kind: "denied", tool: toolLabel(tool), text: shown(String(line.message ?? "Denied")) }];
+    return [at(places?.asked(message, line.tool_use_id), { kind: "denied", tool: toolLabel(tool), text: shown(String(line.message ?? "Denied")) })];
   }
 
   const inner = (line.message ?? {}) as Record<string, unknown>;
@@ -521,9 +542,9 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   if (line.type === "assistant") {
     for (const part of content) {
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-        events.push({ kind: "text", text: shown(part.text) });
+        events.push(at(places?.said(message), { kind: "text", text: shown(part.text) }));
       } else if (part.type === "tool_use" && typeof part.name === "string" && part.name !== "ToolSearch") {
-        events.push({ kind: "tool", tool: toolLabel(part.name), text: describeToolInput(part.name, part.input, workDir) });
+        events.push(at(places?.asked(message, part.id), { kind: "tool", tool: toolLabel(part.name), text: describeToolInput(part.name, part.input, workDir) }));
       }
     }
   } else if (line.type === "user") {
@@ -531,11 +552,17 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
       // Seuls les échecs d'outils comptent pour la chronologie : un résultat réussi suit son appel.
       if (part.type === "tool_result" && part.is_error === true) {
         const text = contentText(part.content);
-        if (!/^Denied in TaskForce/.test(text)) events.push({ kind: "error", text: shown(text || "Tool error", 300) });
+        if (!/^Denied in TaskForce/.test(text)) {
+          events.push(at(places?.answered(message, part.tool_use_id), { kind: "error", text: shown(text || "Tool error", 300) }));
+        }
       }
     }
   }
   return events;
+}
+
+function at(work: WorkPlace | undefined, event: RunEvent): RunEvent {
+  return work ? { ...event, work } : event;
 }
 
 /**

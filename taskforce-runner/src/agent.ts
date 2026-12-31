@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import type { Claim, RunnerEvent } from "./api.js";
-import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
+import type { Claim, RunnerEvent, WorkPlace } from "./api.js";
+import { ApprovalServer, exactAction, TOOL_TIME, type ApprovalApi, type Caller } from "./approvals.js";
 import { agentGitEnv, withoutCdpath, withoutTaskforce } from "./child-env.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
@@ -19,6 +20,7 @@ import {
   type AgentOutcome,
 } from "./stream.js";
 import { cut } from "./text.js";
+import { TREE_RULE, WorkTree } from "./work-tree.js";
 
 export type { AgentOutcome } from "./stream.js";
 export { parseAgentOutput } from "./stream.js";
@@ -173,7 +175,7 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  * Claude Code la préfère au login de l'abonnement, et la facture part sur le compte API sans prévenir.
  */
 export function agentEnv(
-  config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string, taskList?: string,
+  config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string, taskList?: string, tree = false,
 ): NodeJS.ProcessEnv {
   // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
   // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »), et
@@ -192,6 +194,8 @@ export function agentEnv(
   delete env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS;
   if (taskList) env.CLAUDE_CODE_TASK_LIST_ID = taskList;
   else delete env.CLAUDE_CODE_TASK_LIST_ID;
+  // Pour l'arbre du travail, la sortie montre aussi ce que disent et font les sous-agents, à toute profondeur (2.1.219).
+  if (tree) env.CLAUDE_CODE_FORWARD_SUBAGENT_TEXT = "1";
   return env;
 }
 
@@ -230,7 +234,9 @@ const READ_TIMEOUT_S = 30;
  * Ce fichier passe au-dessus des réglages de la personne et ne change plus une fois la session partie (vérifié sur la
  * CLI 2.1.312) : une clé posée ici tient toute la mission. Les listes, elles, s'ajoutent à celles des autres fichiers.
  */
-export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseUrl: string, configChangeUrl: string): Record<string, unknown> {
+export function agentSettings(
+  config: RunnerConfig, hookUrl: string, preToolUseUrl: string, configChangeUrl: string, tree = false,
+): Record<string, unknown> {
   // Garde fermée : un serveur local injoignable bloque l'action au lieu de la laisser passer (onFailure, 2.1.295).
   const gate = (url: string, timeout: number) => ({
     type: "http",
@@ -242,6 +248,9 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
   });
   const wait = config.agent.approvalTimeoutMinutes * 60 + 60;
   const readUrl = new URL("/post-tool-use", preToolUseUrl).href;
+  // Le temps de chaque outil, pour l'arbre du travail : ce hook ne garde rien, une action va jusqu'au bout sans lui.
+  const times = tree
+    ? [{ matcher: ".*", hooks: [{ ...gate(new URL(TOOL_TIME, preToolUseUrl).href, READ_TIMEOUT_S), onFailure: "continue" }] }] : [];
   return {
     // Les deux clés, l'ancienne et la nouvelle, pour couvrir les versions de Claude Code.
     ...(config.agent.attribution ? {} : { includeCoAuthoredBy: false, attribution: { commit: "", pr: "" } }),
@@ -263,8 +272,8 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
       ConfigChange: [{ matcher: "user_settings", hooks: [gate(configChangeUrl, CONFIG_CHANGE_TIMEOUT_S)] }],
       // Ce que rend un outil du serveur MCP de TaskForce, lu avant la suite : ce qu'il dit avoir rendu du dehors (V142).
       // Sans réponse, l'appel compte comme un texte du dehors.
-      PostToolUse: [{ matcher: `mcp__${MCP_SERVER}__.*`, hooks: [gate(readUrl, READ_TIMEOUT_S)] }],
-      PostToolUseFailure: [{ matcher: `mcp__${MCP_SERVER}__.*`, hooks: [gate(readUrl, READ_TIMEOUT_S)] }],
+      PostToolUse: [{ matcher: `mcp__${MCP_SERVER}__.*`, hooks: [gate(readUrl, READ_TIMEOUT_S)] }, ...times],
+      PostToolUseFailure: [{ matcher: `mcp__${MCP_SERVER}__.*`, hooks: [gate(readUrl, READ_TIMEOUT_S)] }, ...times],
     },
   };
 }
@@ -312,8 +321,11 @@ export function briefEvent(prompt: string): RunnerEvent {
  * Ce que le dossier garde d'une action que le runner n'a pas su juger, et qu'il a donc refusée : une décision sans règle ni
  * faits, que le vérificateur compte parmi celles qu'il ne rejuge pas.
  */
-export function unjudgedEvent(tool: string): RunnerEvent {
-  return { kind: "decision", tool: toolLabel(tool), text: "The runner could not judge this action, so it refused it.", effect: "deny" };
+export function unjudgedEvent(tool: string, work?: WorkPlace): RunnerEvent {
+  return {
+    kind: "decision", tool: toolLabel(tool), text: "The runner could not judge this action, so it refused it.", effect: "deny",
+    ...(work ? { work } : {}),
+  };
 }
 
 /** Une étape de l'agent que la chronologie n'a pas su dire : elle y laisse sa marque. */
@@ -323,21 +335,25 @@ export const STEP_NOT_SHOWN: RunnerEvent = { kind: "error", text: "The runner co
  * Ce qu'une ligne de la sortie de l'agent ajoute : à la chronologie ce que `shown` en dit, puis au dossier les lectures du
  * web qu'elle achève (`read`, absent pour un serveur qui ne les connaît pas). Une ligne que la chronologie ne sait pas dire
  * n'arrête pas la mission, et n'empêche pas sa lecture d'entrer au dossier : chacune a son essai (R159 de #570, second
- * tour). Ce qui manque y laisse sa marque.
+ * tour). Ce qui manque y laisse sa marque. `tree` : ce qu'elle ajoute à l'arbre du travail, de même.
  */
-export function recordLine(relay: Pick<EventRelay, "push">, shown: () => RunnerEvent[], read: (() => RunnerEvent[]) | null): void {
+export function recordLine(
+  relay: Pick<EventRelay, "push">, shown: () => RunnerEvent[], read: (() => RunnerEvent[]) | null, tree: (() => RunnerEvent[]) | null = null,
+): void {
   try {
     relay.push(shown());
   } catch (e) {
     log.error(`One step of Claude Code is not in the timeline: ${(e as Error).name}`);
     relay.push([STEP_NOT_SHOWN]);
   }
-  if (!read) return;
-  try {
-    relay.push(read());
-  } catch (e) {
-    log.error(`One reading of the web by Claude Code is not in the record: ${(e as Error).name}`);
-    relay.push([STEP_NOT_SHOWN]);
+  for (const [what, more] of [["One reading of the web by Claude Code", read], ["One step of the work tree", tree]] as const) {
+    if (!more) continue;
+    try {
+      relay.push(more());
+    } catch (e) {
+      log.error(`${what} is not in the record: ${(e as Error).name}`);
+      relay.push([STEP_NOT_SHOWN]);
+    }
   }
 }
 
@@ -432,13 +448,14 @@ export function servedModel(message: unknown): string | null {
  * premier d'entre eux comme modèle de la mission, et qui l'a servi. Le dernier événement `agent` fait l'en-tête du dossier.
  */
 export function agentEvent(info: { version?: string; model?: string; session?: string }, served: readonly string[],
-  provider: string): RunnerEvent {
+  provider: string, tree = false): RunnerEvent {
   const model = served[0] ?? info.model;
   return {
     kind: "agent",
     text: `Claude Code ${info.version ?? ""} with ${model ?? "its default model"}`.replace(/\s+/g, " "),
     agent: {
       outsideRule: OUTSIDE_RULE,
+      ...(tree ? { treeRule: TREE_RULE } : {}),
       ...(info.version ? { version: info.version } : {}),
       ...(model ? { model } : {}),
       ...(info.model ? { configured: info.model } : {}),
@@ -507,6 +524,10 @@ export async function runAgent(
   opts = { ...opts, onWrite: () => { onWrite?.(); void gitHooks.update(); } };
 
   const relay = opts.relay ?? new EventRelay(api, claim.runId);
+  // L'arbre du travail (contracts/README.md, « The work tree ») : seulement pour un serveur qui dit le garder.
+  const tree = claim.keepsWorkTree === true
+    ? new WorkTree({ projects: join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects"), readsKept: Boolean(claim.sources) })
+    : null;
   // La porte cède (une action qui ne passe pas par elle, des réglages qui la touchent) : Claude Code s'arrête tout de
   // suite, le dossier de preuve garde la décision du runner, et le run finit en échec avec la raison.
   const stopped = new AbortController();
@@ -536,29 +557,35 @@ export async function runAgent(
     maxTaskForceChanges: config.agent.maxTaskForceChanges,
     // Chaque décision des règles va au dossier de preuve de la mission (le serveur ne l'affiche pas dans la chronologie),
     // avec les faits jugés et l'action exacte : un tiers la rejuge avec le paquet exporté (TF-J2-7).
-    onDecision: (tool, d, input, facts, cwd) => {
+    onDecision: (tool, d, input, facts, cwd, work) => {
       log.info(`Rule decision: ${tool} ${d.effect}${d.rule ? ` (${d.rule.id})` : ""}`);
       relay.push([{
         kind: "decision", tool: toolLabel(tool), text: describeToolInput(tool, input, workDir, cwd) || "(no details)",
         effect: d.effect, ...(d.rule ? { rule: d.rule.id } : {}),
-        ...(facts.length > 0 ? { facts } : {}), ...exactAction(tool, input, workDir),
+        ...(facts.length > 0 ? { facts } : {}), ...exactAction(tool, input, workDir), ...(work ? { work } : {}),
       }]);
     },
-    onUnjudged: (tool) => relay.push([unjudgedEvent(tool)]),
+    onUnjudged: (tool, work) => relay.push([unjudgedEvent(tool, work)]),
+    ...(tree ? {
+      place: (caller: Caller) => tree.judged(caller),
+      onToolTime: (id: string, durationMs: number) => tree.took(id, durationMs),
+      onTranscript: (path: string) => tree.keptIn(path),
+    } : {}),
     // Ce qu'une commande sortie de la copie rapporte compte dès que l'agent le reçoit ; le dossier dit quand (`output`).
     keepsOutputs: claim.keepsCommandOutputs === true,
-    onOutput: (tool, input, seen) => relay.push([{
+    onOutput: (tool, input, seen, work) => relay.push([{
       kind: "output", tool: toolLabel(tool),
       text: seen ? "The agent got the output of a command that left the copy." : "The output of a command that left the copy was not seen in time: it counts as received.",
-      ...exactAction(tool, input, workDir),
+      ...exactAction(tool, input, workDir), ...(work ? { work } : {}),
     }]),
     beforeAsk: () => relay.flush(),
     // Déjà autorisée pour toute la mission (R46) : la décision de la personne s'applique encore, et le dossier le garde.
-    onMissionAllowed: (tool, scope, input, cwd) => {
+    onMissionAllowed: (tool, scope, input, cwd, work) => {
       const rule = `allowed for this mission (${scope})`;
       relay.push([{
         kind: "decision", tool: toolLabel(tool), text: describeToolInput(tool, input, workDir, cwd) || "(no details)",
         effect: "allow", rule: rule.length > 80 ? `${rule.slice(0, 78)}.)` : rule, ...exactAction(tool, input, workDir),
+        ...(work ? { work } : {}),
       }]);
     },
     // Le changement n'est jamais appliqué à la session ; il n'arrête la mission que s'il touche la porte.
@@ -591,22 +618,28 @@ export async function runAgent(
     const info = agentInfo(message);
     if (info) {
       started = { ...(started ?? {}), ...info };
-      relay.push([agentEvent(started, served, provider)]);
+      relay.push([agentEvent(started, served, provider, tree !== null)]);
     }
     const model = servedModel(message);
     if (model && !served.includes(model)) served.push(model);
-    return toEvents(message, workDir);
-  }, reads ? () => reads.reads(message).map(readEvent) : null);
+    return toEvents(message, workDir, tree ?? undefined);
+  }, reads ? () => reads.reads(message).map((entry) => readEvent(entry, tree?.answered(message, entry.id))) : null,
+  tree ? () => tree.read(message) : null);
+
+  /** Le temps que Claude Code a tourné, et s'il a repris une session, pour ce que la mission a consommé. */
+  let ranMs = 0;
+  let resumes = false;
 
   /** Un passage de l'agent ; `resume` : la session à continuer. */
   const attempt = async (resume: string | null): Promise<AgentOutcome> => {
     let conversation: AgentConversation | null = null;
     const watcher = new WriteWatcher();
     const gate = new GateWatch();
+    const from = performance.now();
     try {
       const result = await run(config.agent.command, agentArgs(config, claim, mcpConfigPath, settingsPath, resume), {
         cwd: workDir,
-        env: agentEnv(config, process.env, approvals.token, await gitHooks.update(), taskListId(config.home, claim.runId)),
+        env: agentEnv(config, process.env, approvals.token, await gitHooks.update(), taskListId(config.home, claim.runId), tree !== null),
         timeoutMs: config.agent.timeoutMinutes * 60_000,
         signal,
         onStdin: (stdin) => {
@@ -639,7 +672,12 @@ export async function runAgent(
       if (result.timedOut) {
         return { ok: false, text: `The agent was stopped after ${config.agent.timeoutMinutes} min (timeout).`, costUsd: null, turns: null };
       }
-      return parseAgentOutput(result.code, result.stdout, result.stderr);
+      ranMs += performance.now() - from;
+      resumes = resume !== null;
+      const outcome = parseAgentOutput(result.code, result.stdout, result.stderr);
+      // Arrêté en route, Claude Code n'a pas fini ses comptes : rien ne s'en dit. Ici il a rendu son dernier résultat.
+      const usage = tree?.usage(ranMs, resumes);
+      return usage ? { ...outcome, usage } : outcome;
     } finally {
       opts.onConversation?.(null);
       (conversation as AgentConversation | null)?.close();
@@ -651,7 +689,7 @@ export async function runAgent(
   try {
     const hookUrl = await approvals.start();
     writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig(config, claim, sessionToken)), { encoding: "utf8", mode: 0o600 });
-    writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl)),
+    writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl, tree !== null)),
       { encoding: "utf8", mode: 0o600 });
     // Le brief tel qu'il part à l'agent entre au dossier par son empreinte, son texte à côté de la chaîne (R198) ; trop
     // long, il est coupé entre deux caractères, et la coupe se dit (R159, L4).
@@ -667,12 +705,13 @@ export async function runAgent(
       log.warn("Claude Code did not say which model it ran: the evidence will say so.");
     } else {
       // Le dernier mot sur l'agent : le modèle que ses réponses ont nommé, plus seulement celui de sa configuration.
-      relay.push([agentEvent(started ?? {}, served, provider)]);
+      relay.push([agentEvent(started ?? {}, served, provider, tree !== null)]);
     }
     return { ...outcome, session: { ...(outcome.sessionId ? { id: outcome.sessionId } : {}), ...session.digest() } };
   } finally {
     // Ce que l'agent a reçu sans que la sortie le montre compte avant les sorties de la mission.
     approvals.settle();
+    if (tree) recordLine(relay, () => [], null, () => tree.settle());
     // La chronologie du runner continue après l'agent (les sorties, les tests) : il la ferme lui-même.
     const done = opts.relay ? relay.flush() : relay.close();
     await done.catch((e: unknown) => log.warn(`Live timeline: ${(e as Error).message}`));
