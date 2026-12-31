@@ -39,6 +39,19 @@ describe("pullRequestOf", () => {
   });
 });
 
+describe("resultCard, a pull request GitHub doesn't confirm", () => {
+  const read: DeliveryRunActivity = { events: [{ seq: 1, kind: "exit", tool: "gh pr view", text: "Not the approved commit", at: null }], approvals: [] };
+
+  it.each([
+    ["the runner read another commit on it", run(), read, true],
+    ["nothing to say about it", run(), activity([]), false],
+    ["no activity read yet", run(), undefined, false],
+    ["no pull request", run({ resultUrl: null }), read, false],
+  ])("%s", (_label, mission, seen, expected) => {
+    expect(resultCard(mission, seen, "TF-28", t).unconfirmed).toBe(expected);
+  });
+});
+
 describe("workMinutes", () => {
   it("counts from the moment the runner took the mission, rounded up", () => {
     expect(workMinutes(run())).toBe(4);

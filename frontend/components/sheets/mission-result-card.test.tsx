@@ -72,6 +72,23 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     expect(nav.push).toHaveBeenCalledWith("/acme/missions/100/verification", { scroll: false });
   });
 
+  // La carte passe avant les étapes : l'avertissement qui ne vivait que là se lit avant « Apply », jamais après.
+  it("says before Apply that GitHub doesn't show the approved commit on the pull request", () => {
+    const warning = CONSTANTS_EN.missionSequence.lines.pullRequestUnconfirmed;
+    const { unmount } = render(<MissionResultCard slug="acme" issueId={28} issueKey="TF-28" issueTitle="Fix the footer links" responsible={null} />);
+    expect(screen.queryByText(warning)).toBeNull();
+    unmount();
+
+    useDeliveryStore.setState({
+      activity: { 100: { events: [{ seq: 1, kind: "exit", tool: "gh pr view", text: "Not the approved commit", at: null }], approvals: [] } },
+    });
+    show();
+
+    const apply = screen.getByRole("button", { name: "Apply" });
+    expect(screen.getByText(warning).compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(warning).closest("details")).toBeNull();
+  });
+
   it("reads top-down: what is delivered, what the agent says, is it good, what will change, the buttons", () => {
     show();
 

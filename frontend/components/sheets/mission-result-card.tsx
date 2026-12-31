@@ -41,6 +41,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
 }>) {
   const t = usePreferencesStore((s) => s.t.missions)
   const page = usePreferencesStore((s) => s.t.verification)
+  const unconfirmed = usePreferencesStore((s) => s.t.missionSequence.lines.pullRequestUnconfirmed)
   const { openVerification } = usePaneNavigation()
   const run = useDeliveryStore((s) => s.runs[issueId])
   const activity = useDeliveryStore((s) => (run ? s.activity[run.id] : undefined))
@@ -125,6 +126,8 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
             </a>
           </Button>
         )}
+        {/* La carte se lit avant les étapes : ce qui doit retenir la main au moment d'appliquer se dit ici aussi. */}
+        {card.unconfirmed && <p className="w-full break-words rounded-md bg-tint-yellow px-3 py-2 font-medium text-foreground">{unconfirmed}</p>}
       </div>
 
       {run.summary && (

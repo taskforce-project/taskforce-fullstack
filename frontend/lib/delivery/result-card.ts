@@ -29,6 +29,9 @@ export interface Change {
   final: boolean;
 }
 
+/** Ce que le runner relit de la pull request une fois ouverte : il ne l'écrit que si elle ne porte pas le commit poussé. */
+export const PULL_REQUEST_READ = "gh pr view";
+
 export interface ResultCardModel {
   pr: PullRequest | null;
   /**
@@ -46,6 +49,8 @@ export interface ResultCardModel {
    * et quoi faire ; nulle sinon. Le résumé de la mission le dit aussi, mais la carte ne s'en remet pas à lui.
    */
   notPushed: string | null;
+  /** GitHub ne montre pas le commit accordé sur la pull request ouverte : à lire avant d'appliquer, donc sur la carte aussi. */
+  unconfirmed: boolean;
   changes: Change[];
   /** « Rules v12 · 38 steps · 2 requests, 2 answered » */
   how: string;
@@ -120,6 +125,7 @@ export function resultCard(
     minutes: workMinutes(run),
     checks,
     notPushed,
+    unconfirmed: pr !== null && (activity?.events ?? []).some((e) => e.kind === "exit" && e.tool === PULL_REQUEST_READ),
     changes,
     how: fill(t.howItWasDoneValue, {
       version: run.rulesVersion ?? "?", actions: activity?.events.length ?? 0, asked, answered,
