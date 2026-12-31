@@ -161,7 +161,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
       >
         <span className="flex items-center gap-1.5">
           {PILL_TOOLS.filter((t) => !IS_DESKTOP || !DESKTOP_HIDDEN_CONNECTORS.has(t.slug)).map((t) => (
-            <BrandLogo key={t.slug} slug={t.slug} name={t.name} className="size-3.5 text-[0.4375rem]" />
+            <BrandLogo key={t.slug} slug={t.slug} name={t.name} className="size-4 text-2xs" />
           ))}
         </span>
         <span>Connect your tools</span>
@@ -247,16 +247,16 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
             {/* Barre en bas - la même que le modal Ctrl+K (rappels clavier). */}
             <div className="flex items-center gap-4 border-t border-border px-3 py-2 text-2xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <kbd className="inline-flex size-4 items-center justify-center rounded-sm text-2xs bg-block">↑</kbd>
-                <kbd className="inline-flex size-4 items-center justify-center rounded-sm text-2xs bg-block">↓</kbd>
+                <kbd className="inline-flex size-5 items-center justify-center rounded-sm text-2xs bg-block">↑</kbd>
+                <kbd className="inline-flex size-5 items-center justify-center rounded-sm text-2xs bg-block">↓</kbd>
                 to navigate
               </span>
               <span className="flex items-center gap-1.5">
-                <kbd className="inline-flex h-4 items-center justify-center rounded-sm px-1 text-2xs bg-block">↵</kbd>
+                <kbd className="inline-flex h-5 items-center justify-center rounded-sm px-1.5 text-2xs bg-block">↵</kbd>
                 to open
               </span>
               <span className="ml-auto flex items-center gap-1.5">
-                <kbd className="inline-flex h-4 items-center justify-center rounded-sm px-1 text-2xs bg-block">esc</kbd>
+                <kbd className="inline-flex h-5 items-center justify-center rounded-sm px-1.5 text-2xs bg-block">esc</kbd>
                 to close
               </span>
             </div>

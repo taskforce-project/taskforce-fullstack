@@ -261,7 +261,6 @@ function IssueCard({
               name={issue.assignee.displayName ?? issue.assignee.email}
               avatarUrl={issue.assignee.avatarUrl}
               className="size-5"
-              fallbackClassName="text-[0.5625rem]"
             />
           )}
         </div>
@@ -300,7 +299,6 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
             name={issue.assignee.displayName ?? issue.assignee.email}
             avatarUrl={issue.assignee.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[0.5625rem]"
           />
         )}
       </div>
@@ -381,12 +379,12 @@ function BoardColumn({
             onKeyDown={onEditKeyDown}
             onBlur={commitEdit}
             aria-label={CONSTANTS_EN.accessibility.columnName}
-            className="min-w-0 flex-1 rounded-sm bg-card px-1.5 py-0.5 text-ui font-medium tracking-[-0.005em] text-foreground outline-none ring-2 ring-ring"
+            className="min-w-0 flex-1 rounded-sm bg-card px-1.5 py-0.5 text-sm font-medium tracking-[-0.005em] text-foreground outline-none ring-2 ring-ring"
           />
         ) : (
           <button
             type="button"
-            className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-ui font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
+            className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-sm font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
             onDoubleClick={startEdit}
             onKeyDown={(e) => e.key === "Enter" && startEdit()}
             title="Double-click to rename"

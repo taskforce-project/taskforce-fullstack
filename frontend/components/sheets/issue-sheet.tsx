@@ -8,6 +8,7 @@ import {
   Paperclip, Upload, Trash2, FileText, Link2, Plus,
   MoreHorizontal, Pin, PinOff, Archive, ArchiveRestore, Link as LinkIcon, Hash,
   Sparkles,
+  UserRound,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -17,7 +18,6 @@ import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -458,7 +458,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
     <div className="flex flex-col gap-4">
       {/* Zone de saisie - en tête : le commentaire posté apparaît juste en dessous (plus récent d'abord). */}
       <div className="flex gap-3">
-        <UserAvatar email={currentUser?.email} name={currentUser?.displayName ?? currentUser?.email} avatarUrl={currentUser?.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[0.5625rem]" />
+        <UserAvatar email={currentUser?.email} name={currentUser?.displayName ?? currentUser?.email} avatarUrl={currentUser?.avatarUrl} className="size-7 shrink-0 mt-0.5" />
         <div className="flex flex-1 flex-col gap-2">
           <Textarea
             placeholder="Add a comment…  (Ctrl+Enter to send)"
@@ -492,7 +492,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
               const agent = agentName(c.via, c.model)
               return (
                 <div key={`c-${c.id}`} className="flex gap-3">
-                  <UserAvatar email={c.author.email} name={c.author.displayName ?? c.author.email} avatarUrl={c.author.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[0.5625rem]" />
+                  <UserAvatar email={c.author.email} name={c.author.displayName ?? c.author.email} avatarUrl={c.author.avatarUrl} className="size-7 shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center gap-2">
                       {/* Écrit par un agent pour son auteur (R51, #471) : « qwen3:8b for Pierre ». */}
@@ -768,7 +768,6 @@ export function SubtasksTab({
               name={c.assignee.displayName ?? c.assignee.email}
               avatarUrl={c.assignee.avatarUrl}
               className="size-5 shrink-0"
-              fallbackClassName="text-[0.5rem]"
             />
           )}
         </div>
@@ -992,7 +991,6 @@ function WorklogTab({
             name={e.user.displayName ?? e.user.email}
             avatarUrl={e.user.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[0.5rem]"
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -1694,7 +1692,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
             {/* Assignee - un seul menu cherchable (Linear-like) : la reco IA vit EN HAUT du menu,
                 les membres au milieu, les agents en bas. Plus de panneau de scores a cote. */}
-            <MetaRow icon={<Avatar className="size-3.5"><AvatarFallback className="text-[0.4375rem]">?</AvatarFallback></Avatar>} label="Assignee">
+            <MetaRow icon={<UserRound className="size-3.5" />} label="Assignee">
               {workspaceSlug && projectId ? (
                 <AssigneeMenu
                   workspaceSlug={workspaceSlug}

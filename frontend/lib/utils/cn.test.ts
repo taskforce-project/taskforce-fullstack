@@ -6,12 +6,12 @@ import { cn } from "@/lib/utils";
 describe("cn", () => {
   it("a named text size is not a text colour: both stay", () => {
     expect(cn("text-2xs", "text-muted-foreground")).toBe("text-2xs text-muted-foreground");
-    expect(cn("text-foreground", "text-ui")).toBe("text-foreground text-ui");
+    expect(cn("text-foreground", "text-section")).toBe("text-foreground text-section");
   });
 
   it("a named text size replaces another size", () => {
     expect(cn("text-sm", "text-2xs")).toBe("text-2xs");
-    expect(cn("text-ui", "text-xs")).toBe("text-xs");
+    expect(cn("text-title", "text-section")).toBe("text-section");
   });
 
   it("a page's height replaces the height of a control, and a named shadow another shadow", () => {

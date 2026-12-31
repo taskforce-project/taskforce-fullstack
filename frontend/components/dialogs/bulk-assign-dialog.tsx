@@ -210,7 +210,6 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
                           name={name}
                           avatarUrl={r.candidate.avatarUrl}
                           className="size-5 shrink-0"
-                          fallbackClassName="text-[0.5rem]"
                         />
                       )}
                       <span className="max-w-24 truncate text-xs font-medium text-foreground">

@@ -17,7 +17,7 @@ export interface UserAvatarProps {
   lastName?: string | null
   /** Classe sur la racine (taille : `size-8` par défaut via Avatar). */
   className?: string
-  /** Classe sur le fallback (taille de police des initiales). */
+  /** Classe sur les initiales, pour un avatar plus grand que ceux des listes. */
   fallbackClassName?: string
   /** Classe sur l'image (ex: `object-cover` pour une photo uploadée). */
   imageClassName?: string
@@ -33,7 +33,8 @@ export interface UserAvatarProps {
  *
  * Source de vérité unique : `getAvatarUrl` (DiceBear identicon seedé sur l'email)
  * + `getInitials` en fallback. Remplace toute initiale colorée / seed ad-hoc afin
- * que la PDP d'un même utilisateur soit identique sur toutes les pages (PROD-3.8).
+ * que la PDP d'un même utilisateur soit identique sur toutes les pages (PROD-3.8). Les initiales font 12 px au moins : sous
+ * 24 px, l'avatar n'en montre qu'une.
  */
 export function UserAvatar({
   email,
@@ -51,7 +52,7 @@ export function UserAvatar({
   const initials = getInitials({ email, name, firstName, lastName })
 
   return (
-    <Avatar className={className} aria-hidden={decorative || undefined}>
+    <Avatar className={cn("@container", className)} aria-hidden={decorative || undefined}>
       {seedEmail && (
         <AvatarImage
           src={getAvatarUrl({ email: seedEmail, avatarUrl })}
@@ -59,8 +60,9 @@ export function UserAvatar({
           className={imageClassName}
         />
       )}
-      <AvatarFallback className={cn("text-xs font-medium", fallbackClassName)}>
-        {initials}
+      <AvatarFallback className={cn("text-2xs font-medium leading-none @min-[1.8rem]:text-xs @min-[1.8rem]:leading-none", fallbackClassName)}>
+        {initials.slice(0, 1)}
+        <span className="@max-[1.45rem]:hidden">{initials.slice(1)}</span>
       </AvatarFallback>
     </Avatar>
   )

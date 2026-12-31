@@ -83,7 +83,7 @@ function FilterDropdown({
               reste réservé à ce sur quoi on agit (bouton, case, interrupteur) - l'étendre à un
               simple décompte diluerait le signal. */}
           {count > 0 && (
-            <span className="flex size-4 items-center justify-center rounded-full bg-muted text-2xs font-medium tabular-nums text-muted-foreground">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium tabular-nums text-muted-foreground">
               {count}
             </span>
           )}
@@ -142,9 +142,9 @@ export function InlineIssueFilters({
               onToggle={() => onChange({ ...value, assigneeIds: toggle(value.assigneeIds, a.id) })}
             >
               {a.id === null ? (
-                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[0.5625rem] text-muted-foreground">?</span>
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-2xs leading-none text-muted-foreground">?</span>
               ) : (
-                <UserAvatar email={a.email ?? ""} name={a.name} avatarUrl={a.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[0.5rem]" />
+                <UserAvatar email={a.email ?? ""} name={a.name} avatarUrl={a.avatarUrl} className="size-4 shrink-0" />
               )}
               <span className="truncate">{a.name}</span>
             </FilterRow>
@@ -208,7 +208,7 @@ export function IssueFilters({
           <Filter className="size-3.5" />
           Filters
           {active > 0 && (
-            <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-2xs font-medium text-primary-foreground">
+            <span className="ml-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-2xs font-medium text-primary-foreground">
               {active}
             </span>
           )}
@@ -254,9 +254,9 @@ export function IssueFilters({
                 onToggle={() => onChange({ ...value, assigneeIds: toggle(value.assigneeIds, a.id) })}
               >
                 {a.id === null ? (
-                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[0.5625rem] text-muted-foreground">?</span>
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-2xs leading-none text-muted-foreground">?</span>
               ) : (
-                <UserAvatar email={a.email ?? ""} name={a.name} avatarUrl={a.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[0.5rem]" />
+                <UserAvatar email={a.email ?? ""} name={a.name} avatarUrl={a.avatarUrl} className="size-4 shrink-0" />
               )}
               <span className="truncate">{a.name}</span>
               </FilterRow>

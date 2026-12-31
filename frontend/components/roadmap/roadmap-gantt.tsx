@@ -502,7 +502,7 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
                         style={{ width: LABEL_W }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <Badge variant="outline" className={cn("h-4 shrink-0 px-1.5 text-2xs font-normal capitalize", TYPE_COLORS[item.type])}>
+                          <Badge variant="outline" className={cn("h-5 shrink-0 px-1.5 text-2xs font-normal capitalize", TYPE_COLORS[item.type])}>
                             {item.type}
                           </Badge>
                           <span className="text-xs text-foreground truncate">{item.title}</span>

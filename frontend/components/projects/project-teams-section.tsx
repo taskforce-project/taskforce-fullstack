@@ -225,7 +225,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                   <div className="hidden items-center @md:flex">
                     <div className="flex -space-x-2">
                       {team.members.slice(0, 5).map((m) => (
-                        <UserAvatar key={m.userId} email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-7 ring-2 ring-card" fallbackClassName="text-[0.5625rem]" />
+                        <UserAvatar key={m.userId} email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-7 ring-2 ring-card" />
                       ))}
                     </div>
                     {extra > 0 && (
@@ -274,7 +274,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                         <p className="py-1 text-xs text-muted-foreground">No members in this team.</p>
                       ) : team.members.map((m) => (
                         <div key={m.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
-                          <UserAvatar email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-6" fallbackClassName="text-[0.5625rem]" />
+                          <UserAvatar email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-6" />
                           <span className="flex-1 truncate text-sm text-foreground">{m.displayName}</span>
                           {m.role === "LEAD" && <Badge variant="secondary" className="gap-1 text-2xs"><Crown className="size-3 text-ink-yellow" /> Lead</Badge>}
                           <button

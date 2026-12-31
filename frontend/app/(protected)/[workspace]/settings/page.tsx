@@ -1602,7 +1602,7 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
               rel="noopener noreferrer"
               className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-block-soft"
             >
-              <Badge variant="outline" className={cn("h-4 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink" : "text-muted-foreground")}>
+              <Badge variant="outline" className={cn("h-5 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink" : "text-muted-foreground")}>
                 {i.pullRequest ? "PR" : "Issue"} #{i.number}
               </Badge>
               <span className="flex-1 truncate text-foreground">{i.title}</span>
@@ -2012,7 +2012,7 @@ export function SettingsNav({
       onClick={() => onSelect(s.key)}
       aria-current={active === s.key || undefined}
       className={cn(
-        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-ui transition-colors",
+        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors",
         active === s.key
           ? "bg-primary text-primary-foreground font-medium"
           : "text-muted-foreground hover:bg-soft hover:text-foreground"
@@ -2035,7 +2035,7 @@ export function SettingsNav({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-ui text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
+          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-sm text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
 

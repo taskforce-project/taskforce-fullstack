@@ -152,7 +152,6 @@ export default function ProjectBacklogPage() {
                   email={issue.assignee.email}
                   name={issue.assignee.displayName ?? issue.assignee.email}
                   className="h-5 w-5"
-                  fallbackClassName="text-[0.5625rem]"
                 />
               )}
             </div>

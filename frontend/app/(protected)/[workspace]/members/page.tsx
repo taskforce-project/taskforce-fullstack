@@ -232,7 +232,6 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                       name={u.displayName ?? u.email}
                       avatarUrl={u.avatarUrl}
                       className="size-5"
-                      fallbackClassName="text-[0.5rem]"
                     />
                     <span className="max-w-[140px] truncate">{u.displayName ?? u.email}</span>
                     <button type="button" onClick={() => removeUser(u.id)} className="text-muted-foreground hover:text-foreground">
@@ -268,7 +267,6 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                         name={u.displayName ?? u.email}
                         avatarUrl={u.avatarUrl}
                         className="size-6"
-                        fallbackClassName="text-[0.5625rem]"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-sm">{u.displayName ?? u.email}</p>
@@ -537,7 +535,7 @@ export default function MembersPage() {
         const label = m.displayName ?? m.email
         return (
           <span className="flex min-w-0 items-center gap-2">
-            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem] font-semibold" />
+            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" />
             {slug ? (
               <Link href={`/${slug}/members/${m.id}`} className="truncate hover:underline">{label}</Link>
             ) : (

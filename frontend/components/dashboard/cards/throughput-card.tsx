@@ -81,7 +81,7 @@ export function ThroughputCard({ slug, card, globalRange, refreshToken }: Dashbo
                 background: "var(--popover)",
                 border: "1px solid var(--border)",
                 borderRadius: "var(--radius)",
-                fontSize: 11,
+                fontSize: "0.75rem",
                 padding: "2px 8px",
               }}
               labelStyle={{ display: "none" }}

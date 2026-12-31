@@ -22,7 +22,7 @@ const ICON: Readonly<Record<MissionStepState, { icon: LucideIcon; className: str
   stopped: { icon: CircleStop, className: "text-muted-foreground" },
 }
 
-const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-ui transition-colors duration-150 motion-reduce:transition-none"
+const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-sm transition-colors duration-150 motion-reduce:transition-none"
 
 /** L'étape où en est la mission, en noir plein ; tant qu'elle n'est pas partie, aucune ne l'est. */
 const isHere = (step: MissionStep): boolean => step.current && step.state !== "not-started"

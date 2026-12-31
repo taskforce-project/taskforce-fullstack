@@ -304,7 +304,7 @@ function CycleSection({ title, cycles, defaultOpen = true, slug, reload }: Reado
       >
         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", !open && "-rotate-90")} />
         {title}
-        <Badge variant="outline" className="h-4 px-1.5 text-2xs font-semibold">
+        <Badge variant="outline" className="h-5 px-1.5 text-2xs font-semibold">
           {cycles.length}
         </Badge>
       </button>

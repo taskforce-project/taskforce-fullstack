@@ -107,7 +107,7 @@ export function IssuePane({ slug, target, under, actions, onBack }: Readonly<{
         >
           <ArrowLeft className="size-4" />
         </button>
-        <nav aria-label={shownKey} className="flex min-w-0 flex-1 items-center gap-1 text-ui">
+        <nav aria-label={shownKey} className="flex min-w-0 flex-1 items-center gap-1 text-sm">
           <button type="button" onClick={onBack} className="shrink-0 rounded-sm px-1 text-muted-foreground transition-colors duration-150 hover:text-foreground">
             {under}
           </button>

@@ -356,11 +356,6 @@
   --spacing-control-lg: var(--control-height-lg);
   --spacing-row:        var(--row-height);
 
-  /* Sous `text-xs` (12 px), une seule taille ; entre `text-xs` et `text-sm`, celle des titres de barre et de volet. En rem :
-     elles suivent le réglage de taille du texte, ce qu'une taille en pixels ne fait pas. */
-  --text-2xs: 0.6875rem;
-  --text-ui:  0.8125rem;
-
   --shadow-2xs: var(--shadow-2xs);
   --shadow-xs:  var(--shadow-xs);
   --shadow-sm:  var(--shadow-sm);
@@ -383,6 +378,24 @@
 @theme {
   --font-weight-medium: 450;
   --font-weight-semibold: 550;
+
+  /* L'échelle du texte, la seule : 22 le titre d'une page, 17 celui d'une section, 14 le texte courant, 13 le secondaire,
+     12 une étiquette, un compteur, une touche. Rien ne se lit plus petit. En rem : elle suit le réglage de taille du texte,
+     ce qu'une taille en pixels ne fait pas. L'interligne suit la taille. */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-section: 1.0625rem;
+  --text-section--line-height: 1.35;
+  --text-section--letter-spacing: -0.015em;
+  --text-section--font-weight: 550;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.25;
+  --text-title--letter-spacing: -0.025em;
+  --text-title--font-weight: 550;
 }
 
 /* ============================================================================
@@ -786,7 +799,7 @@ textarea:not([disabled]) { cursor: text; }
     gap: 0.375rem;
     padding-left: 0.75rem;
     border-left: 1px solid var(--separator);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     color: var(--label-tertiary);
     white-space: nowrap;
     transition: color 140ms ease;
@@ -815,7 +828,7 @@ textarea:not([disabled]) { cursor: text; }
     margin-left: 0.25rem;
     border-radius: 9999px;
     background: var(--block);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 450;
     color: var(--label-primary);
     white-space: nowrap;
@@ -871,7 +884,7 @@ textarea:not([disabled]) { cursor: text; }
   }
   .auth-subtitle {
     margin-top: 0.375rem;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     line-height: 1.5;
     color: var(--label-tertiary);
   }
@@ -879,7 +892,7 @@ textarea:not([disabled]) { cursor: text; }
   /* ── Champs ── */
   .auth-label {
     display: block;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 450;
     color: var(--label-secondary);
     margin-bottom: 0.25rem;
@@ -912,7 +925,7 @@ textarea:not([disabled]) { cursor: text; }
     position: relative;
     padding: 0 0.625rem;
     background: var(--background);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     color: var(--label-tertiary);
   }
 
@@ -942,7 +955,7 @@ textarea:not([disabled]) { cursor: text; }
   .auth-legal {
     padding: 0 1.5rem 1rem;
     text-align: center;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     line-height: 1.4;
     color: var(--label-quaternary);
   }

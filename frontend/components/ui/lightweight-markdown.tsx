@@ -195,7 +195,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
           {copied ? <Check className="size-3.5 text-ink-green" /> : <Copy className="size-3.5" />}
         </button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2 text-ui leading-relaxed"><code className="font-mono">{highlightCode(code)}</code></pre>
+      <pre className="overflow-x-auto px-3 py-2 text-sm leading-relaxed"><code className="font-mono">{highlightCode(code)}</code></pre>
     </div>
   )
 }

@@ -337,7 +337,6 @@ export function CreateIssueDialog({
                         name={currentAssignee.displayName ?? currentAssignee.email}
                         avatarUrl={currentAssignee.avatarUrl}
                         className="size-4"
-                        fallbackClassName="text-[0.5rem]"
                       />
                     ) : (
                       <User className="size-3.5 text-muted-foreground" />
@@ -359,7 +358,6 @@ export function CreateIssueDialog({
                         name={m.displayName ?? m.email}
                         avatarUrl={m.avatarUrl}
                         className="size-5"
-                        fallbackClassName="text-[0.5625rem]"
                       />
                       {m.displayName ?? m.email}
                     </DropdownMenuItem>
@@ -471,7 +469,6 @@ export function CreateIssueDialog({
                             name={c.displayName ?? c.email}
                             avatarUrl={c.avatarUrl}
                             className="size-4 shrink-0"
-                            fallbackClassName="text-[0.4375rem]"
                           />
                           <span className="font-medium text-foreground">{(c.displayName ?? c.email ?? "").split(" ")[0]}</span>
                           <span className="tabular-nums text-muted-foreground">{c.score}%</span>

@@ -168,11 +168,10 @@ function MemberStack({ project }: { readonly project: Project }) {
           avatarUrl={m.avatarUrl}
           name={m.displayName}
           className="size-5 ring-1 ring-background"
-          fallbackClassName="text-[0.5rem]"
         />
       ))}
       {extra > 0 && (
-        <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[0.5rem] font-medium text-muted-foreground ring-1 ring-background">
+        <div className="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium text-muted-foreground ring-1 ring-background">
           +{extra}
         </div>
       )}

@@ -213,7 +213,7 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
     const peopleRows = q && !IS_DESKTOP
       ? pick(members, q, (m) => `${m.displayName ?? ""} ${m.email}`, SECTION_ROWS).map((member): Row => ({
           value: `person-${member.id}`,
-          icon: <UserAvatar email={member.email} avatarUrl={member.avatarUrl} name={member.displayName ?? member.email} className="size-4 shrink-0" fallbackClassName="text-[0.5rem] font-semibold" />,
+          icon: <UserAvatar email={member.email} avatarUrl={member.avatarUrl} name={member.displayName ?? member.email} className="size-4 shrink-0" />,
           body: <Words name={member.displayName ?? member.email} detail={member.displayName ? member.email : null} />,
           run: go(`/members/${member.id}`),
         }))
