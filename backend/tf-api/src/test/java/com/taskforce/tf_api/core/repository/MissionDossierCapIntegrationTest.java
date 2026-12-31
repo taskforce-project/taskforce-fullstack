@@ -45,7 +45,7 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
 
 /**
  * Le dossier au plafond, contre un vrai Postgres (R159, second tour) : la sonde E de la relecture. Une mission dont le
- * dossier atteint 10 000 événements, un texte de plus de l'agent, la fin, l'export : tout ce que `npm run verify --key`
+ * dossier atteint 15 000 événements, un texte de plus de l'agent, la fin, l'export : tout ce que `npm run verify --key`
  * vérifie tient, la chaîne, les textes gardés à côté (chacun nommé par la chaîne) et le sceau, par la clé du serveur.
  * L'export est aussi écrit dans target/, pour le passer au vérificateur du runner.
  */
@@ -54,6 +54,8 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
 class MissionDossierCapIntegrationTest extends AbstractIntegrationTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** Le plafond que le contrat annonce ({@code contracts/README.md}), écrit ici en clair : le changer se décide. */
+    private static final int CAP = 15_000;
 
     @Autowired private UserRepository userRepository;
     @Autowired private WorkspaceRepository workspaceRepository;
@@ -114,11 +116,11 @@ class MissionDossierCapIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("N1, sonde E : 10 000 événements, un texte de l'agent, la fin ; l'export tient, aucun texte que la chaîne ne nomme")
+    @DisplayName("N1, sonde E : 15 000 événements, un texte de l'agent, la fin ; l'export tient, aucun texte que la chaîne ne nomme")
     void a_record_at_its_cap_still_checks() throws Exception {
         evidence.open(run, null, "tf-runner-ada", Map.of());
         em.flush();
-        filledTo(9_998);
+        filledTo(CAP - 2);
 
         evidence.runnerEvent(run, said(1, "Still reading the footer."));
         evidence.runnerEvent(run, said(2, "One more thing to say, past the cap."));
@@ -137,9 +139,9 @@ class MissionDossierCapIntegrationTest extends AbstractIntegrationTest {
         // La chaîne et sa tête.
         assertThat(EvidenceChain.firstBrokenLink(events)).isEqualTo(-1);
         assertThat(file.get("root").asText()).isEqualTo(events.getLast().get("hash").asText());
-        // Le plafond, une fois, au rang 10 000 ; la fin après lui, dans la réserve.
+        // Le plafond, une fois, à son rang ; la fin après lui, dans la réserve.
         assertThat(events).filteredOn(e -> "limit.reached".equals(e.get("type").asText())).hasSize(1)
-            .first().satisfies(e -> assertThat(e.get("seq").asInt()).isEqualTo(10_000));
+            .first().satisfies(e -> assertThat(e.get("seq").asInt()).isEqualTo(CAP));
         assertThat(events.getLast().get("type").asText()).isEqualTo("mission.ended");
         // Chaque texte gardé à côté est nommé par la chaîne : celui d'après le plafond n'a pas été gardé.
         Set<String> referenced = new HashSet<>();
