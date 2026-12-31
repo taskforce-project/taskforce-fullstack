@@ -46,11 +46,11 @@ export function SectionHeader({ title, description, help, helpLabel, actions, ic
             id={id}
             ref={headingRef}
             tabIndex={headingRef ? -1 : undefined}
+            // L'anneau ne se voit que sur un titre qui a le focus, donc jamais sur un titre qui ne peut pas le prendre.
             className={cn(
-              "min-w-0 text-balance",
+              "min-w-0 text-balance rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               look.title,
               danger ? "text-ink-red" : "text-foreground",
-              headingRef && "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             )}
           >
             {title}
