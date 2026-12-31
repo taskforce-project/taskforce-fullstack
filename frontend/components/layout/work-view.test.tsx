@@ -15,6 +15,7 @@ vi.mock("@/components/sheets/mission-result-card", () => ({
 }))
 
 import { WorkView } from "./work-view"
+import { unfold } from "@/components/ui/fold-test-tools"
 import type { DeliveryRun, DeliveryRunActivity, MissionEvidence } from "@/lib/api/delivery-service"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
 import { useUserStore } from "@/lib/store/user-store"
@@ -350,25 +351,23 @@ describe("WorkView", () => {
   it("approvals say what was allowed, in one sentence first, then line by line, the command behind the switch", () => {
     render(<WorkView runId={100} />)
 
-    const row = screen.getByRole("button", { name: "Approvals: 1 request, allowed by you" })
-    expect(screen.queryByText("Ran a script: allowed by you for this mission")).toBeNull()
+    // Le détail est replié : la phrase se lit d'abord, la recherche du navigateur le trouve quand même.
+    const row = screen.getByText("Approvals").closest("summary")
+    expect(row).toHaveTextContent("Approvals1 request, allowed by you")
+    expect(row?.closest("details")).not.toHaveAttribute("open")
 
-    fireEvent.click(row)
-    expect(screen.getByText("Ran a script: allowed by you for this mission")).toBeInTheDocument()
+    expect(within(unfold("Approvals")).getByText("Ran a script: allowed by you for this mission")).toBeInTheDocument()
     expect(screen.queryByText("Bash python scripts/gen.py")).toBeNull()
 
     fireEvent.click(screen.getByRole("switch", { name: "Show commands" }))
     expect(screen.getByText("Bash python scripts/gen.py")).toBeInTheDocument()
-
-    fireEvent.click(row)
-    expect(screen.queryByText("Ran a script: allowed by you for this mission")).toBeNull()
   })
 
   it("has no approvals row when nothing was asked", () => {
     useDeliveryStore.setState({ activity: { 100: { events: [], approvals: [] } } })
     render(<WorkView runId={100} />)
 
-    expect(screen.queryByRole("button", { name: /^Approvals/ })).toBeNull()
+    expect(screen.queryByText("Approvals")).toBeNull()
   })
 
   describe("who decided, when a rule names someone else (R98)", () => {
@@ -390,8 +389,9 @@ describe("WorkView", () => {
       useDeliveryStore.setState({ activity: { 100: { events: [], approvals: [BY_SARAH] } } })
       render(<WorkView runId={100} />)
 
-      fireEvent.click(screen.getByRole("button", { name: "Approvals: 1 request, allowed by Sarah Chen" }))
-      expect(screen.getByText("Ran a script: allowed by Sarah Chen")).toBeInTheDocument()
+      const fold = unfold("Approvals")
+      expect(fold.querySelector("summary")).toHaveTextContent("1 request, allowed by Sarah Chen")
+      expect(within(fold).getByText("Ran a script: allowed by Sarah Chen")).toBeInTheDocument()
       expect(screen.queryByText(/by you/)).toBeNull()
     })
 
@@ -399,8 +399,9 @@ describe("WorkView", () => {
       useDeliveryStore.setState({ activity: { 100: { events: [], approvals: [{ ...BY_SARAH, status: "DENIED" as const, signedBy: [] }] } } })
       render(<WorkView runId={100} />)
 
-      fireEvent.click(screen.getByRole("button", { name: "Approvals: 1 request, refused" }))
-      expect(screen.getByText("Wanted to run a script: refused by Sarah Chen")).toBeInTheDocument()
+      const fold = unfold("Approvals")
+      expect(fold.querySelector("summary")).toHaveTextContent("1 request, refused")
+      expect(within(fold).getByText("Wanted to run a script: refused by Sarah Chen")).toBeInTheDocument()
     })
 
     it("while it waits, the header says it waits for Sarah Chen, not for Ada", () => {
@@ -487,6 +488,14 @@ describe("WorkView", () => {
       expect(within(steps()).getByText("Hand over").parentElement).toHaveTextContent("Hand overReady for your review")
       expect(screen.getByRole("article", { name: "result of WEB-28, embedded" })).toBeInTheDocument()
       expect(screen.getAllByText("Ready for your review")).toHaveLength(2)
+    })
+
+    it("the result reads before the steps: it's what the person comes for", () => {
+      useDeliveryStore.setState({ workspaceRuns: [DONE], runs: { 28: DONE } })
+      render(<WorkView runId={100} />)
+
+      const result = screen.getByRole("region", { name: "Result" })
+      expect(result.compareDocumentPosition(steps()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
     it.each([

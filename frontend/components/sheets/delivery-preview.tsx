@@ -1,5 +1,8 @@
 "use client"
 
+import { useState } from "react"
+
+import { Fold } from "@/components/ui/fold"
 import { CommandText, MarkedName } from "@/components/sheets/approval-command"
 import type { PullRequestCommit, PullRequestDelivery } from "@/lib/api/delivery-service"
 import { textCodes } from "@/lib/delivery/approval-command"
@@ -90,6 +93,7 @@ export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
   onShow?: () => void
 }>) {
   const t = usePreferencesStore((s) => s.t.missions.delivery)
+  const [open, setOpen] = useState(false)
   const content = (
     <div className="flex min-w-0 flex-col gap-3 text-xs">
       <Source label={t.title} text={delivery.title} numbered={false} />
@@ -107,9 +111,6 @@ export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
     )
   }
   return (
-    <details className="min-w-0 text-xs" onToggle={(e) => { if (e.currentTarget.open) onShow?.() }}>
-      <summary className={`w-fit cursor-pointer text-muted-foreground hover:text-foreground ${FOCUS}`}>{t.show}</summary>
-      <div className="mt-2">{content}</div>
-    </details>
+    <Fold title={t.show} open={open} onOpenChange={(next) => { setOpen(next); if (next) onShow?.() }}>{content}</Fold>
   )
 }

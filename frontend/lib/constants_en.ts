@@ -3620,6 +3620,8 @@ export const CONSTANTS_EN = {
     wantsTo: "wants to",
     willDo: "What it will do",
     whyWeAsk: "Why we ask",
+    // Folds, on the card of a request, the reason, the agent's task and what a refusal does.
+    whyAndIfRefused: "Why we ask, and what happens if you refuse",
     understood: "Its task",
     ifRefused: "If you refuse",
     noRule: "No rule of this workspace covers this action, so it waits for you.",
@@ -3813,6 +3815,8 @@ export const CONSTANTS_EN = {
       final: "final",
       canBeUndone: "can be undone",
       inItsWords: "What the agent says it did",
+      // Folds the rest of a long report, under its first paragraph.
+      readAll: "Read the full report",
       discard: "Discard",
       tryAgain: "Try again",
       retryNote: "What should it do differently? Your note goes on the issue, where the agent reads it.",
@@ -3823,6 +3827,7 @@ export const CONSTANTS_EN = {
       applyAnywayReason: "Why apply although the tests failed? Your reason goes on the issue and stays with the result.",
       // TF-J2-7: the reason of a gesture goes into the record of the mission, with the gesture.
       gestureReason: "Why, in one line",
+      addReason: "Add a reason (optional)",
       gestureReasonHint: "Why (optional): it stays in the mission's record",
       onlyDelegator: "Only the person who delegated this task can apply, discard or try again.",
       howItWasDone: "How it was done",

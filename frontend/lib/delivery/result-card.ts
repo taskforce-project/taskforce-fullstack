@@ -185,6 +185,22 @@ export function agentWords(summary: string): string {
   return summary.replace(/^No code change was needed\.\s*/, "");
 }
 
+/** En dessous, le reste d'un compte rendu ne vaut pas un clic : il se lit à la suite. */
+const SHORT_REST = 140;
+
+/**
+ * Un compte rendu en deux : son premier paragraphe (avec le titre qui l'annonce), puis le reste. Un reste court ne se sépare
+ * pas, et un bloc de code ne se coupe jamais.
+ */
+export function leadAndRest(words: string): { lead: string; rest: string } {
+  const text = words.trim();
+  const blocks = text.split(/\n{2,}/);
+  const first = /^#+ [^\n]*$/.test(blocks[0]) ? 2 : 1;
+  const lead = blocks.slice(0, first).join("\n\n");
+  const rest = blocks.slice(first).join("\n\n");
+  return rest.length > SHORT_REST && !lead.includes("```") ? { lead, rest } : { lead: text, rest: "" };
+}
+
 /** Le nom de l'agent d'une mission : Cortex suivi de son modèle pour l'agent de TaskForce (R144) ; sinon {@code fallback}. */
 export function missionAgentName(run: Pick<DeliveryRun, "providerKey" | "model">, fallback: string): string {
   if (run.providerKey !== TRIAL_AGENT) return fallback;

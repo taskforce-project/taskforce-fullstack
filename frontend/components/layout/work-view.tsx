@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { ChevronRight, ExternalLink, FileCheck2, Loader2, ShieldCheck, Square } from "lucide-react"
+import { ExternalLink, FileCheck2, Loader2, Square } from "lucide-react"
 import { toast } from "sonner"
 
+import { LINK } from "@/lib/utils/link"
+import { AgentWords } from "@/components/delivery/agent-words"
 import { MissionChanges } from "@/components/delivery/mission-changes"
 import { MissionFiles } from "@/components/delivery/mission-files"
 import { MissionDetailLine, MissionSteps } from "@/components/delivery/mission-steps"
@@ -19,7 +21,7 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Markdown } from "@/components/ui/lightweight-markdown"
+import { Fold } from "@/components/ui/fold"
 import { Switch } from "@/components/ui/switch"
 import { useNow } from "@/hooks/use-now"
 import type { DeliveryRun, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
@@ -66,8 +68,8 @@ function StopMission({ slug, run, agent }: Readonly<{ slug: string; run: Deliver
 
   return (
     <>
-      <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1.5 px-2.5 text-xs" title={t.hint} onClick={() => setAsking(true)}>
-        <Square className="size-3" aria-hidden="true" /> {t.action}
+      <Button variant="outline" size="sm" className="shrink-0" title={t.hint} onClick={() => setAsking(true)}>
+        <Square aria-hidden="true" /> {t.action}
       </Button>
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent className="sm:max-w-[420px]" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
@@ -96,33 +98,14 @@ function ApprovalsRow({ run, approvals, you, showCommands }: Readonly<{
 }>) {
   const name = usePreferencesStore((s) => s.t.workView.approvals)
   const sequence = usePreferencesStore((s) => s.t.missionSequence)
-  const [open, setOpen] = useState(false)
   return (
-    <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={`${name}: ${approvalsSentence(approvals, sequence, you)}`}
-        onClick={() => setOpen((was) => !was)}
-        className="flex h-9 w-full items-center gap-2.5 rounded-md bg-block-soft px-3 text-left text-xs transition-colors duration-150 hover:bg-block-hover motion-reduce:transition-none"
-      >
-        <span role="img" aria-label={name} title={name} className="inline-flex shrink-0">
-          <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-foreground">{approvalsSentence(approvals, sequence, you)}</span>
-        <ChevronRight
-          aria-hidden="true"
-          className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")}
-        />
-      </button>
-      {open && (
-        <ol className="flex flex-col pb-2.5 pl-[38px] pr-3 pt-1.5">
-          {approvals.map((approval) => (
-            <MissionDetailLine key={approval.id} line={approvalLine(approval, run, sequence, you)} showCommands={showCommands} />
-          ))}
-        </ol>
-      )}
-    </div>
+    <Fold variant="row" title={name} aside={approvalsSentence(approvals, sequence, you)} contentClassName="pl-9">
+      <ol className="flex flex-col">
+        {approvals.map((approval) => (
+          <MissionDetailLine key={approval.id} line={approvalLine(approval, run, sequence, you)} showCommands={showCommands} />
+        ))}
+      </ol>
+    </Fold>
   )
 }
 
@@ -144,23 +127,23 @@ function ProofRow({ slug, runId, proof }: Readonly<{ slug: string; runId: number
   }
 
   return (
-    <p className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md bg-block-soft px-3 py-1 text-xs text-muted-foreground" title={t.hint}>
-      <span role="img" aria-label={t.name} title={t.name} className="inline-flex shrink-0">
+    <p className="flex min-h-control flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-block-soft px-3 py-2 text-xs text-muted-foreground" title={t.hint}>
+      <span role="img" aria-label={t.name} title={t.name} className="-mr-1 inline-flex shrink-0">
         <FileCheck2 className="size-4" aria-hidden="true" />
       </span>
-      <span className="tabular-nums text-foreground">{said}</span>
+      <span className="text-sm font-medium tabular-nums text-foreground">{said}</span>
       {count > 0 && (
         <PaneLink href={verificationPath(slug, runId)} open={() => openVerification(runId)} title={page.openHint}
-          className="text-foreground underline underline-offset-2">
+          className={LINK}>
           {page.open}
         </PaneLink>
       )}
       {count > 0 && (
         <span className="ml-auto flex items-center gap-1.5">
           {t.download}
-          <button type="button" className="text-foreground underline-offset-2 hover:underline" onClick={() => void download("json")}>JSON</button>
+          <button type="button" className={LINK} onClick={() => void download("json")}>JSON</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className="text-foreground underline-offset-2 hover:underline" onClick={() => void download("md")}>Markdown</button>
+          <button type="button" className={LINK} onClick={() => void download("md")}>Markdown</button>
         </span>
       )}
     </p>
@@ -169,8 +152,9 @@ function ProofRow({ slug, runId, proof }: Readonly<{ slug: string; runId: number
 
 /**
  * La vue du travail d'une mission (R95, point 3 ; R138, séance n°20) : un volet pour une mission, en direct. Un en-tête dit
- * où elle en est en une phrase ; cinq étapes, toujours les mêmes, racontent ce que l'agent fait ; les accords et la preuve
- * se replient en une ligne chacun, et les commandes reviennent d'un interrupteur. Puis le résultat, quand l'agent le rend.
+ * où elle en est en une phrase ; le résultat vient tout de suite après, dès que l'agent le rend : c'est ce que la personne
+ * vient lire. Puis cinq étapes, toujours les mêmes, racontent ce que l'agent a fait ; les accords et la preuve se replient en
+ * une ligne chacun, et les commandes reviennent d'un interrupteur.
  * Rien n'y juge ni ne classe l'agent (R57). Elle se lit dans ce que TaskForce a déjà : la mission, sa chronologie, son dossier.
  */
 export function WorkView({ runId }: Readonly<{ runId: number }>) {
@@ -279,16 +263,26 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const figure = shown ? missionFigure(shown.key, { run, sequence, changes, pending }, sequenceTexts.figures) : null
   const asks = pending.some((approval) => approval.canDecide)
   const waits = asks || (awaitsJudgment(run) && you)
+  const result = judged ? (
+    <section aria-label={t.result} className="min-w-0 @min-[372px]:col-span-full">
+      <MissionResultCard slug={slug} issueId={run.issueId} issueKey={run.issueKey} issueTitle={run.issueTitle ?? key} responsible={null} embedded />
+    </section>
+  ) : words ? (
+    <section aria-label={t.result} className="flex min-w-0 flex-col gap-2 @min-[372px]:col-span-full">
+      <h3 className="text-section text-foreground">{missions.result.inItsWords}</h3>
+      <AgentWords words={words} />
+    </section>
+  ) : null
 
   return (
-    <div className="@container mx-auto flex w-full max-w-4xl flex-col gap-5">
+    <div className="@container mx-auto flex w-full max-w-4xl flex-col gap-7">
       {/* La roue tient à côté de l'en-tête dans un volet, à côté des étapes en grand, et s'efface quand la place manque. Dans un
           volet, l'interrupteur se range à côté d'elle, sous l'en-tête : la roue ne prend pas de hauteur à la carte qui attend,
           et ses boutons restent au-dessus du compositeur. En grand, elle suit la lecture : l'étape montrée reste en vue tant que
           la liste défile. */}
-      <div className="grid grid-cols-1 gap-x-4 gap-y-4 @min-[372px]:grid-cols-[9.25rem_minmax(0,1fr)] @min-[660px]:grid-cols-[264px_minmax(0,1fr)] @min-[660px]:gap-x-9 @min-[660px]:gap-y-5">
-        <header className="flex min-w-0 flex-col gap-1 @min-[372px]:col-start-2 @min-[372px]:row-start-1 @min-[372px]:justify-center @min-[660px]:col-span-full @min-[660px]:col-start-1">
-          <h3 className="min-w-0 text-base font-semibold leading-snug text-foreground @min-[660px]:text-xl">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-4 @min-[372px]:grid-cols-[9.25rem_minmax(0,1fr)] @min-[660px]:grid-cols-[264px_minmax(0,1fr)] @min-[660px]:gap-x-9 @min-[660px]:gap-y-7">
+        <header className="flex min-w-0 flex-col gap-1.5 @min-[372px]:col-start-2 @min-[372px]:row-start-1 @min-[372px]:justify-center @min-[660px]:col-span-full @min-[660px]:col-start-1">
+          <h3 className="min-w-0 text-section text-foreground @min-[660px]:text-title">
             {projectId === null ? key : (
               <PaneLink
                 href={issuePath(slug, projectId, run.issueId)}
@@ -303,7 +297,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           </h3>
           <p className="text-xs text-muted-foreground">{facts}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <p className={cn("flex min-w-0 gap-2", waits ? "items-center rounded-full bg-tint-yellow px-2.5 py-1 text-xs font-medium text-ink-yellow" : "items-start text-sm text-foreground")}>
+            <p className={cn("flex min-w-0 gap-2", waits ? "items-center rounded-full bg-tint-yellow px-3 py-1 text-sm font-medium text-ink-yellow" : "items-start text-sm text-foreground")}>
               <RunDot run={run} asks={asks} className={waits ? undefined : "mt-[7px]"} />
               <span className="min-w-0 break-words">{sequence.status}</span>
             </p>
@@ -314,11 +308,13 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           {/* La carte de résultat a son propre lien : un seul à l'écran. */}
           {pull && !judged && (
             <a href={pull.url} target="_blank" rel="noopener noreferrer"
-              className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-soft px-2.5 py-1 text-xs text-foreground transition-colors duration-150 hover:bg-soft-hover">
-              <ExternalLink className="size-3" aria-hidden="true" /> {fillText(t.pullRequest, { repo: pull.repo, number: pull.number })}
+              className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-soft px-3 py-1 text-sm text-foreground transition-colors duration-150 hover:bg-soft-hover">
+              <ExternalLink className="size-3.5" aria-hidden="true" /> {fillText(t.pullRequest, { repo: pull.repo, number: pull.number })}
             </a>
           )}
         </header>
+
+        {result}
 
         <MissionWheel
           steps={sequence.steps}
@@ -326,7 +322,10 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           figure={figure}
           live={running || waits}
           onPoint={setPointed}
-          className="hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-span-2 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:sticky @min-[660px]:top-4 @min-[660px]:row-span-1 @min-[660px]:row-start-2 @min-[660px]:self-start"
+          className={cn(
+            "hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-span-2 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:sticky @min-[660px]:top-4 @min-[660px]:row-span-1 @min-[660px]:self-start",
+            result ? "@min-[660px]:row-start-3" : "@min-[660px]:row-start-2",
+          )}
         />
 
         <section aria-label={t.steps} className="flex min-w-0 flex-col gap-1.5 @min-[372px]:contents @min-[660px]:col-start-2 @min-[660px]:flex">
@@ -357,18 +356,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
       {/* Le relevé du runner tient la liste des fichiers : ceux d'après la chronologie ne servent qu'aux missions d'avant (R139). */}
       <MissionFiles run={run} events={events} documentsOnly={tracked} />
 
-      {judged ? (
-        <section aria-label={t.result}>
-          <MissionResultCard slug={slug} issueId={run.issueId} issueKey={run.issueKey} issueTitle={run.issueTitle ?? key} responsible={null} embedded />
-        </section>
-      ) : words && (
-        <section aria-label={t.result} className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-medium text-muted-foreground">{missions.result.inItsWords}</h3>
-          <Markdown content={words} compact className="space-y-1.5 break-words text-xs leading-relaxed text-foreground" />
-        </section>
-      )}
-
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-2">
         {answered.length > 0 && <ApprovalsRow run={run} approvals={answered} you={you} showCommands={showCommands} />}
         <ProofRow slug={slug} runId={runId} proof={proof} />
       </div>

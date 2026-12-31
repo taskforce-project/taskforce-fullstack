@@ -352,7 +352,7 @@ export function MissionChanges({ run }: Readonly<{ run: DeliveryRun }>) {
 
   return (
     <section aria-label={t.title} className="flex flex-col gap-1.5">
-      <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+      <h3 className="flex items-baseline gap-2 text-section text-foreground [&>span]:text-sm [&>span]:font-normal">
         {t.title}
         {!empty && <span className="tabular-nums">{count === 1 ? t.oneFile : fillText(t.files, { count })}</span>}
         {!empty && changes.mode === "repo" && <Counts added={changes.added} removed={changes.removed} t={t} />}

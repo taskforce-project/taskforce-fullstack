@@ -4,11 +4,13 @@ import { useEffect, useState } from "react"
 import { ExternalLink, FileCheck2, Loader2, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 
+import { LINK } from "@/lib/utils/link"
+import { Fold } from "@/components/ui/fold"
+import { AgentWords } from "@/components/delivery/agent-words"
 import { PaneLink } from "@/components/layout/pane-link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Markdown } from "@/components/ui/lightweight-markdown"
 import { Textarea } from "@/components/ui/textarea"
 import { agentWords, fillText, missionAgentName, resultCard } from "@/lib/delivery/result-card"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
@@ -101,12 +103,12 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-lg bg-card p-4 text-xs shadow-raised" aria-label={`${r.theResult}: ${issueTitle}`}>
+    <section className="flex flex-col gap-5 rounded-lg bg-card p-5 text-sm shadow-raised" aria-label={`${r.theResult}: ${issueTitle}`}>
       {!embedded && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-sm font-semibold text-foreground">{issueTitle}</span>
-            <span className="text-muted-foreground">{who}</span>
+            <span className="font-semibold text-foreground">{issueTitle}</span>
+            <span className="text-xs text-muted-foreground">{who}</span>
           </div>
           <Badge className="bg-tint-green text-ink-green">{r.ready}</Badge>
         </div>
@@ -114,12 +116,12 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
 
       {/* Ce qui est rendu, puis ce que l'agent en dit : le rapport se lit en premier (R138), rendu comme une description. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="text-sm font-semibold text-foreground">{card.delivered}</p>
+        <p className="text-section text-foreground">{card.delivered}</p>
         {card.notPushed && <p className="w-full text-ink-red">{card.notPushed}</p>}
         {card.pr && (
-          <Button asChild variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+          <Button asChild variant="outline" size="sm">
             <a href={card.pr.url} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="size-3" aria-hidden="true" /> {r.openPullRequest}
+              <ExternalLink aria-hidden="true" /> {r.openPullRequest}
             </a>
           </Button>
         )}
@@ -127,14 +129,14 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
 
       {run.summary && (
         <Zone label={r.inItsWords}>
-          <Markdown content={agentWords(run.summary)} compact className="space-y-1.5 break-words leading-relaxed text-foreground" />
+          <AgentWords words={agentWords(run.summary)} />
         </Zone>
       )}
 
       <Zone label={r.isItGood}>
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-2">
           {card.checks.map((check) => (
-            <li key={check.label} className="grid grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-2">
+            <li key={check.label} className="grid grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-2.5">
               <span aria-hidden="true" className={cn("size-2 rounded-full",
                 check.ok === true ? "bg-shape-green" : check.ok === false ? "bg-shape-red" : "bg-muted-foreground/40")} />
               <span className="text-foreground">{check.label}</span>
@@ -153,14 +155,14 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
         )}
         {/* La page de vérification, là où l'on juge (R208, R161 M8) : ce qui a été demandé, jugé, vérifié et décidé. */}
         <PaneLink href={verificationPath(slug, run.id)} open={() => openVerification(run.id)} title={page.openHint}
-          className="mt-1 inline-flex w-fit items-center gap-1 text-foreground underline underline-offset-2">
-          <ShieldCheck className="size-3" aria-hidden="true" /> {page.open}
+          className={cn("mt-1 inline-flex w-fit items-center gap-1.5", LINK)}>
+          <ShieldCheck className="size-4" aria-hidden="true" /> {page.open}
         </PaneLink>
       </Zone>
 
       {card.changes.length > 0 && (
         <Zone label={card.noChange ? r.willChangeDone : r.willChange}>
-          <ul className="flex flex-col gap-1 rounded-md bg-block-soft px-3 py-2">
+          <ul className="flex flex-col gap-2 rounded-md bg-block-soft px-3 py-2.5">
             {card.changes.map((change) => (
               <li key={change.text} className="flex items-baseline justify-between gap-2">
                 <span className="text-foreground">{change.text}</span>
@@ -177,12 +179,12 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
         ) : retrying ? (
           <div className="flex flex-col gap-1.5">
             <Textarea aria-label={r.tryAgain} placeholder={r.retryNote} rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000}
-              className="min-h-14 text-xs md:text-xs" />
+              className="min-h-16" />
             <div className="flex gap-2">
-              <Button size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null} onClick={() => void act("retry")}>
+              <Button disabled={busy !== null} onClick={() => void act("retry")}>
                 {busy === "retry" ? <Loader2 className="size-3 animate-spin" /> : r.tryAgain}
               </Button>
-              <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null} onClick={() => setRetrying(false)}>
+              <Button variant="outline" disabled={busy !== null} onClick={() => setRetrying(false)}>
                 {r.cancel}
               </Button>
             </div>
@@ -190,35 +192,37 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
         ) : overriding ? (
           <div className="flex flex-col gap-1.5">
             <Textarea aria-label={r.applyAnyway} placeholder={r.applyAnywayReason} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000}
-              className="min-h-14 text-xs md:text-xs" />
+              className="min-h-16" />
             <div className="flex gap-2">
-              <Button variant="destructive" size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null || held || !reason.trim()} onClick={() => void act("apply")}>
+              <Button variant="destructive" disabled={busy !== null || held || !reason.trim()} onClick={() => void act("apply")}>
                 {busy === "apply" ? <Loader2 className="size-3 animate-spin" /> : r.applyAnyway}
               </Button>
-              <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" disabled={busy !== null} onClick={() => setOverriding(false)}>
+              <Button variant="outline" disabled={busy !== null} onClick={() => setOverriding(false)}>
                 {r.cancel}
               </Button>
             </div>
           </div>
         ) : (
           <>
-            <Input type="text" aria-label={r.gestureReason} placeholder={r.gestureReasonHint} value={why} maxLength={2000}
-              onChange={(e) => setWhy(e.target.value)}
-              className="h-8 text-xs md:text-xs" />
+            {/* Facultatif : la raison entre au dossier avec le geste, quel qu'il soit. */}
+            <Fold title={r.addReason}>
+              <Input type="text" aria-label={r.gestureReason} placeholder={r.gestureReasonHint} value={why} maxLength={2000}
+                onChange={(e) => setWhy(e.target.value)} />
+            </Fold>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" size="sm" className="h-8 text-xs" disabled={busy !== null} onClick={() => void act("discard")}>
+              <Button variant="ghost" disabled={busy !== null} onClick={() => void act("discard")}>
                 {busy === "discard" ? <Loader2 className="size-3 animate-spin" /> : r.discard}
               </Button>
-              <Button variant="outline" size="sm" className="h-8 text-xs" disabled={busy !== null} onClick={() => setRetrying(true)}>
+              <Button variant="outline" disabled={busy !== null} onClick={() => setRetrying(true)}>
                 {r.tryAgain}
               </Button>
               {card.noChange ? (
                 // Rien à appliquer : le travail était déjà fait, l'issue se termine.
-                <Button size="sm" className="h-8 text-xs" disabled={busy !== null || held} onClick={() => void act("done")}>
+                <Button disabled={busy !== null || held} onClick={() => void act("done")}>
                   {busy === "done" ? <Loader2 className="size-3 animate-spin" /> : r.markDone}
                 </Button>
               ) : (
-                <Button size="sm" className="h-8 text-xs" disabled={busy !== null || held || !card.pr || testsFailed} onClick={() => void act("apply")}>
+                <Button disabled={busy !== null || held || !card.pr || testsFailed} onClick={() => void act("apply")}>
                   {busy === "apply" ? <Loader2 className="size-3 animate-spin" /> : r.apply}
                 </Button>
               )}
@@ -237,20 +241,19 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
         {error && <p className="whitespace-pre-wrap break-words text-destructive">{error}</p>}
       </div>
 
-      <details>
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{r.howItWasDone}</summary>
-        <p className="mt-1.5 text-muted-foreground">{card.how}</p>
+      <Fold title={r.howItWasDone}>
+        <p className="text-muted-foreground">{card.how}</p>
         {/* Dans la vue du travail, le dossier se télécharge depuis la ligne de la preuve, juste en dessous. */}
         {!embedded && (
           <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
             <FileCheck2 className="size-3 shrink-0" />
             {r.downloadRecord}
-            <button type="button" className="hover:text-foreground hover:underline" onClick={() => void download("json")}>JSON</button>
+            <button type="button" className={LINK} onClick={() => void download("json")}>JSON</button>
             <span aria-hidden="true">·</span>
-            <button type="button" className="hover:text-foreground hover:underline" onClick={() => void download("md")}>Markdown</button>
+            <button type="button" className={LINK} onClick={() => void download("md")}>Markdown</button>
           </p>
         )}
-      </details>
+      </Fold>
     </section>
   )
 }
@@ -260,8 +263,8 @@ type Gesture = "apply" | "discard" | "done" | "retry"
 
 function Zone({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-2xs font-medium text-muted-foreground">{label}</span>
+    <div className="flex flex-col gap-2">
+      <span className="font-semibold text-foreground">{label}</span>
       {children}
     </div>
   )

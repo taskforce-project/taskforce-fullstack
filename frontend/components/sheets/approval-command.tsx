@@ -2,6 +2,8 @@
 
 import { type CSSProperties, Fragment, useId, useState } from "react"
 
+import { LINK } from "@/lib/utils/link"
+import { Fold } from "@/components/ui/fold"
 import { commandParts, foldCommand, textParts, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -81,7 +83,7 @@ function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: 
       </pre>
       {fold.folded && (
         <button type="button" aria-expanded={all} aria-controls={id} onClick={() => { if (!all) onUnfold?.(); setAll(!all) }}
-          className={`w-fit text-muted-foreground underline-offset-2 hover:text-foreground hover:underline ${FOCUS}`}>
+          className={`w-fit font-medium ${LINK} ${FOCUS}`}>
           {all ? t.commandShowLess : showAll}
         </button>
       )}
@@ -109,9 +111,6 @@ export function ApprovalCommand({ tool, text, open = false, whole = false, onUnf
   if (whole) return <CommandBlock tool={tool === "WebSearch" ? t.commandQuery : t.commandAddress} text={text} whole />
   if (open) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} />
   return (
-    <details className="min-w-0 text-xs">
-      <summary className={`w-fit cursor-pointer text-muted-foreground hover:text-foreground ${FOCUS}`}>{t.showCommand}</summary>
-      <div className="mt-1"><CommandBlock tool={tool} text={text} onUnfold={onUnfold} /></div>
-    </details>
+    <Fold title={t.showCommand}><CommandBlock tool={tool} text={text} onUnfold={onUnfold} /></Fold>
   )
 }
