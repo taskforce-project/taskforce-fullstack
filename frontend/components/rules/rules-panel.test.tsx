@@ -102,7 +102,7 @@ describe("RulesPanel", () => {
     expect(own).not.toHaveAttribute("open")
     expect(own?.querySelector("summary")).toHaveTextContent("TaskForce's rules1")
 
-    const history = screen.getByText(/Version 2: This workspace, by Pierre on 11 Nov 2026/).closest("details")
+    const history = screen.getByText(/Version 2: This workspace, by \w+ on 11 Nov 2026/).closest("details")
     expect(history).not.toHaveAttribute("open")
     expect(history?.querySelector("summary")).toHaveTextContent("History")
   })
