@@ -61,6 +61,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const urlId = useId()
   const noteId = useId()
   const limitId = useId()
+  const scopeId = useId()
   const problemId = useId()
   const lookalikeId = useId()
   const [problem, setProblem] = useState<string | null>(null)
@@ -162,7 +163,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   }
 
   const full = list !== null && list.sources.length >= list.max
-  const described = [problem === null ? null : problemId, lookalike ? lookalikeId : null, limitId].filter(Boolean).join(" ")
+  const described = [problem === null ? null : problemId, lookalike ? lookalikeId : null, scopeId, limitId].filter(Boolean).join(" ")
 
   return (
     <section aria-labelledby="rules-sources" className="flex flex-col gap-3">
@@ -225,6 +226,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
                     aria-invalid={problem !== null} aria-describedby={described}
                     onChange={(event) => { setUrl(event.target.value); setProblem(null); setInAscii(null) }} />
+                  {/* Ce que l'adresse ouvre aux agents se lit à côté du champ, avant l'ajout, pas seulement sur la ligne ajoutée. */}
+                  <p id={scopeId} className="text-xs text-muted-foreground">{w.scope}</p>
                   {problem !== null && (
                     <div ref={problemRef} id={problemId} role="alert" className="flex flex-col gap-0.5 text-xs">
                       <p className="font-medium text-ink-red">{problem}</p>

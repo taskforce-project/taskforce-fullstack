@@ -105,7 +105,7 @@ describe("SourcesSection", () => {
 
     await userEvent.type(address, "https://docs.ex\u0430mple.com/")
     expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
-    expect(address).toHaveAccessibleDescription(`${t.sources.lookalike} ${t.sources.limit}`)
+    expect(address).toHaveAccessibleDescription(`${t.sources.lookalike} ${t.sources.scope} ${t.sources.limit}`)
     await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
 
     await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.ex\u0430mple.com/", null))
@@ -236,7 +236,14 @@ describe("SourcesSection", () => {
     const limit = screen.getByText(/Give only sites you trust/)
     const address = screen.getByLabelText("Address")
     expect(limit.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(address).toHaveAccessibleDescription(t.sources.limit)
+    // Ouvrir l'ajout montre tout ce qu'il faut lire d'abord, sans un autre clic : la limite, puis ce que l'adresse couvre.
+    const add = screen.getByText(t.sources.addTitle).closest("details") as HTMLDetailsElement
+    add.open = true
+    expect(limit).toBeVisible()
+    const scope = screen.getByText("An address that ends with / also covers every page under it. Any other address covers that page only.")
+    expect(scope).toBeVisible()
+    expect(scope.compareDocumentPosition(screen.getByRole("button", { name: "Add the source" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(address).toHaveAccessibleDescription(`${t.sources.scope} ${t.sources.limit}`)
   })
 
   it("an admin adds a source with its note", async () => {

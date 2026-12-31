@@ -1172,6 +1172,8 @@ export const CONSTANTS_EN = {
       // What a source covers, judged on its address as kept, as the runner and the verifier judge it (R159 of #570, M1).
       coversUnder: "This page and every page under it",
       coversPage: "This page only",
+      // Next to the field, before the add: what the address will let the agents read.
+      scope: "An address that ends with / also covers every page under it. Any other address covers that page only.",
       limit: "Give only sites you trust: a site that shows what it receives, like a paste site or a page anyone can edit, would let an agent send your data out.",
       // A task an agent wrote through TaskForce, or one imported from another tool, gives no source (ADR-032; R161 of #595, F6).
       inTask: "The web addresses a person writes in a task are also sources, for that task only, exactly as written. A task an agent wrote, or one imported from another tool, gives none.",
