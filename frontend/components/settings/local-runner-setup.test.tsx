@@ -41,10 +41,11 @@ describe("LocalRunnerSetup : identité de runner en libre-service", () => {
     render(<LocalRunnerSetup />);
     fireEvent.click(await screen.findByRole("button", { name: "Set up local runner" }));
 
-    expect(await screen.findByText(/secret is shown only once/)).toBeInTheDocument();
-    expect(screen.getByText(/TASKFORCE_RUNNER_CLIENT_SECRET=s3cr3t-value/)).toBeInTheDocument();
-    expect(screen.getByText(/git clone --depth 1/)).toBeInTheDocument();
-    expect(screen.getByText(/npm run check/)).toBeInTheDocument();
+    // Le runner existe maintenant : le bloc, ouvert faute de runner, ne se referme pas sur un secret qui ne reviendra pas.
+    expect(await screen.findByText(/secret is shown only once/)).toBeVisible();
+    expect(screen.getByText(/TASKFORCE_RUNNER_CLIENT_SECRET=s3cr3t-value/)).toBeVisible();
+    expect(screen.getByText(/git clone --depth 1/)).toBeVisible();
+    expect(screen.getByText(/npm run check/)).toBeVisible();
     expect(svc.provisionRunner).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith("Local runner created");
   });
@@ -65,14 +66,16 @@ describe("LocalRunnerSetup : identité de runner en libre-service", () => {
     vi.mocked(svc.provisionRunner).mockResolvedValue(CREDS);
 
     render(<LocalRunnerSetup />);
-    expect(await screen.findByText(/is set up for pierre@example.com/)).toBeInTheDocument();
+    const setup = await screen.findByText("Local runner");
+    fireEvent.click(setup);
+    expect(await screen.findByText(/is set up for/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Regenerate secret" }));
     expect(svc.provisionRunner).not.toHaveBeenCalled();
-    expect(screen.getByText(/stops working until you paste the new secret/)).toBeInTheDocument();
+    expect(screen.getByText(/stops working until you paste the new secret/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
-    expect(await screen.findByText(/TASKFORCE_RUNNER_CLIENT_ID=tf-runner-u29/)).toBeInTheDocument();
+    expect(await screen.findByText(/TASKFORCE_RUNNER_CLIENT_ID=tf-runner-u29/)).toBeVisible();
     expect(toast.success).toHaveBeenCalledWith("New runner secret generated");
   });
 

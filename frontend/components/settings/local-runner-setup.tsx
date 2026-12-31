@@ -67,6 +67,8 @@ export function LocalRunnerSetup() {
     setConfirming(false)
     if (res) {
       setCredentials(res)
+      // Le secret ne se montre qu'une fois : le bloc reste ouvert, même s'il ne l'était que faute de runner.
+      setOpen(true)
       toast.success(regenerating ? "New runner secret generated" : "Local runner created")
     } else {
       toast.error("Couldn't set up the runner. Please try again.")

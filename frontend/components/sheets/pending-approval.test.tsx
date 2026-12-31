@@ -54,9 +54,13 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect(screen.getByRole("group", { name: "Claude Code wants to search the web" })).toBeInTheDocument();
     expect(screen.getByText("Search the web for electron-updater progress")).toBeInTheDocument();
     expect(screen.getByText(/Send this query to a search engine/)).toBeInTheDocument();
-    expect(screen.getByText("A web search sends its query out of the machine, where it cannot be taken back.")).toBeInTheDocument();
-    expect(screen.getByText("Make the update visible (TF-31)")).toBeInTheDocument();
-    expect(screen.getByText("It continues without this search.")).toBeInTheDocument();
+    // La raison se lit sans un clic ; la tâche et ce qui se passe si l'on refuse sont repliées, à un clic.
+    expect(screen.getByText("A web search sends its query out of the machine, where it cannot be taken back.")).toBeVisible();
+    const fold = screen.getByText("Its task, and what happens if you refuse").closest("details") as HTMLDetailsElement;
+    expect(screen.getByText("Make the update visible (TF-31)")).not.toBeVisible();
+    fold.open = true;
+    expect(screen.getByText("Make the update visible (TF-31)")).toBeVisible();
+    expect(screen.getByText("It continues without this search.")).toBeVisible();
     expect(screen.getByText(/means no\. You will see that it was refused\./)).toBeInTheDocument();
   });
 
@@ -349,12 +353,12 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
   });
 
   describe("compact : dans la conversation et sur l'issue", () => {
-    it("une ligne, la commande repliée et ses deux boutons, sans le pourquoi", async () => {
+    it("une ligne, la raison, la commande repliée et ses deux boutons", async () => {
       vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
       show(approval({ action: "shell", reason: "Commands can change things." }), { compact: true });
 
       expect(screen.getByRole("group", { name: "Claude Code wants to run a command" })).toBeInTheDocument();
-      expect(screen.queryByText("Commands can change things.")).toBeNull();
+      expect(screen.getByText("Commands can change things.")).toBeVisible();
       expect(screen.getByText("Show the command").closest("details")).not.toHaveAttribute("open");
       expect(screen.getByText("python scripts/gen.py")).toBeInTheDocument();
       expect(screen.getByText(/means no/)).toBeInTheDocument();
@@ -471,6 +475,30 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     const card = screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" });
     expect(row?.parentElement?.parentElement).toBe(card);
     expect(row?.parentElement).not.toContainElement(leaves);
+  });
+
+  describe("la raison de la demande se lit toujours, sans un clic", () => {
+    const reason = "This would act outside after reading content from outside, with your company's data at hand: a person decides.";
+    const cases = [["la carte", {}], ["la carte compacte", { compact: true }]] as const;
+
+    it.each(cases)("%s : la règle du socle, à côté d'un « Allow » allumé", (_label, props) => {
+      show(approval({ tool: "WebFetch", action: "web.fetch", summary: "https://blog.example.net/post", rule: "floor-three-at-once", binding: true, reason }), props);
+      expect(screen.getByText(reason)).toBeVisible();
+      expect(screen.getByRole("button", { name: /^Allow/ })).toBeEnabled();
+      // Au-dessus du bloc où la rangée des boutons se tient : elle ne la couvre pas.
+      expect(document.querySelector("[data-slot=actions]")?.parentElement).not.toContainElement(screen.getByText(reason));
+    });
+
+    it.each(cases)("%s : une poussée, une demande sans règle, et pour qui ne décide pas", (_label, props) => {
+      show(push({ reason }), props);
+      expect(screen.getByText(reason)).toBeVisible();
+      cleanup();
+      show(approval({ action: "shell", reason: null }), props);
+      expect(screen.getByText("No rule of this workspace covers this action, so it waits for you.")).toBeVisible();
+      cleanup();
+      show(approval({ action: "shell", reason, canDecide: false }), props);
+      expect(screen.getByText(reason)).toBeVisible();
+    });
   });
 
   describe("la rangée des boutons ne couvre ni le titre ni ce qui se lit avant tout le reste", () => {

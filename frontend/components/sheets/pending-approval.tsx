@@ -80,7 +80,9 @@ function decisionFailed(fallback: string): void {
  * avant les boutons. Un accord de l'agent vaut pour le reste de la mission (R46) ; une demande de TaskForce lui-même (une
  * sortie, un départ), ou une décision qui lie (une règle de l'entreprise, des obligations, le socle), vaut une fois. Sans
  * réponse, c'est non, et le déroulé le dit ensuite. `compact` : dans la conversation et sur l'issue, une ligne, la commande
- * repliée et les deux boutons (ce qui attend se montre là où l'on regarde) ; le pourquoi se lit dans la vue du travail.
+ * repliée et les deux boutons (ce qui attend se montre là où l'on regarde). La raison de la demande se lit toujours, sur
+ * l'une et l'autre carte, au-dessus de la rangée des boutons : c'est ce que la personne lit pour décider ; sa tâche et ce qui
+ * se passe si l'on refuse sont à un clic, dans la vue du travail.
  * Une lecture du web montre son adresse ou sa requête entière, dépliée, sur l'une et l'autre carte : c'est tout ce que la
  * personne a à juger (R159 de #570, M3). Une poussée qu'une pull request suivra (B2) montre la pull request telle qu'elle
  * partira, en entier, et offre trois choix : la poussée et la pull request, la poussée seule, ou rien ; sur la carte
@@ -152,6 +154,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
       {again && <Notice>{again}</Notice>}
       {delivery && <DeliveryRoute delivery={delivery} unshown={approval.unshownCommits} />}
       {unshown && <Notice>{unshown}</Notice>}
+      <p className="max-w-prose break-words text-foreground"><span className="font-medium">{t.whyWeAsk}: </span>{words.why}</p>
     </>
   )
   // La demande en gris, sous le titre ; pas quand le titre la dit déjà mot pour mot (n4 de #614).
@@ -255,13 +258,12 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
       {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609), dès que
           le titre et ce qui se lit avant tout le reste sont à l'écran (m7 de #614) : elle passe sur la suite, jamais sur eux. */}
       <div className="flex flex-col">
-        {/* Ce qui se passe si l'on dit oui se lit d'emblée ; pourquoi on demande, et ce qui se passe si l'on refuse, d'un clic. */}
+        {/* Ce qui se passe si l'on dit oui se lit d'emblée ; la tâche, et ce qui se passe si l'on refuse, d'un clic. */}
         <div className="flex flex-col gap-3 px-5 pb-5">
           {!repeats && <span className="break-words font-medium text-foreground">{request}</span>}
           <p className="max-w-prose break-words text-foreground"><span className="sr-only">{t.willDo}: </span>{words.will}</p>
-          <Fold title={t.whyAndIfRefused}>
+          <Fold title={goal ? t.taskAndIfRefused : t.whatIfRefused}>
             <dl className="flex max-w-prose flex-col gap-3">
-              <Said label={t.whyWeAsk}>{words.why}</Said>
               {goal && <Said label={t.understood}>{goal}</Said>}
               <Said label={t.ifRefused}>{words.ifRefused}</Said>
             </dl>

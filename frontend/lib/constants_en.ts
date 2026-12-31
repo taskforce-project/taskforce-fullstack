@@ -3632,7 +3632,9 @@ export const CONSTANTS_EN = {
     willDo: "What it will do",
     whyWeAsk: "Why we ask",
     // Folds, on the card of a request, the reason, the agent's task and what a refusal does.
-    whyAndIfRefused: "Why we ask, and what happens if you refuse",
+    // Folded: the reason itself is always shown, it is what a person reads to decide.
+    taskAndIfRefused: "Its task, and what happens if you refuse",
+    whatIfRefused: "What happens if you refuse",
     understood: "Its task",
     ifRefused: "If you refuse",
     noRule: "No rule of this workspace covers this action, so it waits for you.",
