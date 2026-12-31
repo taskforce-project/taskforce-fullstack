@@ -19,12 +19,14 @@ import org.springframework.web.bind.annotation.RestController;
 import com.taskforce.tf_api.core.dto.request.ApprovalDecisionRequest;
 import com.taskforce.tf_api.core.dto.request.DelegateRequest;
 import com.taskforce.tf_api.core.dto.request.MissionFollowUpRequest;
+import com.taskforce.tf_api.core.dto.request.MissionNoteRequest;
 import com.taskforce.tf_api.core.dto.response.DeliveryOpenApprovalResponse;
 import com.taskforce.tf_api.core.dto.response.DeliveryProviderResponse;
 import com.taskforce.tf_api.core.dto.response.DeliveryRunActivityResponse;
 import com.taskforce.tf_api.core.dto.response.DeliveryRunResponse;
 import com.taskforce.tf_api.core.dto.response.MissionChangesResponse;
 import com.taskforce.tf_api.core.dto.response.MissionFileChangeResponse;
+import com.taskforce.tf_api.core.dto.response.MissionNoteResponse;
 import com.taskforce.tf_api.core.dto.response.ProjectRunResponse;
 import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.harness.evidence.EvidenceSeal;
@@ -33,6 +35,7 @@ import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.service.delivery.DeliveryActivityService;
 import com.taskforce.tf_api.core.service.delivery.MissionChangesService;
 import com.taskforce.tf_api.core.service.delivery.MissionDossierAccess;
+import com.taskforce.tf_api.core.service.delivery.MissionNotes;
 import com.taskforce.tf_api.core.service.delivery.MissionResultService;
 import com.taskforce.tf_api.core.service.delivery.DeliveryRunner;
 import com.taskforce.tf_api.core.service.delivery.DeliveryService;
@@ -69,6 +72,7 @@ public class DeliveryController {
     private final MissionChangesService missionChanges;
     private final ProjectDeliveryService projectDelivery;
     private final MissionDossierAccess dossierAccess;
+    private final MissionNotes missionNotes;
     private final UserRepository userRepository;
 
     /**
@@ -299,6 +303,36 @@ public class DeliveryController {
     ) {
         dossierAccess.eraseText(slug, runId, hash, resolveUserId(jwt));
         return ResponseEntity.ok(ApiResponse.success("Text erased: its digest stays in the evidence", null));
+    }
+
+    /**
+     * POST /api/workspaces/{slug}/delivery/runs/{runId}/evidence/notes : pose une note ou une épingle sur un événement ou sur
+     * un sous-agent du dossier. Elle s'ajoute à la suite de la chaîne, qui se scelle de nouveau. Qui lit le dossier peut noter.
+     */
+    @PostMapping("/runs/{runId}/evidence/notes")
+    public ResponseEntity<ApiResponse<MissionNoteResponse>> addEvidenceNote(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable String slug,
+        @PathVariable Long runId,
+        @Valid @RequestBody MissionNoteRequest request
+    ) {
+        int seq = missionNotes.add(slug, runId, resolveUserId(jwt), request);
+        return ResponseEntity.ok(ApiResponse.success("Added to the evidence", new MissionNoteResponse(seq)));
+    }
+
+    /**
+     * DELETE /api/workspaces/{slug}/delivery/runs/{runId}/evidence/notes/{seq} : retire une note ou une épingle. Le retrait
+     * s'ajoute au dossier, avec qui et quand ; la note y reste, dite retirée. Son auteur, ou un responsable de l'espace.
+     */
+    @DeleteMapping("/runs/{runId}/evidence/notes/{seq}")
+    public ResponseEntity<ApiResponse<MissionNoteResponse>> withdrawEvidenceNote(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable String slug,
+        @PathVariable Long runId,
+        @PathVariable int seq
+    ) {
+        int withdrawn = missionNotes.withdraw(slug, runId, seq, resolveUserId(jwt));
+        return ResponseEntity.ok(ApiResponse.success("Withdrawn: the evidence keeps that it was there", new MissionNoteResponse(withdrawn)));
     }
 
     /**

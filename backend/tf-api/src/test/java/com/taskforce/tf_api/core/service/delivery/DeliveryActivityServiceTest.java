@@ -149,6 +149,29 @@ class DeliveryActivityServiceTest {
         verify(evidenceService).runnerEvent(run, decision);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : au dossier seul, la chronologie montre déjà l'appel")
+    @org.junit.jupiter.params.provider.ValueSource(strings = { "agent-started", "agent-ended", "done" })
+    void the_work_tree_goes_to_the_evidence_only(String kind) {
+        when(eventRepository.maxSeq(100L)).thenReturn(0);
+        RunnerEventsRequest.Event event = new RunnerEventsRequest.Event(kind, null, "", null, null, 1, null, null, null, null, null, null,
+            null, new RunnerEventsRequest.Work(3, 1));
+
+        service.appendEvents(run, List.of(event));
+
+        verify(eventRepository, never()).save(any());
+        verify(evidenceService).runnerEvent(run, event);
+    }
+
+    @Test
+    void an_approval_says_which_call_of_which_sub_agent_it_is_for() {
+        service.openApproval(run, "Bash", "npm install", false, new RunnerApprovalRequest("Bash", "npm install", "agent", "shell", null, null,
+            null, null, null, null, null, null, null, new RunnerEventsRequest.Work(9, 2)));
+
+        ArgumentCaptor<Map<String, Object>> data = mapCaptor();
+        verify(evidenceService).append(eq(run), eq("action.decided"), eq(MissionEvidenceService.Actor.SERVER), data.capture());
+        assertThat(data.getValue()).containsEntry("call", 9).containsEntry("agent", 2);
+    }
+
     @Test
     void the_brief_and_the_agent_s_start_go_to_the_evidence_only() {
         when(eventRepository.maxSeq(100L)).thenReturn(0);

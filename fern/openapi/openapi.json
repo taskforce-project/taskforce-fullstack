@@ -5362,6 +5362,55 @@
         }
       }
     },
+    "/api/workspaces/{slug}/delivery/runs/{runId}/evidence/notes": {
+      "post": {
+        "tags": [
+          "Coding agents"
+        ],
+        "operationId": "addEvidenceNote",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MissionNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMissionNoteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{slug}/delivery/runs/{runId}/discard": {
       "post": {
         "tags": [
@@ -13273,6 +13322,54 @@
         }
       }
     },
+    "/api/workspaces/{slug}/delivery/runs/{runId}/evidence/notes/{seq}": {
+      "delete": {
+        "tags": [
+          "Coding agents"
+        ],
+        "operationId": "withdrawEvidenceNote",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMissionNoteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{slug}/analytics/charts/{chartId}": {
       "delete": {
         "tags": [
@@ -17594,6 +17691,60 @@
           "timestamp": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "MissionNoteRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "remark|pin"
+          },
+          "event": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "agent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "ApiResponseMissionNoteResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MissionNoteResponse"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MissionNoteResponse": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

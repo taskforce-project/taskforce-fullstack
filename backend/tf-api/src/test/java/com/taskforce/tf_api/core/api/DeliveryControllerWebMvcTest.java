@@ -68,6 +68,7 @@ class DeliveryControllerWebMvcTest {
     @MockitoBean private MissionChangesService missionChanges;
     @MockitoBean private ProjectDeliveryService projectDelivery;
     @MockitoBean private com.taskforce.tf_api.core.service.delivery.MissionDossierAccess dossierAccess;
+    @MockitoBean private com.taskforce.tf_api.core.service.delivery.MissionNotes missionNotes;
     @MockitoBean private UserRepository userRepository;
     @MockitoBean private WorkspaceRepository workspaceRepository;             // WorkspaceAccessInterceptor
     @MockitoBean private WorkspaceMemberRepository workspaceMemberRepository; // WorkspaceAccessInterceptor
@@ -326,6 +327,40 @@ class DeliveryControllerWebMvcTest {
             .andExpect(jsonPath("$.message").value("Text erased: its digest stays in the evidence"));
 
         verify(dossierAccess).eraseText("acme", 100L, hash, 7L);
+    }
+
+    @Test
+    @DisplayName("POST et DELETE /runs/{id}/evidence/notes : une note se pose et se retire, chaque geste rend son rang au dossier")
+    void evidence_notes_200() throws Exception {
+        var a = auth();
+        when(missionNotes.add("acme", 100L, 7L, new com.taskforce.tf_api.core.dto.request.MissionNoteRequest("remark", 32, null, "Good refusal.")))
+            .thenReturn(66);
+        when(missionNotes.withdraw("acme", 100L, 66, 7L)).thenReturn(67);
+
+        mockMvc.perform(post("/api/workspaces/acme/delivery/runs/100/evidence/notes").with(a)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"remark\",\"event\":32,\"text\":\"Good refusal.\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.seq").value(66));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/api/workspaces/acme/delivery/runs/100/evidence/notes/66").with(a))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.seq").value(67));
+    }
+
+    @ParameterizedTest(name = "POST /evidence/notes : refusée (400) : {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+        "{\"event\":1,\"text\":\"x\"}",
+        "{\"kind\":\"withdrawn\",\"event\":1}",
+        "{\"kind\":\"pin\",\"event\":0}",
+        "{\"kind\":\"pin\",\"agent\":-2}",
+    })
+    void evidence_note_400(String body) throws Exception {
+        mockMvc.perform(post("/api/workspaces/acme/delivery/runs/100/evidence/notes").with(auth())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(missionNotes);
     }
 
     @Test
