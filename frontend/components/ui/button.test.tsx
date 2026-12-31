@@ -33,9 +33,10 @@ describe("Button", () => {
     expect(halo("Refuse")).toEqual([])
   })
 
-  it("writes a link button in a blue that reads on the page and on a card, in light and dark", () => {
+  it("underlines a link button, in an ink that reads on the page and on a card, in light and dark", () => {
     render(<Button variant="link">See your plan</Button>)
     const link = screen.getByRole("button", { name: "See your plan" })
+    expect(link).toHaveClass("underline", "text-foreground")
     for (const theme of THEMES) expect(lowestContrast(link, theme), theme).toBeGreaterThanOrEqual(4.5)
   })
 

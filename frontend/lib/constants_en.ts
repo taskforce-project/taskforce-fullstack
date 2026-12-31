@@ -29,6 +29,7 @@ export const CONSTANTS_EN = {
     delete: "Delete",
     edit: "Edit",
     back: "Back",
+    backTo: "Back to {place}",
     next: "Next",
     previous: "Previous",
     finish: "Finish",

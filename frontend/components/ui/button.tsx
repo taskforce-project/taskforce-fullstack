@@ -27,8 +27,8 @@ const buttonVariants = cva(
           "bg-soft text-secondary-foreground hover:bg-soft-hover",
         ghost:
           "hover:bg-soft hover:text-accent-foreground",
-        // L'encre bleue des liens : 4,5:1 au moins sur la page et sur une carte, ce que le bleu du bouton plein n'a pas en sombre.
-        link: "text-ink-blue underline-offset-4 hover:underline",
+        // Un lien se reconnaît à son trait, dans l'encre du texte : le bleu reste au focus, à la sélection et au logo.
+        link: "text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground",
       },
       size: {
         // Densité (20/09) : hauteurs tokenisées (globals.css `--control-height*`) : 28 / 32 / 36 au lieu
