@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react"
 import { ChevronRight, Circle, CircleCheck, CircleDashed, CirclePause, CircleStop, CircleX, Loader2, type LucideIcon } from "lucide-react"
 
+import { LINK } from "@/lib/utils/link"
 import { collapseRepeats, type MissionLine, type MissionStep, type MissionStepKey, type MissionStepState } from "@/lib/delivery/mission-sequence"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -22,7 +23,7 @@ const ICON: Readonly<Record<MissionStepState, { icon: LucideIcon; className: str
   stopped: { icon: CircleStop, className: "text-muted-foreground" },
 }
 
-const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-ui transition-colors duration-150 motion-reduce:transition-none"
+const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-sm transition-colors duration-150 motion-reduce:transition-none"
 
 /** L'étape où en est la mission, en noir plein ; tant qu'elle n'est pas partie, aucune ne l'est. */
 const isHere = (step: MissionStep): boolean => step.current && step.state !== "not-started"
@@ -50,7 +51,7 @@ export const timeOf = (at: string | null): string =>
 export function MissionDetailLine({ line, times = 1, showCommands }: Readonly<{ line: MissionLine; times?: number; showCommands: boolean }>) {
   const t = usePreferencesStore((s) => s.t.missionSequence.lines)
   return (
-    <li className="flex min-w-0 flex-col gap-0.5 py-0.5 text-xs leading-relaxed">
+    <li className="flex min-w-0 flex-col gap-0.5 py-0.5 text-sm leading-relaxed">
       <span className={cn("min-w-0 break-words", line.failed ? "text-destructive" : line.toCheck ? "font-medium text-ink-yellow" : "text-foreground")}>
         {line.sentence}
         {times > 1 && <span className="tabular-nums text-muted-foreground"> · {fillText(t.times, { count: times })}</span>}
@@ -74,7 +75,7 @@ function StepLines({ lines, showCommands }: Readonly<{ lines: readonly MissionLi
   return (
     <>
       {hidden > 0 && (
-        <button type="button" onClick={() => setAll(true)} className="w-fit py-0.5 text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+        <button type="button" onClick={() => setAll(true)} className={cn("w-fit py-0.5 text-xs", LINK)}>
           {fillText(t.showEarlier, { count: hidden })}
         </button>
       )}
@@ -117,7 +118,7 @@ export function MissionSteps({ steps, showCommands, waiting, waitingLabel, point
         const row = (
           <>
             <MissionStepIcon state={step.state} label={stateName} className={here ? "text-primary-foreground" : undefined} />
-            <span className={cn("w-18 shrink-0 font-medium", here ? "text-primary-foreground" : "text-foreground")}>{step.name}</span>
+            <span className={cn("w-22 shrink-0 font-medium", here ? "text-primary-foreground" : "text-foreground")}>{step.name}</span>
             <span
               title={step.sentence}
               className={cn("min-w-0 flex-1 truncate", sentenceInk(step))}

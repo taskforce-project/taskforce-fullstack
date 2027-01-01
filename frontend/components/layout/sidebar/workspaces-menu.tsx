@@ -58,7 +58,7 @@ export function WorkspacesSubmenu({ onCreate }: Readonly<{ onCreate: () => void 
       className="gap-2"
       data-active={ws.slug === activeWorkspace?.slug}
     >
-      <WorkspaceAvatar name={ws.name} seed={ws.slug ?? ws.uuid} logoUrl={ws.logoUrl} className="size-5" textClassName="text-[0.5625rem]" />
+      <WorkspaceAvatar name={ws.name} seed={ws.slug ?? ws.uuid} logoUrl={ws.logoUrl} className="size-5" />
       <span className="flex-1 truncate">{ws.name}</span>
       {ws.slug === activeWorkspace?.slug && <span className="ml-auto text-xs text-muted-foreground">{t.active}</span>}
     </DropdownMenuItem>

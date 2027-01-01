@@ -103,6 +103,8 @@ interface DeliveryState {
   evidenceLinks: Record<string, EvidenceLink | null>;
   /** Par runId : les fichiers changés et ce que la personne peut en faire (R139). */
   missionChanges: Record<number, MissionChanges>;
+  /** Par runId : la dernière lecture des fichiers a échoué ; ceux d'avant restent, mais ne se disent plus à jour. */
+  missionChangesFailed: Record<number, boolean>;
   /** Par runId puis par fichier : le diff lu ; `null` : il n'a pas pu se lire. */
   fileDiffs: Record<number, Record<string, MissionFileDiff | null>>;
   /** Par runId : les commentaires de relecture en cours, pas encore envoyés (ils survivent à un changement de volet). */
@@ -383,6 +385,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   evidenceKeys: {},
   evidenceLinks: {},
   missionChanges: {},
+  missionChangesFailed: {},
   fileDiffs: {},
   changeComments: {},
   changeErrors: {},
@@ -391,9 +394,12 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   fetchMissionChanges: async (slug, runId) => {
     try {
       const changes = await getMissionChanges(slug, runId);
-      set((state) => ({ missionChanges: { ...state.missionChanges, [runId]: changes } }));
+      set((state) => ({
+        missionChanges: { ...state.missionChanges, [runId]: changes }, missionChangesFailed: { ...state.missionChangesFailed, [runId]: false },
+      }));
       return changes;
     } catch {
+      set((state) => ({ missionChangesFailed: { ...state.missionChangesFailed, [runId]: true } }));
       return null;
     }
   },

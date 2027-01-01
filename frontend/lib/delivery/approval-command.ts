@@ -477,6 +477,14 @@ export function readsTheWeb(approval: Omit<Asked, "summary">): boolean {
     || approval.tool === "WebFetch" || approval.tool === "WebSearch"
 }
 
+/**
+ * Les codes des caractères marqués de ce qu'une demande porte. Une demande qui en a montre sa commande d'office, l'avertissement
+ * en tête : elle ne se donne pas à accorder sans que ces caractères soient sous les yeux.
+ */
+export function requestCodes(approval: Asked): string[] {
+  return readsTheWeb(approval) ? webCodes(approval.summary) : unseenCodes(approval.summary)
+}
+
 /** Une demande qui ne s'accorde qu'une fois sa commande montrée entière : repliée, sauf une lecture du web, jamais repliée. */
 export function foldedRequest(approval: Asked): boolean {
   return !readsTheWeb(approval) && foldCommand(approval.summary).folded

@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { Cookie } from "lucide-react"
 
+import { LINK } from "@/lib/utils/link"
 import { Button } from "@/components/ui/button"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
@@ -66,7 +67,7 @@ export function CookieConsent() {
           analytics to understand usage and improve the product.{" "}
           <Link
             href="/privacy-policy"
-            className="text-foreground underline underline-offset-4 hover:text-ink-blue"
+            className={LINK}
           >
             Privacy policy
           </Link>

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 
+import { SectionHeader } from "@/components/ui/section-header"
 import { ProgressLink } from "@/components/progress/progress-link"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { fillModelText, proposalLines } from "@/lib/ai/model-table"
@@ -44,10 +45,8 @@ export function CortexModelChoice({ slug }: Readonly<{ slug: string }>) {
 
   return (
     <section aria-label={tp.choiceLabel} className="flex flex-col gap-3">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{tp.choiceLabel}</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{tp.choiceHint}</p>
-      </div>
+      {/* La phrase qui dit à quoi il sert est au-dessus, sous le titre de la section. */}
+      <SectionHeader title={tp.choiceLabel} />
       {table.models.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t.noModels}</p>
       ) : (

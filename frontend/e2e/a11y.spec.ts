@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import path from "path";
-import { login, DEMO } from "./helpers";
+import { login, rejectCookies, signInButton, DEMO } from "./helpers";
 
 /**
  * Audit d'accessibilité (C13/C15 - RGAA / WCAG 2.1 AA) via axe-core injecté dans la page.
@@ -65,9 +65,11 @@ test.describe("Accessibilité (axe-core WCAG 2.1 AA)", () => {
     await page.waitForLoadState("networkidle");
     // La bannière cookies s'affiche depuis un `useEffect` (lecture de localStorage), donc APRÈS
     // `networkidle`. Sans cette attente, axe scannait tantôt avant tantôt après son apparition :
-    // le résultat oscillait entre 0 et 3 violations sans qu'aucun code ne change. On attend qu'elle
-    // soit là - au passage, elle entre réellement dans le périmètre audité.
-    await page.getByRole("button", { name: /got it/i }).waitFor({ state: "visible", timeout: 10_000 });
+    // le résultat oscillait entre 0 et 3 violations sans qu'aucun code ne change. On lui laisse le temps
+    // d'arriver - au passage, elle entre réellement dans le périmètre audité. Une instance sans mesure
+    // d'audience, comme la pile de développement, n'en a pas : l'audit continue sans elle.
+    await signInButton(page).waitFor({ state: "visible", timeout: 10_000 });
+    await rejectCookies(page).waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
     const violations = await scan(page, "/auth/login");
     expect(violations.filter((v) => BLOCKING.has(v.impact ?? ""))).toEqual([]);
   });

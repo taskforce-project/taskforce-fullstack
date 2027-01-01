@@ -32,7 +32,7 @@ describe("WaitingRows", () => {
     const row = screen.getByRole("button", { name: "Approve or refuse: OPS-12 Fix" })
     expect(row).toHaveTextContent("OPS-12 Fix")
     expect(row).not.toHaveTextContent("Approve")
-    expect(row.className).toContain("h-8")
+    expect(row.className).toContain("h-10")
     fireEvent.click(row)
     expect(push).toHaveBeenCalledWith("/acme/projects/3?issue=12", { scroll: false })
     expect(markAsRead).not.toHaveBeenCalled()

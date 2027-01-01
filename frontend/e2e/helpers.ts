@@ -1,4 +1,4 @@
-import { type Page, expect } from "@playwright/test";
+import { type Locator, type Page, expect } from "@playwright/test";
 
 /** Identifiants du seed de démo (`dev_seed.sql` / realm Keycloak dev). */
 export const DEMO = {
@@ -6,6 +6,13 @@ export const DEMO = {
   password: "Admin@2024",
   workspaceSlug: "taskforce-demo",
 };
+
+/** Le bouton du formulaire de connexion. Nom exact : « Sign in with a passkey » est un autre bouton. */
+export const signInButton = (page: Page): Locator => page.getByRole("button", { name: "Sign in", exact: true });
+
+/** Le refus du bandeau cookies. Le bandeau n'existe que sur une instance qui a une mesure d'audience. */
+export const rejectCookies = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Cookie preferences" }).getByRole("button", { name: "Reject all" });
 
 /**
  * Connexion via le vrai formulaire, puis attente d'être sorti de la page de login.
@@ -20,13 +27,11 @@ export async function login(page: Page, email = DEMO.email, password = DEMO.pass
   await page.waitForLoadState("networkidle");
 
   // Bannière cookies - à fermer AVANT toute interaction : elle est en `fixed … z-50` et intercepte
-  // par intermittence le clic sur « Se connecter », ce qui rendait la suite E2E instable.
-  // Le libellé cherché était `/^accept/i` alors que le bouton dit « Got it » : ce garde-fou n'a
-  // donc jamais rien fermé depuis qu'il existe.
-  const acceptCookies = page.getByRole("button", { name: /got it/i });
-  if (await acceptCookies.isVisible().catch(() => false)) {
-    await acceptCookies.click();
-    await acceptCookies.waitFor({ state: "hidden" }).catch(() => {});
+  // par intermittence le clic sur « Sign in », ce qui rendait la suite E2E instable.
+  const reject = rejectCookies(page);
+  if (await reject.isVisible().catch(() => false)) {
+    await reject.click();
+    await reject.waitFor({ state: "hidden" }).catch(() => {});
   }
 
   const emailField = page.locator("#email");
@@ -43,7 +48,7 @@ export async function login(page: Page, email = DEMO.email, password = DEMO.pass
     await expect(passwordField).toHaveValue(password);
   }).toPass({ timeout: 15_000 });
 
-  await page.getByRole("button", { name: /se connecter/i }).click();
+  await signInButton(page).click();
   // Redirection hors de /auth/login une fois authentifié.
   await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15_000 });
 }

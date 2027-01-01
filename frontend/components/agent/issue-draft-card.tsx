@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react"
 
+import { ChoiceChip } from "@/components/ui/choice-chip"
+import { Button } from "@/components/ui/button"
 import { approveAction, type AssistantToolCall } from "@/lib/api/assistant-service"
 import { getErrorMessage } from "@/lib/api/client"
 import { listCycles, type Cycle } from "@/lib/api/cycle-service"
@@ -177,11 +179,9 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                 ))}
               </select>
             ) : (
-              <span className="flex flex-wrap items-baseline gap-2">
+              <span className="flex flex-wrap items-center gap-2">
                 {project.name} ({project.identifier})
-                <button type="button" onClick={() => setEditing(true)} className="font-medium text-ink-blue hover:underline">
-                  {t.issueChange}
-                </button>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(true)}>{t.issueChange}</Button>
               </span>
             )}
           </dd>
@@ -209,7 +209,8 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                   />
                 ) : (
                   // Les mots de Cortex sont rendus, jamais en Markdown brut (R123, constat 14) ; le texte se modifie tel quel.
-                  <Markdown content={draft.description} compact className="space-y-1 text-sm leading-relaxed" />
+                  // À côté du bouton qui crée : ses mots gardent leur trait, et rien n'y prend l'allure de la carte.
+                  <Markdown content={draft.description} quoted className="space-y-1 border-l-2 border-foreground/25 pl-3 text-sm leading-relaxed" />
                 )}
               </dd>
             </>
@@ -333,18 +334,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                   {projectLabels.map((l) => {
                     const on = labels.includes(l)
                     return (
-                      <button
-                        key={l.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => toggleLabel(l.name)}
-                        className={cn(
-                          "rounded-full bg-soft px-2 py-0.5 transition-colors",
-                          on ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground hover:bg-soft-hover",
-                        )}
-                      >
-                        {l.name}
-                      </button>
+                      <ChoiceChip key={l.id} pressed={on} onClick={() => toggleLabel(l.name)}>{l.name}</ChoiceChip>
                     )
                   })}
                 </span>

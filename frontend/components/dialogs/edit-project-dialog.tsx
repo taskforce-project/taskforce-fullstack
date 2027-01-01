@@ -91,7 +91,7 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
         <div className="flex flex-col gap-4 py-1">
           <ProjectIconPicker value={iconUrl} onChange={setIconUrl} />
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Name</label>
+            <label className="text-sm font-medium text-foreground">Name</label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -101,7 +101,7 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Description</label>
+            <label className="text-sm font-medium text-foreground">Description</label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -111,11 +111,11 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Color</label>
+            <label className="text-sm font-medium text-foreground">Color</label>
             <ColorPalettePicker value={color} onChange={setColor} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Visibility</label>
+            <label className="text-sm font-medium text-foreground">Visibility</label>
             <ProjectVisibilityPicker
               value={isPublic}
               onChange={setIsPublic}

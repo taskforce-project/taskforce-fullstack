@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event"
 // Les sections et leurs panneaux viennent de la page des réglages, énorme : deux sections suffisent ici.
 vi.mock("@/app/(protected)/[workspace]/settings/page", () => ({
   SECTIONS: [
-    { key: "profile", label: "Profile" },
+    { key: "profile", label: "Profile", intro: "Visible to all.", help: ["A longer line."] },
     { key: "account", label: "Account" },
   ],
   SettingsNav: () => null,
@@ -36,6 +36,18 @@ describe("SettingsModal, opened", () => {
     render(<SettingsModal />)
 
     expect(screen.getByRole("dialog", { name: "Settings" })).toHaveAccessibleDescription("Choose a section to see its settings.")
+  })
+})
+
+describe("SettingsModal, a section", () => {
+  it("opens on its name, one sentence, and the longer help folded", () => {
+    useSettingsStore.setState({ open: true, section: "profile" })
+
+    render(<SettingsModal />)
+
+    expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toHaveClass("text-title")
+    expect(screen.getByText("Visible to all.")).toBeInTheDocument()
+    expect(screen.getByText("A longer line.").closest("details")).not.toHaveAttribute("open")
   })
 })
 

@@ -93,7 +93,6 @@ function CandidateFace({ c }: Readonly<{ c: SmartAssignCandidate }>) {
       name={c.displayName ?? c.email ?? "?"}
       avatarUrl={c.avatarUrl}
       className="size-5 shrink-0"
-      fallbackClassName="text-[0.5rem]"
     />
   )
 }
@@ -164,7 +163,7 @@ export function AssigneeMenu({
             </span>
           ) : assignee ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <UserAvatar email={assignee.email ?? undefined} name={assignee.name} avatarUrl={assignee.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[0.5rem]" />
+              <UserAvatar email={assignee.email ?? undefined} name={assignee.name} avatarUrl={assignee.avatarUrl} className="size-4 shrink-0" />
               <span className="truncate">{assignee.name}</span>
             </span>
           ) : (
@@ -276,7 +275,7 @@ export function AssigneeMenu({
                     onSelect={() => choose(() => onAssign(m.userId))}
                     className="gap-2"
                   >
-                    <UserAvatar email={m.email} name={name} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem]" />
+                    <UserAvatar email={m.email} name={name} avatarUrl={m.avatarUrl} className="size-5 shrink-0" />
                     <span className="truncate">{name}</span>
                     {active && <Check className="ml-auto size-4 shrink-0 text-primary" />}
                   </CommandItem>

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 
 import { RulesPanel } from "./rules-panel"
 import { CEO_RULE, CEO_STATEMENT, overview } from "./rules-test-data"
+import { unfold } from "@/components/ui/fold-test-tools"
 import { useRulesStore } from "@/lib/store/rules-store"
 import { useSourcesStore } from "@/lib/store/sources-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
@@ -26,26 +27,27 @@ beforeEach(() => {
 })
 
 describe("RulesPanel", () => {
-  it("shows the floor, the workspace's rules as sentences with who wrote them, and reads them again", async () => {
+  it("shows the workspace's rules first, as sentences with who wrote them, then the floor on one line", async () => {
     render(<RulesPanel />)
 
-    expect(screen.getByText("Always, whatever the rules")).toBeInTheDocument()
-    expect(screen.getByText("An action that can't be undone never runs without a person's decision.")).toBeInTheDocument()
-    expect(screen.getByText(CEO_RULE)).toBeInTheDocument()
+    const floor = screen.getByText("Always, whatever the rules")
+    expect(floor.closest("details")).not.toHaveAttribute("open")
+    expect(floor.closest("details")).toContainElement(screen.getByText("An action that can't be undone never runs without a person's decision."))
+    expect(screen.getByText(CEO_RULE).compareDocumentPosition(floor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText("Added by Pierre on 11 Nov 2026")).toBeInTheDocument()
     expect(screen.queryByText(/"path"/)).not.toBeInTheDocument()
     await waitFor(() => expect(fetchRules).toHaveBeenCalledWith("acme"))
   })
 
-  it("what TaskForce understood and the cases are one click away, the rule format two", async () => {
+  it("what TaskForce understood and the cases are one click away, the rule format two", () => {
     render(<RulesPanel />)
 
-    await userEvent.click(screen.getByRole("button", { name: "Details" }))
+    unfold("Details")
     expect(screen.getByText("Asks Marie Martin first when anyone changes a file under any accounting folder.")).toBeInTheDocument()
     expect(screen.getByText("Claude Code changes src/accounting/ledger.ts")).toBeInTheDocument()
     expect(screen.queryByText(/accounting\/\*\*/)).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole("button", { name: "Show the rule format" }))
+    unfold("Show the rule format")
     expect(screen.getByText(/"path": "\*\*\/accounting\/\*\*"/)).toBeInTheDocument()
   })
 
@@ -72,9 +74,8 @@ describe("RulesPanel", () => {
   it("the workspace's screen is its rules and its sources (ADR-032)", async () => {
     render(<RulesPanel />)
 
-    expect(screen.getByRole("heading", { name: "Rules and sources" })).toBeInTheDocument()
-    // Les sources desserrent ce que les règles demandent : l'en-tête le dit (R161 de #570, M1).
-    expect(screen.getByText(/can only make TaskForce stricter\. Sources are the exception: agents read them without asking\./)).toBeInTheDocument()
+    // Le titre de la section est au-dessus, dans les réglages : le panneau ne le répète pas.
+    expect(screen.queryByRole("heading", { name: "Rules and sources" })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument()
     await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
   })
@@ -94,14 +95,16 @@ describe("RulesPanel", () => {
     expect(screen.queryByRole("button", { name: "Remove this rule" })).not.toBeInTheDocument()
   })
 
-  it("TaskForce's own rules and the history stay folded until asked", async () => {
+  it("TaskForce's own rules and the history stay folded until asked, their count beside them", () => {
     render(<RulesPanel />)
 
-    await userEvent.click(screen.getByRole("button", { name: "Show TaskForce's 1 rules" }))
-    expect(screen.getByText("Lets an agent read a file.")).toBeInTheDocument()
+    const own = screen.getByText("Lets an agent read a file.").closest("details")
+    expect(own).not.toHaveAttribute("open")
+    expect(own?.querySelector("summary")).toHaveTextContent("TaskForce's rules1")
 
-    await userEvent.click(screen.getByRole("button", { name: "Show the history" }))
-    expect(screen.getByText(/Version 2: This workspace, by Pierre on 11 Nov 2026/)).toBeInTheDocument()
+    const history = screen.getByText(/Version 2: This workspace, by \w+ on 11 Nov 2026/).closest("details")
+    expect(history).not.toHaveAttribute("open")
+    expect(history?.querySelector("summary")).toHaveTextContent("History")
   })
 
   it("says when the rules couldn't be read, and tries again", async () => {

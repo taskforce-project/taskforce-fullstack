@@ -66,17 +66,17 @@ export function Arrival({ slug }: Readonly<{ slug: string }>) {
 
   // Ses titres sont du second niveau : le premier est le titre de la fenêtre, celui de la conversation.
   return (
-    <div className="flex flex-col gap-4 pb-2">
+    <div className="flex flex-col gap-7 pb-3">
       {waiting.length > 0 && (
-        <section aria-labelledby={waitingId} className="flex flex-col gap-1">
-          <h2 id={waitingId} className="px-2 text-xs font-medium text-muted-foreground">{t.waiting}</h2>
+        <section aria-labelledby={waitingId} className="flex flex-col gap-3">
+          <h2 id={waitingId} className="px-3 text-title text-foreground">{t.waiting}</h2>
           <WaitingRows slug={slug} items={waiting.slice(0, ARRIVAL_ROWS)} more={more} />
         </section>
       )}
-      <section aria-labelledby={suggestionsId} className="flex flex-col gap-1.5">
-        <h2 id={suggestionsId} className="px-2 text-xs font-medium text-muted-foreground">{t.suggestions}</h2>
+      <section aria-labelledby={suggestionsId} className="flex flex-col gap-2.5">
+        <h2 id={suggestionsId} className="px-3 text-sm font-semibold text-foreground">{t.suggestions}</h2>
         {suggestions.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 px-1">
+          <div className="flex flex-wrap gap-2 px-1">
             {suggestions.map((s) => (
               <button
                 key={s.id}
@@ -90,7 +90,7 @@ export function Arrival({ slug }: Readonly<{ slug: string }>) {
             ))}
           </div>
         ) : ready ? (
-          <p className="px-2 text-sm text-muted-foreground">{t.nothingToSuggest}</p>
+          <p className="px-3 text-sm text-muted-foreground">{t.nothingToSuggest}</p>
         ) : null}
       </section>
     </div>

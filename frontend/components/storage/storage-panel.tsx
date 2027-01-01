@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { ExternalLink, FileText, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { SectionHeader } from "@/components/ui/section-header"
 import { Button } from "@/components/ui/button"
 import type { StorageTargetView, StoredDocumentView } from "@/lib/api/storage-service"
 import { fillText } from "@/lib/delivery/result-card"
@@ -75,32 +76,34 @@ export function StoragePanel({ projectId, slug: given }: Readonly<{ projectId?: 
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{t.settingsLabel}</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{overview.scope === "project" ? t.projectIntro : t.intro}</p>
-      </div>
+    <div className="flex flex-col gap-9">
+      {/* Dans les réglages de l'espace, le titre et la phrase de la section sont au-dessus de ce panneau. */}
+      {overview.scope === "project" && <SectionHeader size="page" title={t.settingsLabel} description={t.projectIntro} />}
 
-      <section aria-label={t.settingsLabel} className="flex flex-col gap-2 rounded-md p-3 bg-block-soft">
-        <p className="text-sm text-foreground">{fillText(t.currentLine, { where: placeLine(target, t) })}</p>
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
-        <p className="text-xs text-muted-foreground">{t.asksFirst}</p>
-        {overview.canEdit ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            {canGoBack && (
-              <Button variant="ghost" size="sm" disabled={saving} onClick={() => void goBack()}>
-                {overview.scope === "project" ? t.useWorkspace : t.keepInTaskForce}
-              </Button>
-            )}
-            <Button size="sm" onClick={() => setChoosing(true)}>{t.change}</Button>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">{overview.scope === "project" ? t.readOnlyProject : t.readOnlyWorkspace}</p>
-        )}
+      {/* L'endroit d'abord, en grand, et de quoi en changer ; ce qui l'explique, dessous. */}
+      <section aria-label={t.settingsLabel} className="flex flex-col gap-3 rounded-lg bg-card p-5 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 basis-60 text-section text-foreground">{fillText(t.currentLine, { where: placeLine(target, t) })}</p>
+          {overview.canEdit && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canGoBack && (
+                <Button variant="ghost" disabled={saving} onClick={() => void goBack()}>
+                  {overview.scope === "project" ? t.useWorkspace : t.keepInTaskForce}
+                </Button>
+              )}
+              <Button onClick={() => setChoosing(true)}>{t.change}</Button>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {note && <p>{note}</p>}
+          <p>{t.asksFirst}</p>
+          {!overview.canEdit && <p>{overview.scope === "project" ? t.readOnlyProject : t.readOnlyWorkspace}</p>}
+        </div>
       </section>
 
-      <section aria-labelledby="storage-documents" className="flex flex-col gap-1">
-        <h4 id="storage-documents" className="text-xs font-semibold text-muted-foreground">{t.documentsTitle}</h4>
+      <section aria-labelledby="storage-documents" className="flex flex-col gap-2">
+        <SectionHeader id="storage-documents" title={t.documentsTitle} />
         {overview.documents.length === 0 ? (
           <p className="py-1 text-sm text-muted-foreground">{t.documentsEmpty}</p>
         ) : (

@@ -29,6 +29,7 @@ export const CONSTANTS_EN = {
     delete: "Delete",
     edit: "Edit",
     back: "Back",
+    backTo: "Back to {place}",
     next: "Next",
     previous: "Previous",
     finish: "Finish",
@@ -192,7 +193,6 @@ export const CONSTANTS_EN = {
       createAccount: "Create an account",
       noAccount: "Don't have an account?",
       alreadyHaveAccount: "Already have an account?",
-      backToSite: "Back to site",
       // Split-screen visual panel (left)
       panelTitle: "Where teams and AI agents ship together.",
       panelSubtitle: "Plan the work, delegate to the right person or agent, and watch it move, all in one workspace.",
@@ -265,7 +265,6 @@ export const CONSTANTS_EN = {
       resetting: "Resetting…",
       codeNotReceived: "Didn't get the code?",
       resend: "Resend",
-      backToLogin: "Back to login",
       enterEmail: "Please enter your email address",
       toastCodeSentTitle: "Code sent",
       toastCodeSentDesc: "Check your inbox",
@@ -307,7 +306,7 @@ export const CONSTANTS_EN = {
       resendCode: "Resend code",
       resendIn: "Resend code in {seconds}s",
       sendingShort: "Sending...",
-      backToRegister: "Back to sign-up",
+      signUpPlace: "Sign-up",
       // Signing in with a sign-up whose code was never typed: back to the page where it is typed, which sends a new one.
       confirmFirstTitle: "Confirm your address first",
       confirmFirstDesc: "Type the code sent to your email to finish creating your account.",
@@ -341,7 +340,7 @@ export const CONSTANTS_EN = {
   // Accessibility
   // From a member's page back to the list: the pane above it is titled "Members" already.
   members: {
-    backToAll: "All members",
+    all: "Members",
   },
 
   // What a cycle is, wherever the app explains it: the same word everywhere.
@@ -429,7 +428,6 @@ export const CONSTANTS_EN = {
   // docker-compose.cloud.yml do: it changes with them. "What it keeps about people", in ops/cloud/README.md, gives the
   // same facts to the person who installs the service: change them together.
   accountPrivacy: {
-    back: "Back",
     title: "Privacy Policy",
     updated: "Last updated: December 23, 2026",
     scope: "This policy covers your TaskForce account and the pages where you manage it. Your projects, issues, notes and files are not part of it: they stay on your computer, in TaskForce Desktop.",
@@ -923,7 +921,7 @@ export const CONSTANTS_EN = {
       hideRaw: "Hide raw",
       moreEdges: "and {count} more",
       close: "Close",
-      back: "Back to the workflow",
+      workflow: "Workflow",
       resize: "Resize the inspector",
       whatIssue: "An issue in {stage}.",
       whatSubIssue: "A sub-issue of {parent}, in {stage}.",
@@ -1095,6 +1093,66 @@ export const CONSTANTS_EN = {
     deleteAccountDesc: "Permanently delete your account and all data. This cannot be undone.",
     saveChanges: "Save changes",
     saved: "Saved!",
+    // Under the name of a section: one sentence that says what it is for. The longer help is folded behind "Learn more".
+    intros: {
+      profile: "This information is visible to all workspace members.",
+      account: "Manage your login and account preferences.",
+      appearance: "Every choice applies immediately and is remembered.",
+      notifications: "Choose how TaskForce reaches you for each type of event.",
+      security: "Manage your password and two-factor authentication.",
+      workspace: "Manage your workspace name and description.",
+      usage: "Tokens used by the Cortex agent this month, and the monthly cap of this instance, if it sets one.",
+      evals: "Questions your team asked Cortex, kept with what a good answer does.",
+      ai: "Cortex answers you with this model. TaskForce proposes one from what it measured here; you choose.",
+      aiDesktop: "Cortex, summaries, suggestions and semantic search use this model. You can change it at any time.",
+      integrations: "Connect the tools you use, each with your own account.",
+      agents: "The coding agents your team can delegate tasks to.",
+      audit: "What changed in this workspace, and who changed it.",
+      privacy: "Understand what personal data TaskForce stores about you.",
+    },
+    helps: {
+      notifications: "In-app notifications appear in the bell in real time. Email is opt-in and delivered only when email is configured for your instance.",
+      usage: "Unlimited by default. An instance backed by a paid AI API can set a monthly cap per account (AI_MONTHLY_TOKENS_PER_ACCOUNT); the count resets on the first day of each month.",
+      evals: "Replay them on another model to see whether it does as well before you switch.",
+      evalsRules: [
+        "A case is added by hand, from one of your own Cortex answers. Nothing is collected on its own.",
+        "It keeps the question, its date, the notes Cortex read and what its read tools returned.",
+        "A replay never touches your workspace: reads come from the case, and writes are only proposed.",
+        "Grades come from code: the expected or forbidden tool, its arguments, the rule's effect, words in the answer.",
+        "Cases stay in this workspace.",
+      ],
+      integrations: "Cortex reads them directly and asks you before any change. A tool that isn't listed connects by the address of its MCP server.",
+      agents: "Once set up, an agent can be picked right from an issue's assignee menu, just like assigning a person.",
+    },
+    // Settings, Agents: each agent says first whether it can work, then what it does; the set-up opens under it.
+    agentSetup: {
+      ready: "Ready",
+      toSetUp: "To set up",
+      off: "Off",
+      needs: "What it needs",
+      loading: "Loading agents…",
+      claudeCode: "Your own Claude Code, on your machine: works on a branch and opens a pull request.",
+      claudeCodeOff: "Your own Claude Code, on your machine.",
+      claudeCodeOffNeeds: "Not enabled on this instance: an administrator turns it on with DELIVERY_LOCAL_RUNNER_ENABLED=true.",
+      copilot: "GitHub's cloud agent: works in the project's repository and opens a pull request.",
+      copilotDesktop: "GitHub's cloud agent: works in the project's repository and opens a pull request, with your GitHub account.",
+      copilotNeeds: "Needs a Copilot plan with the cloud agent, on the GitHub account connected to the workspace.",
+      copilotDesktopNeeds: "Needs a Copilot plan with the cloud agent.",
+      copilotOff: "GitHub's cloud agent.",
+      copilotOffNeeds: "Not available on this instance: GitHub isn't set up (GITHUB_CLIENT_ID).",
+      other: "Available for delegation.",
+      otherOff: "Not enabled on this instance.",
+      onThisComputer: "On this computer",
+      inTerminal: "Claude Code in your terminal",
+      localRunner: "Local runner",
+      connected: "Connected",
+      notConnected: "Not connected",
+      toReconnect: "To reconnect",
+      setUp: "Set up",
+      notSetUp: "Not set up",
+      oneToken: "1 access token",
+      tokens: "{count} access tokens",
+    },
   },
 
   // The company's rules in layers (R157, session 22): the person writes a rule in words, TaskForce turns it into its own
@@ -1105,14 +1163,17 @@ export const CONSTANTS_EN = {
     // Workspace settings: the workspace's rules, and its sources (ADR-032).
     settingsLabelWorkspace: "Rules and sources",
     title: "Rules",
-    titleWithSources: "Rules and sources",
     // The workspace's sources (ADR-032): web pages the agents read without asking.
     sources: {
       title: "Sources",
-      intro: "The agents read these pages without asking, even after reading something else on the web. An address that ends with / also covers the pages under it; any other address is that page only. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
+      intro: "The agents read these pages without asking, even after reading something else on the web.",
+      // Folded behind "Learn more", with `inTask`.
+      covers: "An address that ends with / also covers the pages under it; any other address is that page only. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
       // What a source covers, judged on its address as kept, as the runner and the verifier judge it (R159 of #570, M1).
       coversUnder: "This page and every page under it",
       coversPage: "This page only",
+      // Next to the field, before the add: what the address will let the agents read.
+      scope: "An address that ends with / also covers every page under it. Any other address covers that page only.",
       limit: "Give only sites you trust: a site that shows what it receives, like a paste site or a page anyone can edit, would let an agent send your data out.",
       // A task an agent wrote through TaskForce, or one imported from another tool, gives no source (ADR-032; R161 of #595, F6).
       inTask: "The web addresses a person writes in a task are also sources, for that task only, exactly as written. A task an agent wrote, or one imported from another tool, gives none.",
@@ -1153,6 +1214,8 @@ export const CONSTANTS_EN = {
       portTooHigh: "A port is a number up to 65535, and this address has {port}: check it, or copy the address from your browser's address bar.",
       noteLabel: "Why it's here (optional)",
       notePlaceholder: "The framework we use",
+      // The fold that holds the form, then its button.
+      addTitle: "Add a source",
       add: "Add the source",
       added: "Source added.",
       remove: "Remove {url} from the sources",
@@ -1170,8 +1233,6 @@ export const CONSTANTS_EN = {
     floor: FLOOR_WORDS,
     floorRecorded: "Every action, by a person or an agent, is judged by these rules and kept in the record.",
     defaultsTitle: "TaskForce's rules",
-    defaultsShow: "Show TaskForce's {count} rules",
-    defaultsHide: "Hide TaskForce's rules",
     workspaceLayer: "This workspace",
     projectLayer: "Project {name}",
     thisProject: "This project",
@@ -1200,15 +1261,13 @@ export const CONSTANTS_EN = {
     details: "Details",
     hideDetails: "Hide details",
     showFormat: "Show the rule format",
-    hideFormat: "Hide the rule format",
     understood: "TaskForce understood:",
     casesTitle: "Its cases",
     casePasses: "Holds",
     caseFails: "Doesn't hold",
     // A case that doesn't hold says what the rule expected of it
     caseExpected: " (expected: {decision})",
-    historyShow: "Show the history",
-    historyHide: "Hide the history",
+    historyTitle: "History",
     historyRow: "Version {version}: {layer}, by {who} on {date}",
     historyRules: "{count} rules",
     historyRule: "1 rule",
@@ -1442,10 +1501,10 @@ export const CONSTANTS_EN = {
     version: "version {version}",
     folders: {
       title: "Choose a folder",
+      start: "All folders",
       myFiles: "My files",
       libraries: "SharePoint libraries",
       empty: "No folders here.",
-      up: "Back",
       useThis: "Use this folder",
       failed: "Couldn't list the folders. Check your Microsoft 365 connection.",
     },
@@ -1598,6 +1657,7 @@ export const CONSTANTS_EN = {
 
   // Integrations catalog (Settings > Integrations): GitHub, Slack and Plane next to the tried MCP presets.
   integrations: {
+    title: "Integrations",
     catalogWeb: "GitHub, Slack and Plane sync natively; any other tool connects through its MCP server.",
     catalogDesktop: "GitHub works with GitHub CLI on this computer and Plane syncs natively; any other tool connects through its MCP server.",
     // Desktop app: GitHub goes through the person's GitHub CLI, Slack can't be connected there yet.
@@ -1610,7 +1670,6 @@ export const CONSTANTS_EN = {
     githubCliPurpose: "Sign in to GitHub so that your agent can clone the repository, push its branch and open its pull request.",
     webAppOnly: "Web app only",
     // The catalog's first sentence (TF-J2-12): one connection per person, the address for a tool not listed
-    catalogIntro: "Connect the tools you use, each with your own account. Cortex reads them directly and asks you before any change. A tool that isn't listed connects by the address of its MCP server.",
     slackDesktopHelp: "Slack can't be connected in the desktop app yet.",
     // The card (R160): "Connect" opens the connection directly; the detail page stays for "Learn more"
     learnMore: "Learn more",
@@ -1670,7 +1729,6 @@ export const CONSTANTS_EN = {
     liveTitle: "Cortex reads {name}",
     liveText: "With your own account, Cortex reads {name} in your conversations. It asks you before any change.",
     liveConnect: "Connect for Cortex",
-    liveBack: "Back to {name}",
     // The card and the toasts name the access that is connected when only Cortex's own access is (R161)
     liveConnected: "Cortex connected",
     liveNeedsReconnecting: "Cortex needs reconnecting",
@@ -2356,7 +2414,7 @@ export const CONSTANTS_EN = {
     fullWidth: "Full width",
     sideBySide: "Beside the conversation",
     closePane: "Close",
-    backToConversation: "Back to the conversation",
+    conversation: "Conversation",
     // The handle between the conversation and the pane.
     resizePane: "Resize the pane",
     resizeHint: "Drag to resize the pane, double-click to give it half the width",
@@ -2367,7 +2425,6 @@ export const CONSTANTS_EN = {
       backlog: "Backlog",
       workflow: "Workflow",
     },
-    backTo: "Back to {screen}",
     openIssue: "Open {key} in the pane",
     issueLoading: "Opening the issue",
     issueMissing: "{key} isn't on this board: it may be archived or deleted.",
@@ -2447,6 +2504,17 @@ export const CONSTANTS_EN = {
     more: "and {count} more files",
     noneYet: "No file changed yet.",
     none: "This mission didn't change any file.",
+    // The line of the result card, before "Apply": what changes is shown before anyone applies it.
+    line: {
+      one: "1 file changed",
+      many: "{count} files changed",
+      list: "Files changed",
+      reading: "Reading which files changed…",
+      failed: "TaskForce couldn't read which files changed.",
+      retry: "Read them again",
+      unknown: "TaskForce has no list of the files this mission changed.",
+      onPullRequest: "Read them on the pull request before you apply.",
+    },
     counts: "{added} added, {removed} removed",
     written: "Written",
     binary: "Not text",
@@ -3552,7 +3620,6 @@ export const CONSTANTS_EN = {
     // Settings > AI keeps the model choice, and opens Progress.
     seeProgress: "See what each model can do in Progress",
     choiceLabel: "Cortex's model",
-    choiceHint: "Cortex answers you with this model. TaskForce proposes one from what it measured here; you choose.",
     instanceChoice: "{model} (this instance's model)",
   },
 
@@ -3566,6 +3633,10 @@ export const CONSTANTS_EN = {
     wantsTo: "wants to",
     willDo: "What it will do",
     whyWeAsk: "Why we ask",
+    // Folds, on the card of a request, the reason, the agent's task and what a refusal does.
+    // Folded: the reason itself is always shown, it is what a person reads to decide.
+    taskAndIfRefused: "Its task, and what happens if you refuse",
+    whatIfRefused: "What happens if you refuse",
     understood: "Its task",
     ifRefused: "If you refuse",
     noRule: "No rule of this workspace covers this action, so it waits for you.",
@@ -3588,6 +3659,8 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // At the top of the card, above everything else: the command stays open under it.
+    requestUnseen: "Careful: this request has characters that don't show on screen, or that pass for Latin letters. They are marked with their code below: {codes}.",
     // A push that a pull request follows (B2): one approval for the push and the pull request as it will be opened.
     delivery: {
       // The card of a push that covers its pull request says both, with the verb of its buttons.
@@ -3759,6 +3832,10 @@ export const CONSTANTS_EN = {
       final: "final",
       canBeUndone: "can be undone",
       inItsWords: "What the agent says it did",
+      // Folds the rest of a long report, under its first paragraph: how much is left is said, an agent often writes what it
+      // couldn't do at the end.
+      readRest: "Read the rest: {count} more paragraphs",
+      readRestOne: "Read the rest: 1 more paragraph",
       discard: "Discard",
       tryAgain: "Try again",
       retryNote: "What should it do differently? Your note goes on the issue, where the agent reads it.",
@@ -3769,6 +3846,7 @@ export const CONSTANTS_EN = {
       applyAnywayReason: "Why apply although the tests failed? Your reason goes on the issue and stays with the result.",
       // TF-J2-7: the reason of a gesture goes into the record of the mission, with the gesture.
       gestureReason: "Why, in one line",
+      addReason: "Add a reason (optional)",
       gestureReasonHint: "Why (optional): it stays in the mission's record",
       onlyDelegator: "Only the person who delegated this task can apply, discard or try again.",
       howItWasDone: "How it was done",

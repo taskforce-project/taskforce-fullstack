@@ -54,10 +54,10 @@ export function IssueDescription({ value, onSave, placeholder }: Readonly<IssueD
           placeholder="Describe the issue in markdown… headings, lists, `- [ ]` checkboxes, code."
         />
         <div className="flex gap-2">
-          <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={save}>
-            <CheckIcon className="size-3" /> Save
+          <Button onClick={save}>
+            <CheckIcon /> Save
           </Button>
-          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={cancel}>
+          <Button variant="ghost" onClick={cancel}>
             Cancel
           </Button>
         </div>
@@ -70,7 +70,7 @@ export function IssueDescription({ value, onSave, placeholder }: Readonly<IssueD
       <button
         type="button"
         onClick={startEditing}
-        className="w-full -mx-3 rounded-md px-3 py-3 text-left text-sm italic text-muted-foreground transition-colors hover:bg-block-soft"
+        className="w-full -mx-3 rounded-md px-3 py-3 text-left text-sm text-muted-foreground transition-colors hover:bg-block-soft"
       >
         {placeholder ?? "No description. Click to add one."}
       </button>

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { hostWritten, mixesAlphabets, unicodeHost } from "../utils/site-name"
 
 import {
-  codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, textCodes, textParts, unseenCodes, webCodes, webParts,
+  codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, requestCodes, textCodes, textParts, unseenCodes, webCodes, webParts,
 } from "./approval-command"
 
 describe("le texte d'une pull request : seul ce qui ne se voit pas se montre par son code", () => {
@@ -111,6 +111,13 @@ describe("commandParts : chaque caractère qui ne se voit pas, montré par son c
       { kind: "unseen", at: 4, code: "U+202E" },
     ])
     expect(commandParts("")).toEqual([])
+  })
+
+  it("requestCodes : ceux de la commande, ou de l'adresse d'une lecture du web", () => {
+    expect(requestCodes({ tool: "Bash", summary: "npm test\u200B" })).toEqual(["U+200B"])
+    expect(requestCodes({ tool: "Bash", summary: "npm test" })).toEqual([])
+    const address = "https://exemple.test/caf\u200B"
+    expect(requestCodes({ tool: "WebFetch", summary: address })).toEqual(webCodes(address))
   })
 
   it("unseenCodes : chaque code une fois, dans l'ordre où il vient", () => {

@@ -501,7 +501,7 @@ describe("la vue dans un volet étroit", () => {
     render(<div id="app-root"><nav><button type="button">Projects</button></nav><WorkflowView slug="acme" projectId={3} /></div>)
     await waitFor(() => expect(card("Write the spec")).toBeInTheDocument())
     fireEvent.click(card("Write the spec"))
-    const back = await screen.findByRole("button", { name: "Back to the workflow" })
+    const back = await screen.findByRole("button", { name: "Back to Workflow" })
     await waitFor(() => expect(back).toHaveFocus())
     expect(document.querySelector("[data-workflow-list]")).toHaveAttribute("inert")
     expect(document.querySelector("[data-objective-header]")).toHaveAttribute("inert")
@@ -526,7 +526,7 @@ describe("la vue dans un volet étroit", () => {
     render(<div id="app-root"><nav><button type="button">Projects</button></nav><WorkflowView slug="acme" projectId={3} /></div>)
     await waitFor(() => expect(card("Write the spec")).toBeInTheDocument())
     fireEvent.click(card("Write the spec"))
-    await waitFor(() => expect(screen.getByRole("button", { name: "Back to the workflow" })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole("button", { name: "Back to Workflow" })).toHaveFocus())
     expect(screen.getByRole("navigation")).toHaveAttribute("inert")
 
     fireEvent.keyDown(document, { key: "Escape" })

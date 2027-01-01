@@ -146,7 +146,6 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
                 name={assignee.displayName ?? assignee.email}
                 avatarUrl={assignee.avatarUrl}
                 className="size-4 shrink-0"
-                fallbackClassName="text-[0.5rem]"
               />
               <span className="truncate">{firstName(assignee)}</span>
             </span>

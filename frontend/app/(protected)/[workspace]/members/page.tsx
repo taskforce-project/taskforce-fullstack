@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Segmented } from "@/components/ui/segmented"
 import { Button } from "@/components/ui/button"
 import { PageContainer } from "@/components/layout/page-shell"
 import { Badge } from "@/components/ui/badge"
@@ -97,11 +98,11 @@ const ROLE_CONFIG: Record<WorkspaceRole, { label: string; badgeClass: string; ic
   },
 }
 
-const ROLE_FILTER_TABS: { key: RoleFilter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "OWNER", label: "Owners" },
-  { key: "ADMIN", label: "Admins" },
-  { key: "MEMBER", label: "Members" },
+const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "OWNER", label: "Owners" },
+  { value: "ADMIN", label: "Admins" },
+  { value: "MEMBER", label: "Members" },
 ]
 
 /** Ordre de tri des rôles (OWNER en tête). */
@@ -232,7 +233,6 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                       name={u.displayName ?? u.email}
                       avatarUrl={u.avatarUrl}
                       className="size-5"
-                      fallbackClassName="text-[0.5rem]"
                     />
                     <span className="max-w-[140px] truncate">{u.displayName ?? u.email}</span>
                     <button type="button" onClick={() => removeUser(u.id)} className="text-muted-foreground hover:text-foreground">
@@ -268,7 +268,6 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                         name={u.displayName ?? u.email}
                         avatarUrl={u.avatarUrl}
                         className="size-6"
-                        fallbackClassName="text-[0.5625rem]"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-sm">{u.displayName ?? u.email}</p>
@@ -537,7 +536,7 @@ export default function MembersPage() {
         const label = m.displayName ?? m.email
         return (
           <span className="flex min-w-0 items-center gap-2">
-            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem] font-semibold" />
+            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" />
             {slug ? (
               <Link href={`/${slug}/members/${m.id}`} className="truncate hover:underline">{label}</Link>
             ) : (
@@ -690,23 +689,7 @@ export default function MembersPage() {
 
       {/* Toolbar */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-0.5 rounded-full bg-block p-0.5">
-          {ROLE_FILTER_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              aria-pressed={roleFilter === tab.key}
-              onClick={() => setRoleFilter(tab.key)}
-              className={cn(
-                "rounded-full px-3 py-1 text-sm font-medium transition-colors",
-                roleFilter === tab.key
-                  ? "bg-card text-foreground shadow-card dark:bg-block-hover"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Role" options={ROLE_FILTERS} value={roleFilter} onChange={setRoleFilter} />
 
         <div className="relative flex-1 max-w-xs">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />

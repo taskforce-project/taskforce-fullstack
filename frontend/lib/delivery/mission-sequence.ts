@@ -1,7 +1,7 @@
 import type { DeliveryRun, DeliveryRunActivity, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { decidersOf, isOrdinary } from "@/lib/delivery/approval-words"
-import { fillText } from "@/lib/delivery/result-card"
+import { fillText, PULL_REQUEST_READ } from "@/lib/delivery/result-card"
 import { withoutAcceptSentence } from "@/lib/delivery/settings-alert"
 import { allOf, type RulesTexts } from "@/lib/rules/rule-words"
 
@@ -540,9 +540,6 @@ function testLine(text: string, t: SequenceTexts): string {
   if (/^Tests stopped/i.test(text)) return t.tests.tookTooLong
   return t.gestures.tests.did
 }
-
-/** Ce que le runner relit de la pull request une fois ouverte : il ne l'écrit que si elle ne porte pas le commit poussé. */
-const PULL_REQUEST_READ = "gh pr view"
 
 /**
  * Une sortie du runner, en mots. Trois fins, à ne pas confondre : elle est partie (« allowed … ») ; les règles ou la

@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { LINK } from "@/lib/utils/link";
 import { cn } from "@/lib/utils";
 
 // Une pastille pour un bouton à texte, un carré arrondi pour un bouton d'icône. L'action principale est en noir plein (en
@@ -27,8 +28,8 @@ const buttonVariants = cva(
           "bg-soft text-secondary-foreground hover:bg-soft-hover",
         ghost:
           "hover:bg-soft hover:text-accent-foreground",
-        // L'encre bleue des liens : 4,5:1 au moins sur la page et sur une carte, ce que le bleu du bouton plein n'a pas en sombre.
-        link: "text-ink-blue underline-offset-4 hover:underline",
+        // Un lien se reconnaît à son trait, dans l'encre du texte : le bleu reste au focus, à la sélection et au logo.
+        link: LINK,
       },
       size: {
         // Densité (20/09) : hauteurs tokenisées (globals.css `--control-height*`) : 28 / 32 / 36 au lieu

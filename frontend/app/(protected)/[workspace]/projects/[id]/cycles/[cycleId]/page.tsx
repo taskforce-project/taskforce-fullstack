@@ -4,8 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import {
-  ArrowLeft,
+import {
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -21,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { UserAvatar } from "@/components/ui/user-avatar"
@@ -49,7 +49,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyCont
 import { useCycleStore } from "@/lib/store/cycle-store"
 import { useIssueStore } from "@/lib/store/issue-store"
 import type { CycleStatus } from "@/lib/api/cycle-service"
-import type { Issue, IssuePriority, IssueStatusCategory } from "@/lib/api/issue-service"
+import type { Issue, IssueStatusCategory } from "@/lib/api/issue-service"
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ function IssueRow({
         className="flex items-center gap-3 flex-1 min-w-0 group/link"
       >
         <span className="text-xs text-muted-foreground font-mono shrink-0 w-16">{issue.identifier}</span>
-        <span className="text-sm text-foreground flex-1 min-w-0 truncate group-hover/link:text-ink-blue transition-colors">{issue.title}</span>
+        <span className="text-sm text-foreground flex-1 min-w-0 truncate underline-offset-4 group-hover/link:underline">{issue.title}</span>
       </Link>
       {issue.assignee ? (
         <UserAvatar
@@ -144,7 +144,6 @@ function IssueRow({
           name={issue.assignee.displayName ?? issue.assignee.email}
           avatarUrl={issue.assignee.avatarUrl}
           className="h-6 w-6 shrink-0"
-          fallbackClassName="text-[0.5625rem]"
         />
       ) : (
         <div className="size-6 rounded-full shrink-0 bg-block" />
@@ -347,11 +346,7 @@ export default function CycleDetailPage() {
           <EmptyDescription>{error ?? "This cycle doesn't exist or has been deleted."}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Link href={`/${workspace}/projects/${projectId}/cycles`}>
-            <Button variant="outline" size="sm" className="gap-2">
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to cycles
-            </Button>
-          </Link>
+          <BackButton place="Cycles" href={`/${workspace}/projects/${projectId}/cycles`} />
         </EmptyContent>
       </Empty>
     )
@@ -378,14 +373,7 @@ export default function CycleDetailPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full">
-      {/* Back nav */}
-      <Link
-        href={`/${workspace}/projects/${projectId}/cycles`}
-        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        All cycles
-      </Link>
+      <BackButton place="Cycles" href={`/${workspace}/projects/${projectId}/cycles`} className="self-start" />
 
       {/* Header */}
       <div className="rounded-lg p-5 bg-card shadow-card">
@@ -394,7 +382,7 @@ export default function CycleDetailPage() {
             {cfg.icon}
             <div>
               {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
-              <h3 className="text-lg font-semibold tracking-tight text-foreground">{cycle.name}</h3>
+              <h3 className="text-title text-foreground">{cycle.name}</h3>
               <div className="flex items-center gap-3 mt-1 flex-wrap">
                 <Badge variant="outline" className={cn("text-xs", cfg.badgeClass)}>
                   {cfg.label}
@@ -487,7 +475,7 @@ export default function CycleDetailPage() {
       {/* Issues */}
       <div className="flex items-center justify-between">
         {/* Sous le nom du cycle (h3). */}
-        <h4 className="text-sm font-semibold tracking-tight text-foreground">Cycle issues</h4>
+        <h4 className="text-section text-foreground">Cycle issues</h4>
         <AddIssuesDialog
           slug={workspace}
           projectId={projectId}
@@ -512,7 +500,7 @@ export default function CycleDetailPage() {
                   <span className="text-xs font-medium text-muted-foreground">
                     {getCategoryLabel(cat)}
                   </span>
-                  <Badge variant="secondary" className="h-4 min-w-4 px-1 text-2xs">{group.length}</Badge>
+                  <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-2xs">{group.length}</Badge>
                 </div>
                 <div className="rounded-lg overflow-hidden bg-card shadow-card">
                   {group.map((issue) => (

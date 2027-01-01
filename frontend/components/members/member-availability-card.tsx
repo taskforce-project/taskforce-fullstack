@@ -135,7 +135,7 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
             <div className="flex flex-col gap-3 rounded-lg p-3 bg-card shadow-card">
               <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Type</label>
+                  <label className="text-sm font-medium text-foreground">Type</label>
                   <Select value={type} onValueChange={(v) => setType(v as LeaveType)}>
                     <SelectTrigger className="h-control"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -146,11 +146,11 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
                   </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="leave-start" className="text-xs font-medium text-muted-foreground">From</label>
+                  <label htmlFor="leave-start" className="text-sm font-medium text-foreground">From</label>
                   <DatePicker id="leave-start" value={startDate} onChange={setStartDate} placeholder="Start" />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="leave-end" className="text-xs font-medium text-muted-foreground">To</label>
+                  <label htmlFor="leave-end" className="text-sm font-medium text-foreground">To</label>
                   <DatePicker id="leave-end" value={endDate} onChange={setEndDate} placeholder="End" />
                 </div>
               </div>
@@ -198,15 +198,10 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
             </ul>
           ) : (
             !adding && (
-              <p className="text-sm text-muted-foreground">
-                No unavailability declared.
-                {canEdit && (
-                  // L'encre bleue des textes, comme « Add some » des compétences.
-                  <button onClick={() => setAdding(true)} className="ml-1 inline-flex items-center gap-1 text-ink-blue hover:underline">
-                    <Plus className="h-3 w-3" /> Add one
-                  </button>
-                )}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">No unavailability declared.</p>
+                {canEdit && <Button variant="secondary" size="sm" onClick={() => setAdding(true)}><Plus /> Add one</Button>}
+              </div>
             )
           )}
         </div>

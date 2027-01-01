@@ -3,6 +3,7 @@
 import { useEffect } from "react"
 import { Activity } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { MissionStepIcon } from "@/components/delivery/mission-steps"
 import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
@@ -68,22 +69,20 @@ export function DelegateAgentControl({
   const pending = running ? (activity?.approvals ?? []).filter((approval) => approval.status === "PENDING") : []
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-block-soft p-2.5 text-xs">
+    <div className="flex flex-col gap-3 rounded-lg bg-block-soft p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="flex min-w-0 items-center gap-2 text-foreground">
+        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
           <RunDot run={run} asks={pending.some((approval) => approval.canDecide)} />
           <span className="min-w-0 break-words">{sequence.status}</span>
         </span>
         {/* Le pouls de la mission mène à sa vue du travail, dans le volet (R95, point 3). */}
-        <PaneLink
-          href={missionPath(workspaceSlug, run.id)}
-          open={() => openMission(run.id)}
-          className="flex shrink-0 items-center gap-1 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        >
-          <Activity className="size-3.5" aria-hidden="true" /> {workView}
-        </PaneLink>
+        <Button asChild variant="outline" size="sm" className="shrink-0">
+          <PaneLink href={missionPath(workspaceSlug, run.id)} open={() => openMission(run.id)}>
+            <Activity aria-hidden="true" /> {workView}
+          </PaneLink>
+        </Button>
       </div>
-      <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span className="flex shrink-0 items-center gap-0.5">
           {sequence.steps.map((step) => (
             <MissionStepIcon key={step.key} state={step.state} label={`${step.name}: ${texts.states[step.state]}`} className="size-3.5" />

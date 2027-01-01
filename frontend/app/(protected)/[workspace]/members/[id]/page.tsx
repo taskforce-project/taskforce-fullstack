@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
-import {
-  ArrowLeft,
+import {
   Crown,
   Shield,
   User,
@@ -17,7 +16,7 @@ import {
   Loader2,
 } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
+import { BackButton } from "@/components/ui/back-button"
 import { Badge } from "@/components/ui/badge"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Separator } from "@/components/ui/separator"
@@ -145,15 +144,7 @@ export default function MemberProfilePage() {
   return (
     <div className="flex flex-col gap-8 max-w-3xl mx-auto w-full">
 
-      {/* Back nav */}
-      <div>
-        <Button variant="ghost" size="sm" className="gap-2 -ml-2 text-muted-foreground hover:text-foreground" asChild>
-          <Link href={`/${slug}/members`}>
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {CONSTANTS_EN.members.backToAll}
-          </Link>
-        </Button>
-      </div>
+      <BackButton place={CONSTANTS_EN.members.all} href={`/${slug}/members`} className="self-start" />
 
       {/* Profile card */}
       <div className="rounded-lg overflow-hidden bg-card shadow-card">
@@ -173,7 +164,7 @@ export default function MemberProfilePage() {
             <div className="mb-1">
               <div className="flex items-center gap-2">
                 {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
-                <h3 className="text-xl font-semibold tracking-tight text-foreground">
+                <h3 className="text-title text-foreground">
                   {member.displayName ?? member.email}
                 </h3>
                 {isYou && <Badge variant="secondary" className="text-xs">You</Badge>}
@@ -228,7 +219,7 @@ export default function MemberProfilePage() {
 
       {/* Recent issues */}
       <section>
-        <h4 className="text-sm font-semibold tracking-tight text-foreground mb-3">Recent issues</h4>
+        <h4 className="mb-3 text-section text-foreground">Recent issues</h4>
         <IssueList issues={recentIssues} loading={issuesLoading} slug={slug} />
       </section>
     </div>

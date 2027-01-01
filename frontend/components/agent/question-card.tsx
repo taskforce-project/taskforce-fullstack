@@ -147,7 +147,7 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
             {question.header}
           </span>
         )}
-        <p id={`${id}-text`} className="text-ui font-medium leading-snug text-foreground">{question.text}</p>
+        <p id={`${id}-text`} className="text-sm font-medium leading-snug text-foreground">{question.text}</p>
         {question.multiple && <p id={`${id}-hint`} className="text-muted-foreground">{t.questionSeveral}</p>}
       </div>
       {question.choices.length === 0 ? (

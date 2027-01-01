@@ -95,7 +95,7 @@ function InvitationLanding() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
         <MailX className="size-10 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">Invalid invitation</h1>
+        <h1 className="text-title">Invalid invitation</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
           This invitation link is invalid, has expired, or has already been used.
         </p>
@@ -111,7 +111,7 @@ function InvitationLanding() {
         <div className="flex size-12 items-center justify-center rounded-full bg-tint-yellow">
           <UserX className="size-6 text-ink-yellow" />
         </div>
-        <h1 className="text-lg font-semibold">This isn&apos;t the right account</h1>
+        <h1 className="text-title">This isn&apos;t the right account</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
           This invitation to <strong>{preview.workspaceName}</strong> is intended for{" "}
           <strong>{preview.email}</strong>, but you are signed in as{" "}
@@ -131,7 +131,7 @@ function InvitationLanding() {
       <div className="flex size-12 items-center justify-center rounded-full bg-soft">
         <Check className="size-6 text-primary" />
       </div>
-      <h1 className="text-lg font-semibold">Join {preview.workspaceName}</h1>
+      <h1 className="text-title">Join {preview.workspaceName}</h1>
       <p className="max-w-sm text-sm text-muted-foreground">
         You have been invited to join the <strong>{preview.workspaceName}</strong> workspace.
       </p>

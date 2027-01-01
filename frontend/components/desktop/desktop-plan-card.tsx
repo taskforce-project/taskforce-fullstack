@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 
 import { Check, Copy, Loader2 } from "lucide-react"
 
+import { cn } from "@/lib/utils"
+import { LINK } from "@/lib/utils/link"
 import { DesktopUpgradeDialog } from "@/components/desktop/desktop-upgrade-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -136,12 +138,13 @@ export function DesktopPlanCard() {
     const reading = retry === "reading"
     const line = reading ? t.tryingAgain : retry === "failed" ? t.stillUnreadable : t.unreadable
     return (
-      <p className="text-sm text-muted-foreground">
-        <span role="status">{line}</span>{" "}
+      <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <span role="status">{line}</span>
         <Button
           ref={retryButton}
-          variant="link"
-          className="h-auto p-0 align-baseline text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+          variant="secondary"
+          size="sm"
+          className="aria-disabled:cursor-default aria-disabled:opacity-50"
           aria-disabled={reading || undefined}
           onClick={() => void tryAgain()}
         >
@@ -182,12 +185,13 @@ export function DesktopPlanCard() {
         {ownerManages && <p className="text-sm text-muted-foreground">{ownerManages}</p>}
       </div>
       {(signedIn || check === "ended") && (
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           {signedIn && (
             <Button
               ref={checkButton}
-              variant="link"
-              className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+              variant="secondary"
+              size="sm"
+              className="aria-disabled:cursor-default aria-disabled:opacity-50"
               aria-disabled={check === "checking" || undefined}
               onClick={() => void checkNow()}
             >
@@ -205,8 +209,9 @@ export function DesktopPlanCard() {
           {check === "ended" && (
             <Button
               ref={signInAgainButton}
-              variant="link"
-              className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+              variant="secondary"
+              size="sm"
+              className="aria-disabled:cursor-default aria-disabled:opacity-50"
               aria-disabled={signingIn || undefined}
               onClick={() => {
                 if (!signingIn) void signIn(false)
@@ -281,7 +286,7 @@ function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
       {!trialRunning && <p>{t.teamComing}</p>}
       <p>
         {before}
-        <a ref={address} href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+        <a ref={address} href={teamContactHref()} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>
         {after}
         <Button
           type="button"

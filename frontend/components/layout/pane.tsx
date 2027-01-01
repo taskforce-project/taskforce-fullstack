@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react"
 import { useParams, usePathname } from "next/navigation"
-import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react"
+import { Maximize2, Minimize2, X } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { IssuePane } from "@/components/layout/issue-pane"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -96,19 +97,11 @@ export function Pane({ route, full, wide, width, issue, children, composer }: Re
           aria-hidden={covered || undefined}
           inert={covered}
         >
-          {/* Sur un écran étroit, le volet couvre la conversation : la flèche y ramène. */}
+          {/* Sur un écran étroit, le volet couvre la conversation : le retour y ramène. */}
           {!wide && (
-            <button
-              type="button"
-              onClick={closePane}
-              aria-label={t.backToConversation}
-              title={t.backToConversation}
-              className={ICON_BUTTON}
-            >
-              <ArrowLeft className="size-4" />
-            </button>
+            <BackButton place={t.conversation} onClick={closePane} />
           )}
-          <h2 className="min-w-0 flex-1 truncate px-1 text-ui font-medium text-foreground">{title}</h2>
+          <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-foreground">{title}</h2>
           {!covered && actions}
         </div>
         <div

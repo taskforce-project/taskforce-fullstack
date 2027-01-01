@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
-import { ArrowLeft, ExternalLink, Sparkles, X } from "lucide-react"
+import { ExternalLink, Sparkles, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { LINK } from "@/lib/utils/link"
+import { BackButton } from "@/components/ui/back-button"
 import { MissionSteps } from "@/components/delivery/mission-steps"
 import { PaneLink } from "@/components/layout/pane-link"
 import { DecisionPanel } from "@/components/workflow/decision-panel"
@@ -45,7 +47,7 @@ function Row({ label, children }: Readonly<{ label: string; children: ReactNode 
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-2xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words text-ui text-foreground">{children}</dd>
+      <dd className="min-w-0 break-words text-sm text-foreground">{children}</dd>
     </div>
   )
 }
@@ -158,21 +160,10 @@ export function Inspector({
         />
       )}
       {/* L'en-tête : le titre, le menu du nœud et la croix ; dessous, la marque et le mot de l'état, la clé, et « Ask about
-          this step ». Deux lignes : rien ne se coupe à 360 px. */}
+          this step ». Quand il couvre la vue, le retour est au-dessus. Deux lignes : rien ne se coupe à 360 px. */}
       <header className="flex shrink-0 flex-col gap-1 border-b border-border px-3 py-2">
+        {mode !== "side" && <BackButton buttonRef={backRef} place={t.inspector.workflow} onClick={onClose} className="mb-1 self-start" />}
         <div className="flex items-start gap-1">
-          {mode !== "side" && (
-            <button
-              ref={backRef}
-              type="button"
-              onClick={onClose}
-              aria-label={t.inspector.back}
-              title={t.inspector.back}
-              className="flex size-7 shrink-0 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-            </button>
-          )}
           <h3 className="line-clamp-2 min-w-0 flex-1 px-1 pt-1 text-sm font-[550] text-foreground" title={node.issue.title}>{node.issue.title}</h3>
           <NodeMenu
             node={node}
@@ -253,7 +244,7 @@ function LinkList({ items, model, onSelect, more }: Readonly<{
             <button
               type="button"
               onClick={() => onSelect(issueKey(item.id))}
-              className="flex h-9 w-full items-center gap-2 px-1 text-left text-ui hover:bg-muted"
+              className="flex h-9 w-full items-center gap-2 px-1 text-left text-sm hover:bg-muted"
             >
               {other && <StateMark state={other.state} word={t.state[other.state]} still={markStill(other.reason)} />}
               <span className="shrink-0 font-mono text-xs text-subtle">{item.identifier}</span>
@@ -308,7 +299,7 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-ui text-foreground">{what}</p>
+      <p className="text-sm text-foreground">{what}</p>
 
       {node.reason.kind === "approval" && run && (
         <DecisionPanel slug={slug} projectId={projectId} run={run} approval={node.reason.approval} now={now}
@@ -316,13 +307,13 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
       )}
       {node.reason.kind === "review" && (
         <div className="flex items-center justify-between gap-2 p-3 bg-card shadow-card rounded-lg">
-          <p className="text-ui text-foreground">{t.now.review}</p>
+          <p className="text-sm text-foreground">{t.now.review}</p>
           <Button size="sm" onClick={() => onOpen(node)}>{t.action.review}</Button>
         </div>
       )}
       {node.reason.kind === "failed" && (
         <div className="flex flex-col gap-2 rounded-lg bg-tint-red p-3">
-          <p className="text-ui text-foreground">{node.reason.cause ?? t.now.failedNoCause}</p>
+          <p className="text-sm text-foreground">{node.reason.cause ?? t.now.failedNoCause}</p>
           {can.retry && (
             <Button size="sm" className="w-fit self-end" onClick={() => void gestures.retry(node)}>{t.gesture.retry}</Button>
           )}
@@ -366,10 +357,8 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
       {can.handable && ready.length === 0 && <p className="text-xs text-muted-foreground">{t.gesture.noAgentReady}</p>}
 
       <div className="flex flex-wrap items-center gap-3 text-xs">
-        <button type="button" onClick={() => onOpen(node)} className="text-ink-blue underline-offset-2 hover:underline">{i.openIssue}</button>
-        <button type="button" onClick={() => setRaw((was) => !was)} aria-expanded={raw} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-          {raw ? i.hideRaw : i.showRaw}
-        </button>
+        <Button variant="secondary" size="sm" onClick={() => onOpen(node)}>{i.openIssue}</Button>
+        <Button variant="ghost" size="sm" onClick={() => setRaw((was) => !was)} aria-expanded={raw}>{raw ? i.hideRaw : i.showRaw}</Button>
       </div>
       {raw && (
         <pre tabIndex={0} className="max-h-64 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
@@ -411,7 +400,7 @@ function Activity({ slug, projectId, node, me }: Readonly<{
     const sequence = missionSequence(run, runActivity, sequenceTexts, isMine(run, me), rulesTexts)
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-ui text-foreground">{sequence.status}</p>
+        <p className="text-sm text-foreground">{sequence.status}</p>
         <MissionSteps steps={sequence.steps} showCommands={showCommands}
           waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther} />
         <label className="flex w-fit items-center gap-2 text-xs text-muted-foreground">
@@ -540,7 +529,7 @@ function Evidence({ slug, node, onOpenMission, now }: Readonly<{
       </Row>
       {pr && (
         <Row label={t.pullRequest}>
-          <a href={pr} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink-blue underline-offset-2 hover:underline">
+          <a href={pr} target="_blank" rel="noopener noreferrer" className={cn("inline-flex items-center gap-1", LINK)}>
             {pullRequestLabel(pr, t.pullRequestNumber)}
             <ExternalLink className="size-3" aria-hidden="true" />
           </a>

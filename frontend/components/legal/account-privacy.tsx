@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { ACCOUNT_HOME } from "@/lib/account-only"
 import { analyticsConfigured } from "@/lib/analytics/consent"
 import { CONSTANTS_EN } from "@/lib/constants_en"
@@ -43,7 +43,7 @@ function Terms({ items }: Readonly<{ items: readonly Readonly<{ term: string; te
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <section className="space-y-2">
-      <h2 className="mb-3 text-lg font-semibold text-foreground">{title}</h2>
+      <h2 className="mb-3 text-section text-foreground">{title}</h2>
       {children}
     </section>
   )
@@ -61,15 +61,9 @@ export function AccountPrivacy() {
   return (
     <main className="min-h-screen bg-background">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <Link
-          href="/"
-          className="mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {t.back}
-        </Link>
+        <BackButton place="TaskForce" href="/" className="mb-8" />
 
-        <h1 className="mb-2 text-3xl font-bold text-foreground">{t.title}</h1>
+        <h1 className="mb-2 text-title text-foreground">{t.title}</h1>
         <p className="mb-10 text-sm text-muted-foreground">{t.updated}</p>
 
         <div className="space-y-8 text-sm leading-relaxed text-muted-foreground">

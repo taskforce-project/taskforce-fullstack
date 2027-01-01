@@ -163,7 +163,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
         <div className="flex flex-col gap-4 py-2">
           {/* Name */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="cycle-name" className="text-xs font-medium text-muted-foreground">
+            <label htmlFor="cycle-name" className="text-sm font-medium text-foreground">
               Name
             </label>
             <Input
@@ -177,7 +177,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
 
           {/* Description */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="cycle-description" className="text-xs font-medium text-muted-foreground">
+            <label htmlFor="cycle-description" className="text-sm font-medium text-foreground">
               Description <span className="font-normal">(optional)</span>
             </label>
             <textarea
@@ -193,7 +193,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
           {/* Project - masqué quand le dialogue est verrouillé sur un projet (page cycles d'un projet). */}
           {projectId == null && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Project</span>
+              <span className="text-sm font-medium text-foreground">Project</span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="justify-between w-full font-normal">
@@ -226,7 +226,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
           {/* Dates, l'une sous l'autre : une colonne (R133). */}
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Start date</span>
+              <span className="text-sm font-medium text-foreground">Start date</span>
               <Popover open={startOpen} onOpenChange={setStartOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -250,7 +250,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">End date</span>
+              <span className="text-sm font-medium text-foreground">End date</span>
               <Popover open={endOpen} onOpenChange={setEndOpen}>
                 <PopoverTrigger asChild>
                   <Button

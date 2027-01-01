@@ -47,7 +47,7 @@ export function MissionFiles({ run, events, documentsOnly = false }: Readonly<{
 
   return (
     <section aria-label={t.files} className="flex flex-col gap-1.5">
-      <h3 className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+      <h3 className="flex items-baseline gap-2 text-section text-foreground [&>span]:text-sm [&>span]:font-normal">
         {t.files}
         <span className="tabular-nums">{files.length + documents.reduce((sum, [, count]) => sum + count, 0)}</span>
       </h3>

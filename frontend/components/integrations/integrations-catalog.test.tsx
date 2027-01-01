@@ -126,7 +126,7 @@ describe("IntegrationsCatalog (revue des écrans de J2, R160)", () => {
     // « Set it up » disparaît : le focus va au premier champ du formulaire, pas au dialogue (R161).
     await waitFor(() => expect(within(dialog()).getByLabelText(c.clientId)).toHaveFocus())
     expect(within(dialog()).queryByText(c.waitingForAdmin)).toBeNull()
-    fireEvent.click(within(dialog()).getByRole("button", { name: c.liveBack.replace("{name}", "Slack") }))
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Back to Slack" }))
     expect(within(dialog()).getByText(c.liveTitle.replace("{name}", "Slack"))).toBeInTheDocument()
   })
 
@@ -209,7 +209,7 @@ describe("IntegrationsCatalog (revue des écrans de J2, R160)", () => {
     expect(screen.getByText(c.shared)).toBeInTheDocument()
     // « Manage » ouvre l'accès branché : Cortex, avec le retour vers Slack.
     fireEvent.click(screen.getByRole("button", { name: t.manage }))
-    expect(within(dialog()).getByRole("button", { name: c.liveBack.replace("{name}", "Slack") })).toBeInTheDocument()
+    expect(within(dialog()).getByRole("button", { name: "Back to Slack" })).toBeInTheDocument()
   })
 
   it("a member is offered only what they can do: their own access, and who connects the built-in one (R161)", async () => {
@@ -219,7 +219,7 @@ describe("IntegrationsCatalog (revue des écrans de J2, R160)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: c.connect }))
     // Le dialogue s'ouvre sur son propre accès ; la native dit qui la connecte, sans bouton.
-    fireEvent.click(within(dialog()).getByRole("button", { name: c.liveBack.replace("{name}", "Slack") }))
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Back to Slack" }))
     expect(within(dialog()).getByText(c.nativeManagersOnly.replace("{name}", "Slack"))).toBeInTheDocument()
     expect(within(dialog()).queryByRole("button", { name: c.connect })).toBeNull()
     expect(within(dialog()).getByRole("button", { name: c.liveConnect })).toBeInTheDocument()

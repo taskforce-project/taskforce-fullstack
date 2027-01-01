@@ -1,5 +1,5 @@
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
+
+import { BackButton } from "@/components/ui/back-button"
 
 /** Instance auto-hébergée (build `NEXT_PUBLIC_SELF_HOSTED=true`, posé par le docker-compose.yml de la racine). */
 export function isSelfHosted(): boolean {
@@ -17,15 +17,9 @@ export function SelfHostedLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }
   return (
     <main className="min-h-screen bg-background">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <Link
-          href="/"
-          className="mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Link>
+        <BackButton place="TaskForce" href="/" className="mb-8" />
 
-        <h1 className="mb-8 text-3xl font-bold text-foreground">
+        <h1 className="mb-8 text-title text-foreground">
           {kind === "legal" ? "Legal notices" : "Privacy"}
         </h1>
 

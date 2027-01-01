@@ -1,5 +1,7 @@
 "use client"
 
+import { LINK } from "@/lib/utils/link"
+import { cn } from "@/lib/utils"
 import { NodeInChat } from "@/components/agent/node-in-chat"
 import { PaneLink } from "@/components/layout/pane-link"
 import { DelegateAgentControl } from "@/components/sheets/delegate-agent-control"
@@ -27,13 +29,13 @@ export function MissionInChat({ slug, target }: Readonly<{ slug: string; target:
   return (
     <div className="my-2 flex flex-col gap-1.5" role="group" aria-label={label}>
       {runId === null ? (
-        <p className="text-2xs font-medium text-muted-foreground">{label}</p>
+        <p className="text-sm font-semibold text-foreground">{label}</p>
       ) : (
         <PaneLink
           href={missionPath(slug, runId)}
           open={() => openMission(runId)}
           title={workView}
-          className="w-fit text-2xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          className={cn("w-fit text-sm font-semibold", LINK)}
         >
           {label}
         </PaneLink>

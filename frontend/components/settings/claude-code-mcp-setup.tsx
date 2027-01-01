@@ -1,9 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { KeyRound, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { usePreferencesStore } from "@/lib/store/preferences-store"
+import { fillText } from "@/lib/delivery/result-card"
+import { Fold } from "@/components/ui/fold"
 import { CopyableCode } from "@/components/settings/copyable-code"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -44,6 +47,7 @@ function shortDate(value: string | null): string {
 }
 
 export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
+  const t = usePreferencesStore((s) => s.t.settings.agentSetup)
   const tokens = useAccessTokenStore((s) => s.tokens)
   const fetchTokens = useAccessTokenStore((s) => s.fetchTokens)
   const createToken = useAccessTokenStore((s) => s.createToken)
@@ -56,6 +60,10 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
   const [created, setCreated] = useState<CreatedAccessToken | null>(null)
 
   useEffect(() => { fetchTokens() }, [fetchTokens])
+
+  const count = tokens && tokens.length > 0
+    ? tokens.length === 1 ? t.oneToken : fillText(t.tokens, { count: String(tokens.length) })
+    : undefined
 
   async function onCreate() {
     const days = EXPIRY_OPTIONS.find((o) => o.value === expiry)?.days ?? null
@@ -78,32 +86,29 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md p-2 bg-block-soft">
-      <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-        <KeyRound className="size-3.5 text-muted-foreground" /> Claude Code in your terminal
-      </span>
-      <p className="text-2xs text-muted-foreground">
+    <Fold variant="row" title={t.inTerminal} aside={count} contentClassName="flex flex-col gap-3">
+      <p className="text-sm text-muted-foreground">
         Work on your issues from your own Claude Code: it connects to the MCP server of this workspace with a personal
         access token. The token acts as you, and only on the MCP server.
       </p>
 
       {tokens && tokens.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border/50 rounded-sm bg-block-soft">
+        <ul className="flex flex-col divide-y divide-border/50 rounded-md bg-block-soft">
           {tokens.map((token) => (
-            <li key={token.id} className="flex items-center gap-2 px-2 py-1.5">
+            <li key={token.id} className="flex items-center gap-2 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 text-2xs font-medium text-foreground">
+                <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                   {token.name}
-                  <code className="rounded-sm bg-muted px-1 text-2xs font-normal">{token.hint}...</code>
+                  <code className="rounded-sm bg-muted px-1 text-xs font-normal">{token.hint}...</code>
                   {token.expired && <Badge variant="secondary" className="text-xs">Expired</Badge>}
                 </p>
-                <p className="text-2xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Created {shortDate(token.createdAt)}
                   {token.lastUsedAt ? ` · last used ${shortDate(token.lastUsedAt)}` : " · never used"}
                   {token.expiresAt ? ` · ${token.expired ? "expired" : "expires"} ${shortDate(token.expiresAt)}` : " · no expiration"}
                 </p>
               </div>
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-2xs text-destructive" onClick={() => onRevoke(token)}>
+              <Button variant="ghost" size="sm" className="text-destructive" onClick={() => onRevoke(token)}>
                 Revoke
               </Button>
             </li>
@@ -113,48 +118,48 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
 
       {!creating && !created && (
         <div>
-          <Button size="sm" className="h-7 text-xs" onClick={() => setCreating(true)}>Create an access token</Button>
+          <Button size="sm" onClick={() => setCreating(true)}>Create an access token</Button>
         </div>
       )}
 
       {creating && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-40 flex-1 flex-col gap-1 text-2xs text-muted-foreground">
+          <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted-foreground">
             Name
-            <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className="h-7 text-xs" />
+            <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-2xs text-muted-foreground">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Expires
             <Select value={expiry} onValueChange={setExpiry}>
-              <SelectTrigger className="h-7 w-36 text-xs" aria-label="Expiration"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-36" aria-label="Expiration"><SelectValue /></SelectTrigger>
               <SelectContent position="popper">
-                {EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>)}
+                {EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </label>
-          <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={onCreate}>
+          <Button disabled={busy} onClick={onCreate}>
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : "Create"}
           </Button>
-          <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => setCreating(false)}>
+          <Button variant="ghost" disabled={busy} onClick={() => setCreating(false)}>
             Cancel
           </Button>
         </div>
       )}
 
       {created && (
-        <div className="flex flex-col gap-2">
-          <p className="text-2xs font-medium text-ink-yellow">Copy it now: the token is shown only once.</p>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-ink-yellow">Copy it now: the token is shown only once.</p>
           <CopyableCode label="1. Add the TaskForce MCP server to Claude Code" text={claudeMcpAddCommand(slug, created.value)} />
           <CopyableCode label="2. Then ask Claude Code, for example" text="List my TaskForce issues and pick one to work on." />
-          <p className="text-2xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Other MCP clients connect the same way: the server is {mcpServerUrl(slug)}, with the header
             Authorization: Bearer and your token. Revoke the token here when you no longer use it.
           </p>
           <div>
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setCreated(null)}>Done</Button>
+            <Button variant="outline" size="sm" onClick={() => setCreated(null)}>Done</Button>
           </div>
         </div>
       )}
-    </div>
+    </Fold>
   )
 }

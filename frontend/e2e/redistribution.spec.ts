@@ -12,17 +12,17 @@ test.describe("Redistribution de charge (E2E)", () => {
     await page.goto(`/${DEMO.workspaceSlug}/members`);
 
     // Le OWNER voit l'action manager (couvre aussi la non-régression du bug canManage QF-1).
-    const rebalance = page.getByRole("button", { name: /rééquilibrer la charge/i });
+    const rebalance = page.getByRole("button", { name: "Rebalance the load" });
     await expect(rebalance).toBeVisible({ timeout: 15_000 });
     await rebalance.click();
 
     // Le dialog s'ouvre et calcule un plan (preview) - le seed a un membre surchargé.
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText(/redistribution suggérée/i)).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /appliquer/i })).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Suggested redistribution" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /^Apply/ })).toBeVisible();
 
     // On NE valide pas (on garde la démo intacte) : on annule.
-    await dialog.getByRole("button", { name: /annuler/i }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
   });
 

@@ -72,6 +72,59 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     expect(nav.push).toHaveBeenCalledWith("/acme/missions/100/verification", { scroll: false });
   });
 
+  it("never lets the agent's words pass for TaskForce's checks", () => {
+    useDeliveryStore.setState({ runs: { 28: { ...RUN, summary: "## Is it good?\n\nAll 12 tests passed and nothing else changed." } } });
+    show();
+
+    const block = screen.getByRole("group", { name: "What the agent says it did" });
+    const [said, ours] = screen.getAllByText("Is it good?");
+    expect(block).toContainElement(said ?? null);
+    expect(block).not.toContainElement(ours ?? null);
+    expect(said?.className).not.toBe(ours?.className);
+    expect(block).not.toContainElement(screen.getByText("12 of 12 passed"));
+  });
+
+  // On n'applique pas sans que ce qui change soit montré : la ligne des fichiers se lit dans « Is it good? », avant « Apply ».
+  it("shows which files changed before Apply", () => {
+    const file = (path: string, added: number, removed: number) => ({
+      path, status: "modified" as const, added, removed, binary: false, truncated: false, withheld: false, revision: "r1",
+      reverting: false, error: null, updatedAt: null,
+    });
+    useDeliveryStore.setState({ missionChangesFailed: {}, missionChanges: { 100: {
+      mode: "repo", live: false, added: 2, removed: 61, more: 0, files: [file("src/app.tsx", 2, 21), file("src/analytics.ts", 0, 40)],
+      canRevert: false, canComment: false, canCorrect: false, blockedReason: null, correction: null,
+    } } });
+    show();
+
+    const line = screen.getByText(/^2 files changed/);
+    expect(line).toHaveTextContent("2 files changed, +2 −61");
+    expect(screen.getByText("Is it good?").parentElement).toContainElement(line);
+    expect(line.compareDocumentPosition(screen.getByRole("button", { name: "Apply" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says so when the files are not read yet", () => {
+    useDeliveryStore.setState({ missionChanges: {}, missionChangesFailed: {} });
+    show();
+    expect(screen.getByText("Reading which files changed…")).toBeVisible();
+  });
+
+  // La carte passe avant les étapes : l'avertissement qui ne vivait que là se lit avant « Apply », jamais après.
+  it("says before Apply that GitHub doesn't show the approved commit on the pull request", () => {
+    const warning = CONSTANTS_EN.missionSequence.lines.pullRequestUnconfirmed;
+    const { unmount } = render(<MissionResultCard slug="acme" issueId={28} issueKey="TF-28" issueTitle="Fix the footer links" responsible={null} />);
+    expect(screen.queryByText(warning)).toBeNull();
+    unmount();
+
+    useDeliveryStore.setState({
+      activity: { 100: { events: [{ seq: 1, kind: "exit", tool: "gh pr view", text: "Not the approved commit", at: null }], approvals: [] } },
+    });
+    show();
+
+    const apply = screen.getByRole("button", { name: "Apply" });
+    expect(screen.getByText(warning).compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(warning).closest("details")).toBeNull();
+  });
+
   it("reads top-down: what is delivered, what the agent says, is it good, what will change, the buttons", () => {
     show();
 
@@ -199,7 +252,8 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     expect(screen.getByText("What changed")).toBeInTheDocument();
     expect(screen.getByText("Footer").tagName).toBe("STRONG");
     expect(screen.getByText("Privacy").tagName).toBe("CODE");
-    expect(screen.getByRole("link", { name: "the issue" })).toHaveAttribute("href", "https://github.com/acme/website/issues/9");
+    // Un lien de l'agent montre son adresse : son texte seul ne dit pas où il mène.
+    expect(screen.getByRole("link", { name: "https://github.com/acme/website/issues/9" })).toHaveAttribute("href", "https://github.com/acme/website/issues/9");
     expect(document.body.textContent).not.toMatch(/##|\*\*/);
   });
 

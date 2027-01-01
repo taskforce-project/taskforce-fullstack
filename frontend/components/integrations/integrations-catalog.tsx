@@ -1,9 +1,14 @@
 "use client"
 
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { Info, Loader2, ExternalLink, Check, Plug, Search, ChevronLeft, ChevronRight, Globe, BookOpen, Server, Wrench, AlertTriangle, Terminal, Plus, RotateCw } from "lucide-react"
+import { Info, Loader2, ExternalLink, Check, Plug, Search, ChevronRight, Globe, BookOpen, Server, Wrench, AlertTriangle, Terminal, RotateCw, Plus } from "lucide-react"
 import { toast } from "sonner"
 
+import { cn } from "@/lib/utils"
+import { LINK } from "@/lib/utils/link"
+import { ChoiceChip } from "@/components/ui/choice-chip"
+import { Segmented } from "@/components/ui/segmented"
+import { BackButton } from "@/components/ui/back-button"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -14,7 +19,6 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { BrandLogo } from "@/components/ui/brand-logo"
 import { DesktopGitHubConnect } from "@/components/desktop/desktop-github-connect"
-import { cn } from "@/lib/utils"
 import { IS_DESKTOP, type DesktopToolsStatus } from "@/lib/desktop"
 import { fillText } from "@/lib/delivery/result-card"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
@@ -48,32 +52,6 @@ const NEW_CUSTOM_SERVER: ConnectorView = {
 }
 
 /** Puce de filtre par catégorie (façon marketplace). */
-/**
- * Le nombre d'une pastille : la couleur atténuée du thème, sans opacité par-dessus, pour tenir 4,5:1 dans les deux
- * thèmes, sur une pastille choisie comme sur les autres (R161).
- */
-function PillCount({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <span className="font-normal tabular-nums text-muted-foreground">{children}</span>
-}
-
-function CatPill({ active, onClick, children }: Readonly<{ active: boolean; onClick: () => void; children: React.ReactNode }>) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-soft px-3 py-1 text-xs font-medium transition-colors",
-        active
-          ? "text-foreground ring-1 ring-inset ring-primary"
-          : "text-muted-foreground hover:bg-soft-hover hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
 /** GitHub sur cet ordinateur, tel que la coque le lit avec le GitHub CLI (`gh auth token`, `gh api user`). */
 type DesktopGitHub = DesktopToolsStatus["github"]
 
@@ -394,52 +372,42 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
           />
         ) : (
         <>
-        <p className="text-xs text-muted-foreground">{t.catalogIntro}</p>
-
-        {/* Filtre par statut de connexion, et l'ajout d'un serveur MCP hors catalogue. */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1.5">
-            <CatPill active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
-              All <PillCount>{catalog.total}</PillCount>
-            </CatPill>
-            <CatPill active={statusFilter === "connected"} onClick={() => setStatusFilter("connected")}>
-              Connected <PillCount>{catalog.connected}</PillCount>
-            </CatPill>
-            <CatPill active={statusFilter === "disconnected"} onClick={() => setStatusFilter("disconnected")}>
-              Not connected <PillCount>{Math.max(0, catalog.total - catalog.connected)}</PillCount>
-            </CatPill>
+        {/* Chercher, filtrer, ou ajouter un serveur MCP hors catalogue : une seule ligne. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search integrations…" className="pl-9" />
           </div>
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setDialog({ key: NEW_CUSTOM_MCP_KEY, live: false })}>
-            <Plus className="size-3.5" /> Connect an MCP server
-          </Button>
-        </div>
-
-        {/* Recherche */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search integrations…"
-            className="h-control-lg pl-9"
+          <Segmented
+            label="Show"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: "all", label: "All", count: catalog.total },
+              { value: "connected", label: "Connected", count: catalog.connected },
+              { value: "disconnected", label: "Not connected", count: Math.max(0, catalog.total - catalog.connected) },
+            ]}
           />
         </div>
 
         {/* Filtres par catégorie : treize catégories, sur plusieurs lignes plutôt qu'un défilement caché. Une recherche
             dans tout le catalogue les efface : à 375 px, ses résultats tiennent dans le premier écran (R161). Une
             catégorie choisie les garde, pour qu'on voie ce qui filtre. */}
-        {(!query.trim() || activeCat !== "all") && (
-          <div className="flex flex-wrap gap-1.5">
-            <CatPill active={activeCat === "all"} onClick={() => setActiveCat("all")}>
-              All <PillCount>{catalog.total}</PillCount>
-            </CatPill>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          {(!query.trim() || activeCat !== "all") && (
+          <div className="flex min-w-0 flex-1 basis-72 flex-wrap gap-1.5">
+            <ChoiceChip pressed={activeCat === "all"} count={catalog.total} onClick={() => setActiveCat("all")}>All</ChoiceChip>
             {catalog.categories.map((g) => (
-              <CatPill key={g.category} active={activeCat === g.category} onClick={() => setActiveCat(g.category)}>
-                {g.label} <PillCount>{g.tools.length}</PillCount>
-              </CatPill>
+              <ChoiceChip key={g.category} pressed={activeCat === g.category} count={g.tools.length} onClick={() => setActiveCat(g.category)}>
+                {g.label}
+              </ChoiceChip>
             ))}
           </div>
-        )}
+          )}
+          <Button size="sm" variant="outline" onClick={() => setDialog({ key: NEW_CUSTOM_MCP_KEY, live: false })}>
+            <Plus /> Connect an MCP server
+          </Button>
+        </div>
 
         {/* Grille */}
         {groups.length === 0 ? (
@@ -453,7 +421,7 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
             const folded = folds(filters, group.tools.length)
             return (
               <section key={group.category} className="@container flex flex-col gap-3">
-                <h4 className="text-xs font-semibold text-muted-foreground">{group.label}</h4>
+                <h4 className="text-section text-foreground">{group.label}</h4>
                 <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2 @min-[860px]:grid-cols-3">
                   {(folded ? group.tools.slice(0, FOLDED_COUNT) : group.tools).map((tool) => (
                     <ConnectorCard key={tool.key} tool={tool} manager={manager} onOpenDetail={() => setDetailKey(tool.key)}
@@ -544,7 +512,7 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
           type="button"
           onClick={onOpenDetail}
           aria-label={fillText(t.learnMoreAbout, { name: tool.name })}
-          className="rounded-sm text-xs text-muted-foreground transition-colors after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:text-foreground"
+          className={cn(LINK, "text-xs after:absolute after:inset-0 after:rounded-lg after:content-['']")}
         >
           {t.learnMore}
         </button>
@@ -582,10 +550,7 @@ function ConnectorDetailView({
   const live = tool.live ? connectionOf(tool.live, t, IS_DESKTOP, c) : null
   return (
     <div className="flex flex-col gap-6">
-      {/* Retour */}
-      <button type="button" onClick={onBack} className="flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ChevronLeft className="size-4" /> Back
-      </button>
+      <BackButton place={t.title} onClick={onBack} className="self-start" />
 
       {/* En-tête : sur un écran étroit, le bouton passe sous la description au lieu de la serrer (R161). */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
@@ -595,7 +560,7 @@ function ConnectorDetailView({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold text-foreground">{tool.name}</h3>
+              <h3 className="text-title text-foreground">{tool.name}</h3>
               {connected && (
                 <Badge variant="outline" className="gap-1 bg-tint-green text-2xs text-ink-green">
                   <Check className="size-3" /> {connectedLabel(tool, c)}
@@ -616,7 +581,7 @@ function ConnectorDetailView({
       {/* Ce que ça permet */}
       {lines.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">What this integration can do</h4>
+          <h4 className="text-section text-foreground">What this integration can do</h4>
           <ul className="flex flex-col gap-1.5">
             {lines.map((line) => (
               <li key={line.text} className="flex items-start gap-2 text-sm text-foreground">
@@ -630,7 +595,7 @@ function ConnectorDetailView({
 
       {/* Connexion : une phrase simple par chemin ; un outil que l'éditeur ferme encore dit pourquoi (R15, R160) */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold text-muted-foreground">Connection</h4>
+        <h4 className="text-section text-foreground">Connection</h4>
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{tool.blocked && !tool.connected ? c.notAvailable : connection.label}</span>
           {`: ${tool.blocked && !tool.connected ? tool.blocked : connection.help}`}
@@ -651,14 +616,14 @@ function ConnectorDetailView({
 
       {/* Catégorie */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold text-muted-foreground">Category</h4>
+        <h4 className="text-section text-foreground">Category</h4>
         <Badge variant="secondary" className="w-fit font-normal">{categoryLabel}</Badge>
       </section>
 
       {/* Liens réels */}
       {(tool.websiteUrl || tool.docsUrl) && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold text-muted-foreground">Links</h4>
+          <h4 className="text-section text-foreground">Links</h4>
           <div className="flex flex-wrap gap-2">
             {tool.websiteUrl && (
               <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer"
@@ -718,16 +683,12 @@ function NativeAccess({ slug, tool, startLive, manager, onClose, onChanged, onWi
   slug: string; tool: ConnectorView; startLive: boolean; manager: boolean; onClose: () => void; onChanged: () => void
   onWide: (wide: boolean) => void
 }>) {
-  const c = usePreferencesStore((s) => s.t.connect)
   const t = usePreferencesStore((s) => s.t.integrations)
   const [live, setLive] = useState(startLive)
   if (live && tool.live) {
     return (
       <div className="flex flex-col gap-3">
-        <button type="button" onClick={() => { setLive(false); onWide(false) }}
-                className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
-          <ChevronLeft className="size-3.5" /> {fillText(c.liveBack, { name: tool.name })}
-        </button>
+        <BackButton place={tool.name} onClick={() => { setLive(false); onWide(false) }} className="self-start" />
         <ConnectPanel slug={slug} tool={tool.live} manager={manager} onChanged={onChanged} onWide={onWide} live />
       </div>
     )
@@ -1007,7 +968,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
         )}
         {tool.fields.map((f) => (
           <label key={f.key} className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">
+            <span className="text-sm font-medium text-foreground">
               {f.label}{f.required && " *"}
             </span>
             <Input
@@ -1036,7 +997,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
         {status?.ingestedNodes ?? 0} item(s) added to the workspace&apos;s knowledge.
       </p>
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">Project to sync</span>
+        <span className="text-sm font-medium text-foreground">Project to sync</span>
         <Select value={projectId} onValueChange={setProjectId}>
           <SelectTrigger className="h-control"><SelectValue placeholder="Choose a project…" /></SelectTrigger>
           <SelectContent position="popper">
@@ -1224,12 +1185,12 @@ function McpServerForm({
 
       {isCustom && (
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">Name *</span>
+          <span className="text-sm font-medium text-foreground">Name *</span>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Team docs" autoComplete="off" />
         </label>
       )}
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-muted-foreground">MCP server URL *</span>
+        <span className="text-sm font-medium text-foreground">MCP server URL *</span>
         <Input type="text" placeholder="https://.../mcp" value={mcpUrl}
                onChange={(e) => setMcpUrl(e.target.value)} autoComplete="off" />
         <span className="text-2xs text-subtle">
@@ -1247,7 +1208,7 @@ function McpServerForm({
       {withToken && (
         <>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">Send the token as</span>
+            <span className="text-sm font-medium text-foreground">Send the token as</span>
             <Select value={authMode} onValueChange={(v) => setAuthMode(v as "bearer" | "header")}>
               <SelectTrigger className="h-control"><SelectValue /></SelectTrigger>
               <SelectContent position="popper">
@@ -1258,12 +1219,12 @@ function McpServerForm({
           </label>
           {authMode === "header" && (
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">Header name *</span>
+              <span className="text-sm font-medium text-foreground">Header name *</span>
               <Input value={headerName} onChange={(e) => setHeaderName(e.target.value)} placeholder="X-API-Key" autoComplete="off" />
             </label>
           )}
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">
+            <span className="text-sm font-medium text-foreground">
               {authMode === "header" ? "Header value *" : "Access token (optional)"}
             </span>
             <Input type="password" value={mcpToken} onChange={(e) => setMcpToken(e.target.value)} autoComplete="off" />

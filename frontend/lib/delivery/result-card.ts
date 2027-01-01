@@ -29,6 +29,9 @@ export interface Change {
   final: boolean;
 }
 
+/** Ce que le runner relit de la pull request une fois ouverte : il ne l'écrit que si elle ne porte pas le commit poussé. */
+export const PULL_REQUEST_READ = "gh pr view";
+
 export interface ResultCardModel {
   pr: PullRequest | null;
   /**
@@ -46,6 +49,8 @@ export interface ResultCardModel {
    * et quoi faire ; nulle sinon. Le résumé de la mission le dit aussi, mais la carte ne s'en remet pas à lui.
    */
   notPushed: string | null;
+  /** GitHub ne montre pas le commit accordé sur la pull request ouverte : à lire avant d'appliquer, donc sur la carte aussi. */
+  unconfirmed: boolean;
   changes: Change[];
   /** « Rules v12 · 38 steps · 2 requests, 2 answered » */
   how: string;
@@ -120,6 +125,7 @@ export function resultCard(
     minutes: workMinutes(run),
     checks,
     notPushed,
+    unconfirmed: pr !== null && (activity?.events ?? []).some((e) => e.kind === "exit" && e.tool === PULL_REQUEST_READ),
     changes,
     how: fill(t.howItWasDoneValue, {
       version: run.rulesVersion ?? "?", actions: activity?.events.length ?? 0, asked, answered,
@@ -183,6 +189,28 @@ export function deliveredLine(
 /** Le compte rendu de l'agent, sans la phrase que le runner met devant celui d'une mission sans commit : elle ne le titre pas. */
 export function agentWords(summary: string): string {
   return summary.replace(/^No code change was needed\.\s*/, "");
+}
+
+/** En dessous, le reste d'un compte rendu ne vaut pas un clic : il se lit à la suite. */
+const SHORT_REST = 140;
+
+/**
+ * Un compte rendu en deux : son premier paragraphe (avec le titre qui l'annonce), puis le reste. Un reste court ne se sépare
+ * pas, et un bloc de code ne se coupe jamais.
+ */
+export function leadAndRest(words: string): { lead: string; rest: string } {
+  const text = words.trim();
+  const blocks = text.split(/\n{2,}/);
+  const first = /^#+ [^\n]*$/.test(blocks[0]) ? 2 : 1;
+  const lead = blocks.slice(0, first).join("\n\n");
+  const rest = blocks.slice(first).join("\n\n");
+  return rest.length > SHORT_REST && !lead.includes("```") ? { lead, rest } : { lead: text, rest: "" };
+}
+
+/** Combien de paragraphes un texte a : un bloc de code en est un, ses lignes vides comprises ; un titre va avec ce qu'il annonce. */
+export function paragraphCount(text: string): number {
+  const blocks = text.replace(/```[\s\S]*?(?:```|$)/g, "code").split(/\n\s*\n/).filter((block) => block.trim() !== "");
+  return blocks.filter((block) => !/^#+ [^\n]*$/.test(block.trim())).length || blocks.length;
 }
 
 /** Le nom de l'agent d'une mission : Cortex suivi de son modèle pour l'agent de TaskForce (R144) ; sinon {@code fallback}. */

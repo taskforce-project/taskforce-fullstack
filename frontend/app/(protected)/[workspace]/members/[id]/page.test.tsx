@@ -41,7 +41,7 @@ describe("MemberProfilePage", () => {
 
   it("goes back to the list under its own name, not the one of the pane", () => {
     render(<MemberProfilePage />)
-    expect(screen.getByRole("link", { name: "All members" })).toHaveAttribute("href", "/acme/members")
+    expect(screen.getByRole("link", { name: "Back to Members" })).toHaveAttribute("href", "/acme/members")
     expect(screen.queryByRole("link", { name: "Members" })).toBeNull()
   })
 

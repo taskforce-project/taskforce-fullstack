@@ -1,11 +1,15 @@
 "use client"
 
 import { useEffect } from "react"
+import { Check } from "lucide-react"
 
+import type { DeliveryProvider } from "@/lib/api/delivery-service"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { SectionHeader } from "@/components/ui/section-header"
 import { BrandLogo } from "@/components/ui/brand-logo"
 import { DesktopGitHubConnect } from "@/components/desktop/desktop-github-connect"
 import { ClaudeCodeMcpSetup } from "@/components/settings/claude-code-mcp-setup"
-import { DesktopClaudeCodeSetup } from "@/components/settings/desktop-claude-code-setup"
+import { claudeCodeReady, DesktopClaudeCodeSetup } from "@/components/settings/desktop-claude-code-setup"
 import { LocalRunnerSetup } from "@/components/settings/local-runner-setup"
 import { Badge } from "@/components/ui/badge"
 import { IS_DESKTOP } from "@/lib/desktop"
@@ -15,87 +19,83 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useDesktopToolsStore } from "@/lib/store/desktop-tools-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 
+type AgentTexts = typeof CONSTANTS_EN.settings.agentSetup
+
 /**
  * Réglages « Agents » du workspace (TF-AGENT-DELIVERY A1) : les agents de code auxquels on peut déléguer
  * une issue, et la mise en route du runner local de Claude Code (ADR-013). L'issue ne montre ensuite que
- * l'action « déléguer », comme on assigne une personne.
+ * l'action « déléguer », comme on assigne une personne. Chaque agent dit d'abord s'il peut travailler ; sa mise en route
+ * se déplie dessous, ouverte tant qu'il manque quelque chose.
  */
 export function AgentsPanel() {
   const slug = useWorkspaceStore((s) => s.activeWorkspace?.slug) ?? ""
   const models = usePreferencesStore((s) => s.t.models)
+  const t = usePreferencesStore((s) => s.t.settings.agentSetup)
   const providers = useDeliveryStore((s) => s.providers)
   const fetchProviders = useDeliveryStore((s) => s.fetchProviders)
   // App desktop : Copilot travaille avec le compte GitHub de la personne (son GitHub CLI) ; une connexion faite ici
   // le rend prêt, d'où la relecture des agents quand elle change.
   const githubSignedIn = useDesktopToolsStore((s) => s.status?.github.signedIn ?? null)
+  const desktopReady = useDesktopToolsStore((s) => claudeCodeReady(s.status))
 
   useEffect(() => { if (slug) fetchProviders(slug) }, [slug, fetchProviders, githubSignedIn])
 
+  if (providers.length === 0) return <p className="text-sm text-muted-foreground">{t.loading}</p>
+
   return (
-    <div className="flex flex-col gap-4">
-      <section className="border-b border-border/60 pb-6">
-        <div className="mb-4">
-          <h3 className="text-sm font-semibold text-foreground">Delegation agents</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            The coding agents your team can delegate tasks to. Once set up, an agent can be picked right
-            from an issue&apos;s assignee menu, just like assigning a person.
-          </p>
-        </div>
-
-        <div className="flex flex-col divide-y divide-border/50">
-          {providers.map((p) => (
-            <div key={p.key} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
-              <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg p-1.5 bg-block">
-                  <BrandLogo slug={p.logoKey} name={p.displayName} className="size-full" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    {p.displayName}
-                    {!p.available && <Badge variant="secondary" className="text-xs">Off</Badge>}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {p.key === TRIAL_AGENT ? models.cortexAgent : descriptionFor(p.key, p.available)}
-                  </p>
-                  {p.available && !p.ready && p.reason && (
-                    <p className="mt-0.5 text-xs text-ink-yellow">{p.reason}</p>
-                  )}
-                </div>
+    <ul className="flex flex-col gap-4">
+      {providers.map((p) => {
+        const { what, needs } = descriptionFor(p, t, models.cortexAgent)
+        const reason = p.available && !p.ready ? p.reason : null
+        return (
+          <li key={p.key} className="flex flex-col gap-4 rounded-lg bg-card p-5 shadow-card">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-block p-2">
+                <BrandLogo slug={p.logoKey} name={p.displayName} className="size-full" />
               </div>
-
-              {/* Runner local : identité machine en libre-service (ADR-013). L'app desktop le lance elle-même. */}
-              {p.key === "claude-code" && p.available && !IS_DESKTOP && <LocalRunnerSetup />}
-              {p.key === "claude-code" && IS_DESKTOP && <DesktopClaudeCodeSetup slug={slug} />}
-              {/* Mode interactif : le Claude Code de la personne sur le serveur MCP de l'instance (lot 5). L'app
-                  desktop le branche elle-même (DesktopClaudeCodeSetup). */}
-              {p.key === "claude-code" && slug && !IS_DESKTOP && <ClaudeCodeMcpSetup slug={slug} />}
-              {p.key === "github-copilot" && IS_DESKTOP && (
-                <DesktopGitHubConnect purpose="Copilot works with your GitHub account: sign in to GitHub to delegate issues to it." />
-              )}
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <SectionHeader title={p.displayName} description={what} help={needs} helpLabel={t.needs} actions={<StateBadge ready={readyOf(p, desktopReady)} t={t} />} />
+                {reason && <p className="text-sm text-ink-yellow">{reason}</p>}
+              </div>
             </div>
-          ))}
-          {providers.length === 0 && (
-            <p className="py-4 text-xs text-muted-foreground">Loading agents…</p>
-          )}
-        </div>
-      </section>
-    </div>
+
+            {/* Runner local : identité machine en libre-service (ADR-013). L'app desktop le lance elle-même. */}
+            {p.key === "claude-code" && p.available && !IS_DESKTOP && <LocalRunnerSetup />}
+            {p.key === "claude-code" && IS_DESKTOP && <DesktopClaudeCodeSetup slug={slug} />}
+            {/* Mode interactif : le Claude Code de la personne sur le serveur MCP de l'instance (lot 5). L'app
+                desktop le branche elle-même (DesktopClaudeCodeSetup). */}
+            {p.key === "claude-code" && slug && !IS_DESKTOP && <ClaudeCodeMcpSetup slug={slug} />}
+            {p.key === "github-copilot" && IS_DESKTOP && (
+              <DesktopGitHubConnect purpose="Copilot works with your GitHub account: sign in to GitHub to delegate issues to it." />
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-function descriptionFor(key: string, available: boolean): string {
-  if (key === "claude-code") {
-    return available
-      ? "Your own Claude Code, on your machine: works on a branch and opens a pull request."
-      : "Your own Claude Code, on your machine. Not enabled on this instance: an administrator turns it on with DELIVERY_LOCAL_RUNNER_ENABLED=true."
+/** Peut-il travailler ? `null` : éteint, ou pas encore vérifié. Claude Code, dans l'app desktop, se vérifie sur l'ordinateur. */
+function readyOf(p: DeliveryProvider, desktopReady: boolean | null): boolean | "off" | null {
+  if (!p.available) return "off"
+  return p.key === "claude-code" && IS_DESKTOP ? desktopReady : p.ready
+}
+
+function StateBadge({ ready, t }: Readonly<{ ready: boolean | "off" | null; t: AgentTexts }>) {
+  if (ready === null) return null
+  if (ready === "off") return <Badge variant="secondary">{t.off}</Badge>
+  return ready
+    ? <Badge className="bg-tint-green text-ink-green"><Check aria-hidden="true" />{t.ready}</Badge>
+    : <Badge className="bg-tint-yellow text-ink-yellow">{t.toSetUp}</Badge>
+}
+
+/** Ce que fait l'agent, en une phrase, et ce qu'il lui faut, replié. */
+function descriptionFor(p: DeliveryProvider, t: AgentTexts, trial: string): { what: string; needs?: string } {
+  if (p.key === TRIAL_AGENT) return { what: trial }
+  if (p.key === "claude-code") return p.available ? { what: t.claudeCode } : { what: t.claudeCodeOff, needs: t.claudeCodeOffNeeds }
+  if (p.key === "github-copilot") {
+    if (IS_DESKTOP) return { what: t.copilotDesktop, needs: t.copilotDesktopNeeds }
+    return p.available ? { what: t.copilot, needs: t.copilotNeeds } : { what: t.copilotOff, needs: t.copilotOffNeeds }
   }
-  if (key === "github-copilot" && IS_DESKTOP) {
-    return "GitHub's cloud agent: works in the project's repository and opens a pull request, with your GitHub account. Needs a Copilot plan with the cloud agent."
-  }
-  if (key === "github-copilot") {
-    return available
-      ? "GitHub's cloud agent: works in the project's repository and opens a pull request. Needs a Copilot plan with the cloud agent, on the GitHub account connected to the workspace."
-      : "GitHub's cloud agent. Not available on this instance: GitHub isn't set up (GITHUB_CLIENT_ID)."
-  }
-  return available ? "Available for delegation." : "Not enabled on this instance."
+  return { what: p.available ? t.other : t.otherOff }
 }

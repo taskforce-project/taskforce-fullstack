@@ -1,16 +1,16 @@
 "use client";
 
+import { BackButton } from "@/components/ui/back-button";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authService } from "@/lib/api/auth-service";
 import { useAuth } from "@/lib/contexts/auth-context";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 type FormState = "request" | "otp-sent" | "done";
 
@@ -113,6 +113,7 @@ export function ForgotPasswordForm({
 
   return (
     <div className={cn("auth-panel", className)} {...props}>
+      <BackButton place={t.auth.ui.signIn} href="/auth/login" className="mb-5" />
       {formState === "request" ? (
         <>
           <h1 className="auth-title">{t.auth.ui.forgotTitle}</h1>
@@ -223,13 +224,6 @@ export function ForgotPasswordForm({
           </p>
         </>
       )}
-
-      <p className="mt-5 text-center text-xs">
-        <Link href="/auth/login" className="auth-link-muted inline-flex items-center gap-1.5">
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {t.auth.ui.backToLogin}
-        </Link>
-      </p>
     </div>
   );
 }

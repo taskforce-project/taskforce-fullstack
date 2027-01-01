@@ -22,6 +22,7 @@ import {
   Globe,
 } from "lucide-react"
 
+import { Segmented } from "@/components/ui/segmented"
 import { EditProjectDialog } from "@/components/dialogs/edit-project-dialog"
 import { ProjectIcon } from "@/components/ui/project-icon"
 import { Button } from "@/components/ui/button"
@@ -34,7 +35,6 @@ import { DataTablePagination } from "@/components/ui/data-table-pagination"
 import { usePagination } from "@/hooks/use-pagination"
 import { SectionCard, MetricSplit, Metric } from "@/components/ui/section-card"
 import { PageContainer, PageHeader } from "@/components/layout/page-shell"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Table,
   TableBody,
@@ -65,6 +65,11 @@ type ActivityMap = ReadonlyMap<number, readonly number[]>
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type FilterTab = "all" | "active" | "archived"
+const FILTERS: readonly { value: FilterTab; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "archived", label: "Archived" },
+]
 type HealthLevel = "healthy" | "at-risk" | "critical" | "paused"
 type SortKey = "health" | "recent" | "name" | "progress" | "open"
 
@@ -168,11 +173,10 @@ function MemberStack({ project }: { readonly project: Project }) {
           avatarUrl={m.avatarUrl}
           name={m.displayName}
           className="size-5 ring-1 ring-background"
-          fallbackClassName="text-[0.5rem]"
         />
       ))}
       {extra > 0 && (
-        <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[0.5rem] font-medium text-muted-foreground ring-1 ring-background">
+        <div className="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1 text-2xs font-medium text-muted-foreground ring-1 ring-background">
           +{extra}
         </div>
       )}
@@ -609,14 +613,7 @@ export default function ProjectsPage() {
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3">
-        {/* Ces onglets filtrent la liste, ils n'ouvrent pas de panneau : ils n'en annoncent aucun. */}
-        <Tabs value={filter} onValueChange={(v) => setFilter(v as FilterTab)}>
-          <TabsList variant="filter">
-            <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
-            <TabsTrigger value="active" aria-controls={undefined}>Active</TabsTrigger>
-            <TabsTrigger value="archived" aria-controls={undefined}>Archived</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <Segmented label="Show" options={FILTERS} value={filter} onChange={setFilter} />
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -648,26 +645,12 @@ export default function ProjectsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
           {/* Vue liste / cartes - LISTE en premier (vue par défaut, façon Linear). */}
-          <div className="flex items-center p-0.5 rounded-full bg-block">
-            <button
-              type="button"
-              onClick={() => setView("list")}
-              aria-label="List view"
-              aria-pressed={view === "list"}
-              className={cn("flex size-7 items-center justify-center rounded-full transition-colors", view === "list" ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground")}
-            >
-              <ListIcon className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("cards")}
-              aria-label="Card view"
-              aria-pressed={view === "cards"}
-              className={cn("flex size-7 items-center justify-center rounded-full transition-colors", view === "cards" ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground")}
-            >
-              <LayoutGrid className="size-4" />
-            </button>
-          </div>
+          <Segmented
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[{ value: "list", label: "List view", icon: <ListIcon /> }, { value: "cards", label: "Card view", icon: <LayoutGrid /> }]}
+          />
         </div>
       </div>
 

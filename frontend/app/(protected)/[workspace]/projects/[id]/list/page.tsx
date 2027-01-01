@@ -87,7 +87,6 @@ function IssueRow({ issue, onOpen, onToggleDone }: { readonly issue: Issue; read
             name={issue.assignee.displayName ?? issue.assignee.email}
             avatarUrl={issue.assignee.avatarUrl}
             className="h-5 w-5"
-            fallbackClassName="text-[0.5625rem]"
           />
         )}
       </div>

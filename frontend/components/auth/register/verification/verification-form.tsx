@@ -1,5 +1,6 @@
 "use client";
 
+import { BackButton } from "@/components/ui/back-button";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -225,6 +226,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
 
   return (
     <div className={cn("w-full", className)} {...props}>
+      <BackButton place={t.auth.ui.signUpPlace} onClick={() => router.push("/auth/register")} disabled={isLoading} className="mb-5" />
       {/* Le fil d'étapes est porté par la page. La barre de progression, le « Étape 3 sur 3 » et le
           bouton retour en position absolue ont été retirés : doublon pour les deux premiers,
           recouvrement de la barre supérieure pour le troisième. Le panneau illustré à droite
@@ -279,8 +281,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
                     variant="link"
                     onClick={handleResendCode}
                     disabled={isResending || countdown > 0}
-                    // L'encre bleue, faite pour le texte : le bleu primaire manque de contraste sur le fond sombre.
-                    className="p-0 h-auto text-ink-blue"
+                    className="p-0 h-auto"
                   >
                     {getResendButtonText()}
                   </Button>
@@ -290,17 +291,6 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
           </form>
         </div>
       </div>
-
-      <p className="mt-5 text-center text-xs">
-        <button
-          type="button"
-          onClick={() => router.push("/auth/register")}
-          disabled={isLoading}
-          className="auth-link-muted disabled:opacity-50"
-        >
-          {t.auth.ui.backToRegister}
-        </button>
-      </p>
     </div>
   );
 }

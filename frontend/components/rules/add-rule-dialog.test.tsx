@@ -21,6 +21,7 @@ vi.mock("sonner", () => ({ toast }))
 
 import { AddRuleDialog } from "./add-rule-dialog"
 import { CEO_RULE, draft, overview } from "./rules-test-data"
+import { unfold } from "@/components/ui/fold-test-tools"
 import { useRulesStore } from "@/lib/store/rules-store"
 
 const draftRule = vi.fn()
@@ -201,7 +202,8 @@ describe("AddRuleDialog", () => {
     expect(await screen.findByText("What TaskForce couldn't say with its rules: TaskForce doesn't see emails.")).toBeInTheDocument()
     expect(screen.getByText("It would change what these rules already do:")).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole("button", { name: "Show the rule format" }))
+    expect(screen.queryByText(/"approvers"/)).not.toBeInTheDocument()
+    unfold("Show the rule format")
     expect(screen.getByText(/"approvers"/)).toBeInTheDocument()
   })
 })

@@ -95,7 +95,7 @@ describe("Inspector", () => {
     expect(fresh.gestures.handTo).toHaveBeenCalledWith(fresh.node, agent)
     // En feuille, un retour ramène aux colonnes.
     expect(screen.getByRole("region", { name: /, in detail$/ }).className).not.toContain("fixed")
-    fireEvent.click(screen.getByRole("button", { name: "Back to the workflow" }))
+    fireEvent.click(screen.getByRole("button", { name: "Back to Workflow" }))
     expect(fresh.props.onClose).toHaveBeenCalled()
   })
 
@@ -264,7 +264,7 @@ describe("Inspector", () => {
     expect(screen.getByText(/^Ada, today at \d\d:30\. Meaning: Approval\.$/)).toBeInTheDocument()
   })
 
-  it("its links take the blue ink that reads in light and dark (AA), never the brand blue", () => {
+  it("its links are underlined, in the ink of the text", () => {
     const model = buildWorkflow({
       statuses: STATUSES, issues: [issue(1, { status: DOING })], relations: [], documents: {}, me: ME, today: "2026-11-13",
       runs: [{
@@ -280,10 +280,9 @@ describe("Inspector", () => {
         now={now} onTab={vi.fn()} onResize={vi.fn()} onClose={vi.fn()} onSelect={vi.fn()} onOpen={vi.fn()} onOpenMission={vi.fn()} onMenuOpen={vi.fn()} />,
     )
     const link = document.querySelector<HTMLAnchorElement>("a[href='https://github.com/acme/web/pull/87']")
-    expect(link?.className).toContain("text-ink-blue")
+    expect(link).toHaveClass("text-foreground", "underline")
     // La pull request en mots, et non son adresse (R161, L9).
     expect(link).toHaveTextContent("Pull request #87")
-    expect(link?.className).not.toContain("text-primary")
     unmount()
   })
 

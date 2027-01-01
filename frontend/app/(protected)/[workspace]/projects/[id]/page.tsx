@@ -28,6 +28,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core"
 
+import { ChoiceChip } from "@/components/ui/choice-chip"
 import { useTranslation } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
 import { LabelChip } from "@/components/ui/label-chip"
@@ -261,7 +262,6 @@ function IssueCard({
               name={issue.assignee.displayName ?? issue.assignee.email}
               avatarUrl={issue.assignee.avatarUrl}
               className="size-5"
-              fallbackClassName="text-[0.5625rem]"
             />
           )}
         </div>
@@ -300,7 +300,6 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
             name={issue.assignee.displayName ?? issue.assignee.email}
             avatarUrl={issue.assignee.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[0.5625rem]"
           />
         )}
       </div>
@@ -381,12 +380,12 @@ function BoardColumn({
             onKeyDown={onEditKeyDown}
             onBlur={commitEdit}
             aria-label={CONSTANTS_EN.accessibility.columnName}
-            className="min-w-0 flex-1 rounded-sm bg-card px-1.5 py-0.5 text-ui font-medium tracking-[-0.005em] text-foreground outline-none ring-2 ring-ring"
+            className="min-w-0 flex-1 rounded-sm bg-card px-1.5 py-0.5 text-sm font-medium tracking-[-0.005em] text-foreground outline-none ring-2 ring-ring"
           />
         ) : (
           <button
             type="button"
-            className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-ui font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
+            className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-sm font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
             onDoubleClick={startEdit}
             onKeyDown={(e) => e.key === "Enter" && startEdit()}
             title="Double-click to rename"
@@ -506,19 +505,10 @@ function AddColumnPopover({
             <p className="text-xs text-muted-foreground mb-1.5">Category</p>
             <div className="flex flex-wrap gap-1.5">
               {CATEGORY_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={category === opt.value}
-                  onClick={() => setCategory(opt.value)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 text-xs transition-colors hover:bg-soft-hover",
-                    category === opt.value ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground"
-                  )}
-                >
+                <ChoiceChip key={opt.value} pressed={category === opt.value} onClick={() => setCategory(opt.value)}>
                   <span className="size-2 rounded-full" style={{ backgroundColor: opt.color }} />
                   {opt.label}
-                </button>
+                </ChoiceChip>
               ))}
             </div>
           </div>

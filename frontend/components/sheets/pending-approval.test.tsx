@@ -54,9 +54,13 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect(screen.getByRole("group", { name: "Claude Code wants to search the web" })).toBeInTheDocument();
     expect(screen.getByText("Search the web for electron-updater progress")).toBeInTheDocument();
     expect(screen.getByText(/Send this query to a search engine/)).toBeInTheDocument();
-    expect(screen.getByText("A web search sends its query out of the machine, where it cannot be taken back.")).toBeInTheDocument();
-    expect(screen.getByText("Make the update visible (TF-31)")).toBeInTheDocument();
-    expect(screen.getByText("It continues without this search.")).toBeInTheDocument();
+    // La raison se lit sans un clic ; la tâche et ce qui se passe si l'on refuse sont repliées, à un clic.
+    expect(screen.getByText("A web search sends its query out of the machine, where it cannot be taken back.")).toBeVisible();
+    const fold = screen.getByText("Its task, and what happens if you refuse").closest("details") as HTMLDetailsElement;
+    expect(screen.getByText("Make the update visible (TF-31)")).not.toBeVisible();
+    fold.open = true;
+    expect(screen.getByText("Make the update visible (TF-31)")).toBeVisible();
+    expect(screen.getByText("It continues without this search.")).toBeVisible();
     expect(screen.getByText(/means no\. You will see that it was refused\./)).toBeInTheDocument();
   });
 
@@ -213,6 +217,60 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect((command?.compareDocumentPosition(allow) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  describe("une demande qui porte un caractère que l'écran ne montre pas", () => {
+    const hidden = "npm test\u200B --if-present";
+    const warning = /^Careful: this request has characters that don't show on screen.*U\+200B\.$/;
+
+    it.each([["la carte", false], ["la carte compacte", true]])("%s : l'avertissement en tête, la commande ouverte, avant le oui", (_label, compact) => {
+      const { container } = show(approval({ action: "shell", summary: hidden }), { compact });
+
+      expect(screen.queryByText("Show the command")).toBeNull();
+      const command = container.querySelector("pre") as HTMLElement;
+      expect(command.closest("details")).toBeNull();
+      expect(command).toHaveTextContent("npm testU+200B --if-present");
+      const said = screen.getByText(warning);
+      expect(said.closest("details")).toBeNull();
+      const allow = screen.getByRole("button", { name: "Allow for this mission" });
+      expect(said.compareDocumentPosition(command) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(command.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(allow).toHaveAccessibleDescription(warning);
+      // Juste sous l'avertissement, avant tout le reste : rien ne la repousse hors de l'écran.
+      expect(command.parentElement?.previousElementSibling).toBe(said);
+      // Dit une fois, la commande aussi.
+      expect(container.querySelectorAll("pre")).toHaveLength(1);
+      expect(screen.getAllByText(/U\+200B\./)).toHaveLength(1);
+    });
+
+    it.each([["la carte", false], ["la carte compacte", true]])("%s : une longue commande se retient en plus, jusqu'à être montrée entière", (_label, compact) => {
+      show(approval({ action: "shell", summary: ["git status", "git diff", "git log -1", "git show HEAD", hidden].join("\n") }), { compact });
+
+      const allow = screen.getByRole("button", { name: "Allow for this mission" });
+      expect(screen.getByText(warning)).toBeVisible();
+      expect(allow).toBeDisabled();
+      expect(allow).toHaveAccessibleDescription("Show all of the command to allow it.");
+      fireEvent.click(screen.getByRole("button", { name: /^Show all: 5 lines/ }));
+      expect(allow).toBeEnabled();
+    });
+
+    it("une poussée de TaskForce le dit de même au bouton qui accorde", () => {
+      show(approval({ tool: "git push", action: "git.push", askedBy: "runner", summary: "git push origin tf/web\u200B-1" }));
+
+      expect(screen.getByText(warning)).toBeVisible();
+      expect(screen.getByRole("button", { name: /^Allow/ })).toHaveAccessibleDescription(warning);
+    });
+
+    it("rien à signaler : la commande reste derrière son clic", () => {
+      show(approval({ action: "shell", summary: "npm test" }));
+      expect(screen.queryByText(/^Careful/)).toBeNull();
+      expect(screen.getByText("Show the command")).toBeInTheDocument();
+    });
+
+    it("qui ne décide pas n'a pas la commande sur la carte compacte : l'avertissement non plus", () => {
+      show(approval({ action: "shell", summary: hidden, canDecide: false }), { compact: true });
+      expect(screen.queryByText(/^Careful/)).toBeNull();
+    });
+  });
+
   it("une action sans règle se dit en mots, jamais par le nom de l'outil", () => {
     show(approval({ tool: "taskforce: delete_issue", summary: '{"issueId":3}', action: null }));
 
@@ -295,12 +353,12 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
   });
 
   describe("compact : dans la conversation et sur l'issue", () => {
-    it("une ligne, la commande repliée et ses deux boutons, sans le pourquoi", async () => {
+    it("une ligne, la raison, la commande repliée et ses deux boutons", async () => {
       vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
       show(approval({ action: "shell", reason: "Commands can change things." }), { compact: true });
 
       expect(screen.getByRole("group", { name: "Claude Code wants to run a command" })).toBeInTheDocument();
-      expect(screen.queryByText("Commands can change things.")).toBeNull();
+      expect(screen.getByText("Commands can change things.")).toBeVisible();
       expect(screen.getByText("Show the command").closest("details")).not.toHaveAttribute("open");
       expect(screen.getByText("python scripts/gen.py")).toBeInTheDocument();
       expect(screen.getByText(/means no/)).toBeInTheDocument();
@@ -413,8 +471,52 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     // En tête, avant le texte de la pull request, ce qui part (R161 de #614).
     const leaves = screen.getByText("1 commit, into main on acme/web, private");
     expect(leaves.compareDocumentPosition(screen.getByText("WEB-12: Fix the footer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // La rangée des boutons est un enfant de la carte même : elle reste en vue dès l'ouverture (m7 de #614).
-    expect(row?.parentElement).toBe(screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" }));
+    // La rangée reste en vue dès que le titre et ce qui part sont à l'écran (m7 de #614) : son bloc les suit, dans la carte.
+    const card = screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" });
+    expect(row?.parentElement?.parentElement).toBe(card);
+    expect(row?.parentElement).not.toContainElement(leaves);
+  });
+
+  describe("la raison de la demande se lit toujours, sans un clic", () => {
+    const reason = "This would act outside after reading content from outside, with your company's data at hand: a person decides.";
+    const cases = [["la carte", {}], ["la carte compacte", { compact: true }]] as const;
+
+    it.each(cases)("%s : la règle du socle, à côté d'un « Allow » allumé", (_label, props) => {
+      show(approval({ tool: "WebFetch", action: "web.fetch", summary: "https://blog.example.net/post", rule: "floor-three-at-once", binding: true, reason }), props);
+      expect(screen.getByText(reason)).toBeVisible();
+      expect(screen.getByRole("button", { name: /^Allow/ })).toBeEnabled();
+      // Au-dessus du bloc où la rangée des boutons se tient : elle ne la couvre pas.
+      expect(document.querySelector("[data-slot=actions]")?.parentElement).not.toContainElement(screen.getByText(reason));
+    });
+
+    it.each(cases)("%s : une poussée, une demande sans règle, et pour qui ne décide pas", (_label, props) => {
+      show(push({ reason }), props);
+      expect(screen.getByText(reason)).toBeVisible();
+      cleanup();
+      show(approval({ action: "shell", reason: null }), props);
+      expect(screen.getByText("No rule of this workspace covers this action, so it waits for you.")).toBeVisible();
+      cleanup();
+      show(approval({ action: "shell", reason, canDecide: false }), props);
+      expect(screen.getByText(reason)).toBeVisible();
+    });
+  });
+
+  describe("la rangée des boutons ne couvre ni le titre ni ce qui se lit avant tout le reste", () => {
+    it.each([["la carte", false], ["la carte compacte", true]])("%s : ils sont au-dessus du bloc où la rangée se tient", (_label, compact) => {
+      show(push({ notCovered: "commit", summary: "git push origin tf/web\u200B-12" }), { compact });
+
+      const row = screen.getByRole("button", { name: "Push only" }).closest(".sticky");
+      const block = row?.parentElement as HTMLElement;
+      expect(row).toHaveAttribute("data-slot", "actions");
+      for (const said of [
+        screen.getByText("TaskForce wants to push the branch and open a pull request"),
+        screen.getByText(/^Careful: this request has characters/),
+        screen.getByText(/, into main on acme\/web, private$/),
+      ]) {
+        expect(block).not.toContainElement(said);
+        expect(said.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    });
   });
 
   it("la ligne de tête compte les commits et les fichiers, et dit la visibilité ; sur la carte compacte aussi", () => {

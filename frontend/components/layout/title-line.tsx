@@ -31,7 +31,7 @@ const ICON_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 const TEXT_BUTTON =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
+  "flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 /**
  * La ligne du haut de la fenêtre (R119, séance n°18), 44 px, à la place de la barre du haut. À gauche, le bouton de la
@@ -92,7 +92,7 @@ export function TitleLine({ folded = false }: Readonly<{ folded?: boolean }>) {
     >
       <SidebarTrigger aria-label={t.toggleLeftBar} title={t.toggleLeftBar} className="text-muted-foreground" />
       {/* Le titre de la fenêtre, celui de la conversation : le premier titre de la page pour les lecteurs d'écran. */}
-      <h1 className={screenTitle ? "sr-only" : "min-w-0 truncate px-1 text-ui font-medium text-foreground"}>
+      <h1 className={screenTitle ? "sr-only" : "min-w-0 truncate px-1 text-sm font-medium text-foreground"}>
         {screenTitle ?? conversation?.title ?? untitled}
       </h1>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">

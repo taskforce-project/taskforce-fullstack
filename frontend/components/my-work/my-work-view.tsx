@@ -7,12 +7,12 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Segmented } from "@/components/ui/segmented"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { CONSTANTS_EN } from "@/lib/constants_en"
 import { PageContainer, PageHeader } from "@/components/layout/page-shell"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table"
 import { RefreshControl } from "@/components/ui/refresh-control"
 import { cn } from "@/lib/utils"
@@ -222,7 +222,7 @@ function QueueSection({ label, count, children }: Readonly<{ label: string; coun
   return (
     <section className="space-y-2">
       <div className="flex items-center gap-2 px-1">
-        <h2 className="text-sm font-semibold text-foreground">{label}</h2>
+        <h2 className="text-section text-foreground">{label}</h2>
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{count}</span>
       </div>
       {children}
@@ -393,16 +393,18 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
       />
 
       {/* Onglets de tri (All / Issues / Sprints) - QA2-23 */}
-      <Tabs value={tab} onValueChange={(v) => setTab(v as QueueTab)}>
-        <TabsList variant="filter">
-          <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
-          <TabsTrigger value="issues" aria-controls={undefined} className="gap-1.5">Issues<span className="font-normal tabular-nums">{myIssues.length}</span></TabsTrigger>
-          {/* Compteur = nombre de lignes affichées, comme les deux autres onglets. Il montrait le
-              nombre de sprints ACTIFS alors que la table les liste tous : « Sprints 2 » au-dessus
-              d'une liste de 12. */}
-          <TabsTrigger value="sprints" aria-controls={undefined} className="gap-1.5">{CONSTANTS_EN.window.cycles}<span className="font-normal tabular-nums">{myCycles.length}</span></TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {/* Compteur = nombre de lignes affichées. Il montrait le nombre de sprints ACTIFS alors que la table les liste tous :
+          « Sprints 2 » au-dessus d'une liste de 12. */}
+      <Segmented
+        label="Show"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "all", label: "All" },
+          { value: "issues", label: "Issues", count: myIssues.length },
+          { value: "sprints", label: CONSTANTS_EN.window.cycles, count: myCycles.length },
+        ]}
+      />
 
       {/* Tables homogènes (DataTable : tri + pagination paramétrable) */}
       <div className="space-y-6">

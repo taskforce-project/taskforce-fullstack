@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react"
 import { Pencil } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { ObjectiveDialog } from "@/components/workflow/objective-dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { ProjectObjective } from "@/lib/api/project-service"
@@ -114,21 +115,15 @@ export function ObjectiveHeader({
             )}
           </div>
         ) : readFailed && !objective ? (
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-foreground">
+          <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-foreground">
             <span>{o.loadFailed}</span>
-            {onRetry && (
-              <button type="button" onClick={onRetry} className="text-ink-blue underline-offset-2 hover:underline">
-                {o.retry}
-              </button>
-            )}
+            {onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{o.retry}</Button>}
           </p>
         ) : (
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-foreground">
+          <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-foreground">
             <span>{o.none}</span>
             {canEdit ? (
-              <button type="button" onClick={() => setEditing(true)} className="text-ink-blue underline-offset-2 hover:underline">
-                {o.add}
-              </button>
+              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>{o.add}</Button>
             ) : objective && (
               // Qui ne peut pas l'écrire apprend qui le peut.
               <span className="text-muted-foreground">{o.notAllowed}</span>
@@ -152,7 +147,7 @@ export function ObjectiveHeader({
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align="start" aria-label={o.criteriaLabel} className="w-80 p-3 text-sm">
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">{o.criteriaLabel}</p>
+                  <p className="mb-2 text-sm font-semibold text-foreground">{o.criteriaLabel}</p>
                   <ol className="flex list-decimal flex-col gap-1.5 pl-4">
                     {criteria.map((criterion, i) => <li key={i} className="text-foreground">{criterion}</li>)}
                   </ol>

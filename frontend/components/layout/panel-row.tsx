@@ -36,7 +36,7 @@ export function PanelRow({ row, summary, value, children }: Readonly<{
     <>
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-medium text-muted-foreground">{name}</span>
-        <span className="mt-0.5 block truncate text-ui text-foreground">{summary}</span>
+        <span className="mt-0.5 block truncate text-sm text-foreground">{summary}</span>
       </span>
       {value !== undefined && value !== null && value !== "" && (
         <span className="shrink-0 self-start text-xs tabular-nums text-muted-foreground">{value}</span>

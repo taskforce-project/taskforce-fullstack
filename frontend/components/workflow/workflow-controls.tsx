@@ -3,6 +3,8 @@
 import { format } from "date-fns"
 import { Check, ListFilter, Waypoints } from "lucide-react"
 
+import { ChoiceChip } from "@/components/ui/choice-chip"
+import { Segmented } from "@/components/ui/segmented"
 import { StateMark } from "@/components/workflow/state-mark"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -38,44 +40,21 @@ export function LiveIndicator({ state, readAt }: Readonly<{ state: LiveState; re
 /** Le sélecteur de densité : un contrôle segmenté de 28 px, Summary, Plan, Detail (1, 2, 3 au clavier). */
 export function DensitySwitch({ value, onChange }: Readonly<{ value: Density; onChange: (density: Density) => void }>) {
   const t = usePreferencesStore((s) => s.t.workflow.density)
-  return (
-    <div role="radiogroup" aria-label={t.label} className="flex h-7 shrink-0 items-center p-0.5 rounded-full bg-block">
-      {DENSITIES.map((density) => (
-        <button
-          key={density}
-          type="button"
-          role="radio"
-          aria-checked={value === density}
-          onClick={() => onChange(density)}
-          className={cn(
-            "flex h-full items-center rounded-full px-2.5 text-xs transition-colors duration-150 motion-reduce:transition-none",
-            value === density ? "bg-card font-medium text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {t[density]}
-        </button>
-      ))}
-    </div>
-  )
+  return <Segmented size="sm" label={t.label} options={DENSITIES.map((density) => ({ value: density, label: t[density] }))} value={value} onChange={onChange} />
 }
 
 /** « Show all links » (L) : un interrupteur, éteint par défaut ; allumé, toutes les dépendances entre les cartes à l'écran. */
 export function LinksSwitch({ value, onChange }: Readonly<{ value: boolean; onChange: (on: boolean) => void }>) {
   const t = usePreferencesStore((s) => s.t.workflow.links)
   return (
-    <button
-      type="button"
-      aria-pressed={value}
+    <ChoiceChip
+      pressed={value}
       onClick={() => onChange(!value)}
       title={value ? t.on : t.off}
-      className={cn(
-        "flex h-7 shrink-0 items-center gap-1.5 px-2 text-xs transition-colors duration-150 motion-reduce:transition-none rounded-md bg-block-soft",
-        value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
-      )}
     >
       <Waypoints className="size-3.5" aria-hidden="true" />
       {t.show}
-    </button>
+    </ChoiceChip>
   )
 }
 

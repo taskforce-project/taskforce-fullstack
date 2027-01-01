@@ -2,27 +2,24 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import {
-  X, RefreshCw, Clock, CheckCircle2, AlertTriangle, CircleDot,
+  X, RefreshCw, CheckCircle2, AlertTriangle, CircleDot,
   Flag, Tag, Calendar, Layers, GitBranch, Activity,
-  ChevronDown, ChevronRight, Send, ExternalLink, Pencil, Check as CheckIcon,
-  Paperclip, Upload, Trash2, FileText, Link2, Plus,
-  MoreHorizontal, Pin, PinOff, Archive, ArchiveRestore, Link as LinkIcon, Hash,
-  Sparkles,
+  ChevronDown, Send, ExternalLink, Pencil, Check as CheckIcon,
+   Upload, Trash2, FileText, Plus,
+  MoreHorizontal, Pin, PinOff, Archive, ArchiveRestore, Link as LinkIcon, Hash,
+  UserRound,
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { SectionHeader } from "@/components/ui/section-header"
+import { Fold } from "@/components/ui/fold"
 import { getErrorMessage } from "@/lib/api/client"
 import { Button } from "@/components/ui/button"
 import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { UserAvatar } from "@/components/ui/user-avatar"
-import { Separator } from "@/components/ui/separator"
-import {
-  Collapsible, CollapsibleContent, CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
@@ -47,7 +44,6 @@ import { agentAtWork } from "@/lib/delivery/agent-at-work"
 import { IssueAiSpecPanel } from "@/components/issues/issue-ai-spec"
 import { IssueDescription } from "@/components/issues/issue-description"
 import { CommentBody } from "@/components/issues/comment-body"
-import { BrandLogo } from "@/components/ui/brand-logo"
 import { DatePicker } from "@/components/ui/date-picker"
 import { DeleteConfirmDialog } from "@/components/dialogs/delete-confirm-dialog"
 import {
@@ -160,42 +156,24 @@ function MetaRow({ icon, label, children }: Readonly<{ icon: React.ReactNode; la
 // Sections empilées (remplacent la bande d'onglets scrollable - façon Linear/GitHub)
 // ---------------------------------------------------------------------------
 
-function SectionHeading({ icon, title, count }: Readonly<{ icon: React.ReactNode; title: string; count?: number }>) {
+/**
+ * Une section secondaire de la fiche : une rangée qui dit son nom et son compte, et s'ouvre sur place. Son contenu ne se
+ * charge qu'à l'ouverture ; `eager` le garde monté, pour une section qui se compte elle-même et s'ouvre seule dès qu'elle
+ * contient quelque chose.
+ */
+function CollapsibleSection({ title, count = 0, eager = false, children }: Readonly<{
+  title: string
+  count?: number
+  eager?: boolean
+  children: React.ReactNode
+}>) {
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const open = chosen ?? (eager && count > 0)
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-muted-foreground">{icon}</span>
-      <span className="text-sm font-semibold text-foreground">{title}</span>
-      {typeof count === "number" && count > 0 && (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium text-muted-foreground">{count}</span>
-      )}
-    </div>
-  )
-}
-
-/** Section toujours ouverte (sous-tâches, checklist, pièces jointes…). */
-function Section({ icon, title, count, children }: Readonly<{ icon: React.ReactNode; title: string; count?: number; children: React.ReactNode }>) {
-  return (
-    <section>
-      <div className="mb-2"><SectionHeading icon={icon} title={title} count={count} /></div>
-      {children}
-    </section>
-  )
-}
-
-/** Section repliable (Spec IA, relations, GitHub) - le contenu n'est monté qu'à l'ouverture. */
-function CollapsibleSection({
-  icon, title, count, defaultOpen = false, children,
-}: Readonly<{ icon: React.ReactNode; title: string; count?: number; defaultOpen?: boolean; children: React.ReactNode }>) {
-  return (
-    <Collapsible defaultOpen={defaultOpen}>
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md py-1 text-left transition-colors hover:text-foreground">
-        <SectionHeading icon={icon} title={title} count={count} />
-        <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
-      </CollapsibleTrigger>
-      {/* -mx-1 px-1 + pb-1 : réserve interne pour que le focus-ring des inputs ne soit pas rogné
-          par l'overflow-hidden du CollapsibleContent (animation Radix), sans décaler le contenu. */}
-      <CollapsibleContent className="-mx-1 px-1 pt-3 pb-1">{children}</CollapsibleContent>
-    </Collapsible>
+    <Fold variant="row" title={title} aside={count > 0 ? count : undefined} open={open} onOpenChange={(next) => { if (next !== open) setChosen(next) }}
+      contentClassName="pb-2">
+      {(eager || open) && children}
+    </Fold>
   )
 }
 
@@ -272,10 +250,10 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
       {IS_DESKTOP && (
         <DesktopGitHubConnect purpose="Sign in to GitHub to keep the status of these pull requests up to date. A merged pull request completes its issue." />
       )}
-      {loading && <p className="text-xs text-muted-foreground text-center py-4">Loading…</p>}
+      {loading && <p className="text-xs text-muted-foreground py-1">Loading…</p>}
 
       {!loading && links.length === 0 && (
-        <p className="text-xs text-muted-foreground text-center py-4 italic">No GitHub links yet.</p>
+        <p className="text-xs text-muted-foreground py-1">No GitHub links yet.</p>
       )}
 
       {links.map((link) => (
@@ -355,7 +333,7 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
             ))}
           </div>
           <Input
-            className="h-8 w-full text-xs"
+            className="h-8 w-full"
             placeholder="owner/repo"
             value={repoFullName}
             onChange={(e) => setRepoFullName(e.target.value)}
@@ -363,14 +341,14 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
           {linkType === "PR" && (
             <>
               <Input
-                className="h-8 w-full text-xs"
+                className="h-8 w-full"
                 placeholder="PR number"
                 type="number"
                 value={prNumber}
                 onChange={(e) => setPrNumber(e.target.value)}
               />
               <Input
-                className="h-8 w-full text-xs"
+                className="h-8 w-full"
                 placeholder="PR link (optional, found from the number)"
                 value={prUrl}
                 onChange={(e) => setPrUrl(e.target.value)}
@@ -380,13 +358,13 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
           {linkType === "COMMIT" && (
             <>
               <Input
-                className="h-8 w-full text-xs"
+                className="h-8 w-full"
                 placeholder="Commit SHA"
                 value={commitSha}
                 onChange={(e) => setCommitSha(e.target.value)}
               />
               <Input
-                className="h-8 w-full text-xs"
+                className="h-8 w-full"
                 placeholder="Commit link (optional, found from the hash)"
                 value={commitUrl}
                 onChange={(e) => setCommitUrl(e.target.value)}
@@ -394,7 +372,7 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
             </>
           )}
           <Input
-            className="h-8 w-full text-xs"
+            className="h-8 w-full"
             placeholder="Title (optional)"
             value={linkTitle}
             onChange={(e) => setLinkTitle(e.target.value)}
@@ -458,7 +436,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
     <div className="flex flex-col gap-4">
       {/* Zone de saisie - en tête : le commentaire posté apparaît juste en dessous (plus récent d'abord). */}
       <div className="flex gap-3">
-        <UserAvatar email={currentUser?.email} name={currentUser?.displayName ?? currentUser?.email} avatarUrl={currentUser?.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[0.5625rem]" />
+        <UserAvatar email={currentUser?.email} name={currentUser?.displayName ?? currentUser?.email} avatarUrl={currentUser?.avatarUrl} className="size-7 shrink-0 mt-0.5" />
         <div className="flex flex-1 flex-col gap-2">
           <Textarea
             placeholder="Add a comment…  (Ctrl+Enter to send)"
@@ -469,17 +447,17 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
           />
           {comment.trim() && (
             <div className="flex justify-end">
-              <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onSend}>
-                <Send className="size-3" /> Comment
+              <Button onClick={onSend}>
+                <Send /> Comment
               </Button>
             </div>
           )}
         </div>
       </div>
 
-      {loading && <p className="text-xs text-muted-foreground text-center py-4">Loading…</p>}
+      {loading && <p className="text-xs text-muted-foreground py-1">Loading…</p>}
       {!loading && entries.length === 0 && (
-        <p className="text-xs text-muted-foreground italic py-2">No activity yet.</p>
+        <p className="text-xs text-muted-foreground py-1">No activity yet.</p>
       )}
 
       {shown.length > 0 && (
@@ -492,11 +470,11 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
               const agent = agentName(c.via, c.model)
               return (
                 <div key={`c-${c.id}`} className="flex gap-3">
-                  <UserAvatar email={c.author.email} name={c.author.displayName ?? c.author.email} avatarUrl={c.author.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[0.5625rem]" />
+                  <UserAvatar email={c.author.email} name={c.author.displayName ?? c.author.email} avatarUrl={c.author.avatarUrl} className="size-7 shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center gap-2">
                       {/* Écrit par un agent pour son auteur (R51, #471) : « qwen3:8b for Pierre ». */}
-                      <span className="text-xs font-semibold text-foreground">{agent || (c.author.displayName ?? c.author.email)}</span>
+                      <span className="text-sm font-semibold text-foreground">{agent || (c.author.displayName ?? c.author.email)}</span>
                       {agent && (
                         <span className="text-xs text-subtle">
                           {activityText.forWhom.replace("{who}", c.author.displayName ?? c.author.email)}
@@ -524,8 +502,8 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
                   <div className={cn("size-1.5 rounded-full", a.via ? "bg-brand/60" : "bg-muted-foreground/40")} />
                 </div>
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span className="shrink-0 text-xs font-medium text-foreground">{line.who}</span>
-                  <span className="truncate text-xs text-muted-foreground">
+                  <span className="shrink-0 text-sm font-medium text-foreground">{line.who}</span>
+                  <span className="truncate text-sm text-muted-foreground">
                     {line.what}
                     {line.link && <> <a href={line.link.href} target="_blank" rel="noopener noreferrer" className="text-foreground hover:underline">{line.link.label}</a></>}
                     {line.change && <> : <span className="text-subtle">{line.change.from}</span> → <span className="text-foreground">{line.change.to}</span></>}
@@ -631,10 +609,10 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
 
       {/* List */}
       {loading && (
-        <p className="text-xs text-muted-foreground text-center py-4">Loading…</p>
+        <p className="text-xs text-muted-foreground py-1">Loading…</p>
       )}
       {!loading && attachments.length === 0 && (
-        <p className="text-xs text-muted-foreground text-center py-4 italic">No attachments yet.</p>
+        <p className="text-xs text-muted-foreground py-1">No attachments yet.</p>
       )}
       {!loading && attachments.length > 0 && (
         <div className="flex flex-col gap-2">
@@ -660,7 +638,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
               )}
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium truncate text-foreground">{a.originalName}</p>
+                <p className="text-sm font-medium truncate text-foreground">{a.originalName}</p>
                 <p className="text-2xs text-muted-foreground">
                   {formatFileSize(a.fileSize)} · {a.uploadedByName}
                 </p>
@@ -704,8 +682,8 @@ const STORY_POINT_PRESETS: (number | null)[] = [null, 1, 2, 3, 5, 8, 13]
 
 // ─── Sous-tâches (PROD-2.1) ────────────────────────────────────────────────────
 export function SubtasksTab({
-  issueId, projectId, workspaceSlug,
-}: Readonly<{ issueId: number; projectId: number; workspaceSlug: string }>) {
+  issueId, projectId, workspaceSlug, onCount,
+}: Readonly<{ issueId: number; projectId: number; workspaceSlug: string; onCount?: (count: number) => void }>) {
   const createIssue = useIssueStore((s) => s.createIssue)
   const statuses = useIssueStore((s) => s.statuses)
   const [children, setChildren] = useState<Issue[]>([])
@@ -716,10 +694,10 @@ export function SubtasksTab({
   const refresh = useCallback(() => {
     setLoading(true)
     listChildIssues(workspaceSlug, projectId, issueId)
-      .then(setChildren)
+      .then((list) => { setChildren(list); onCount?.(list.length) })
       .catch(() => null)
       .finally(() => setLoading(false))
-  }, [workspaceSlug, projectId, issueId])
+  }, [workspaceSlug, projectId, issueId, onCount])
 
   useEffect(() => { refresh() }, [refresh])
 
@@ -753,22 +731,21 @@ export function SubtasksTab({
 
   return (
     <div className="flex flex-col gap-2">
-      {loading && <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>}
+      {loading && <p className="text-xs text-muted-foreground py-1">Loading…</p>}
       {!loading && children.length === 0 && (
-        <p className="text-xs text-muted-foreground italic py-2">No subtasks.</p>
+        <p className="text-xs text-muted-foreground py-1">No subtasks.</p>
       )}
       {children.map((c) => (
         <div key={c.id} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 bg-block-soft">
           <CircleDot className="size-3.5 shrink-0" style={{ color: c.status?.color }} />
           <span className="w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground">{c.identifier}</span>
-          <span className="flex-1 truncate text-xs text-foreground">{c.title}</span>
+          <span className="flex-1 truncate text-sm text-foreground">{c.title}</span>
           {c.assignee && (
             <UserAvatar
               email={c.assignee.email}
               name={c.assignee.displayName ?? c.assignee.email}
               avatarUrl={c.assignee.avatarUrl}
               className="size-5 shrink-0"
-              fallbackClassName="text-[0.5rem]"
             />
           )}
         </div>
@@ -779,10 +756,10 @@ export function SubtasksTab({
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add() } }}
           placeholder="New subtask…"
-          className="h-8 flex-1 text-xs"
+          className="h-8 flex-1"
         />
-        <Button size="sm" className="h-8 gap-1 text-xs" onClick={add} disabled={!title.trim() || adding}>
-          <Plus className="size-3.5" /> Add
+        <Button onClick={add} disabled={!title.trim() || adding}>
+          <Plus /> Add
         </Button>
       </div>
     </div>
@@ -861,9 +838,9 @@ export function ChecklistTab({
           <span className="text-2xs text-muted-foreground">{doneCount}/{items.length}</span>
         </div>
       )}
-      {loading && <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>}
+      {loading && <p className="text-xs text-muted-foreground py-1">Loading…</p>}
       {!loading && items.length === 0 && (
-        <p className="text-xs text-muted-foreground italic py-2">No checklist items.</p>
+        <p className="text-xs text-muted-foreground py-1">No checklist items.</p>
       )}
       {items.map((item) => (
         <div key={item.id} className="group flex items-center gap-2">
@@ -881,7 +858,7 @@ export function ChecklistTab({
           </button>
           {/* L'étiquette de l'agent suit le texte, et se lit sans survol (m7 de #609). */}
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className={cn("text-xs", item.done && "text-muted-foreground line-through")}>{item.content}</span>
+            <span className={cn("text-sm", item.done && "text-muted-foreground line-through")}>{item.content}</span>
             {item.done && item.checkedByAgent && (
               <span title={text.checkedByAgentHint} className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
                 {text.checkedByAgent}
@@ -904,10 +881,10 @@ export function ChecklistTab({
           onChange={(e) => setContent(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add() } }}
           placeholder="Add an item…"
-          className="h-8 flex-1 text-xs"
+          className="h-8 flex-1"
         />
-        <Button size="sm" className="h-8 gap-1 text-xs" onClick={add} disabled={!content.trim() || adding}>
-          <Plus className="size-3.5" /> Add
+        <Button onClick={add} disabled={!content.trim() || adding}>
+          <Plus /> Add
         </Button>
       </div>
     </div>
@@ -981,9 +958,9 @@ function WorklogTab({
           <span className="font-semibold text-foreground">{formatMinutes(total)}</span>
         </div>
       )}
-      {loading && <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>}
+      {loading && <p className="text-xs text-muted-foreground py-1">Loading…</p>}
       {!loading && entries.length === 0 && (
-        <p className="text-xs text-muted-foreground italic py-2">No time logged yet.</p>
+        <p className="text-xs text-muted-foreground py-1">No time logged yet.</p>
       )}
       {entries.map((e) => (
         <div key={e.id} className="group flex items-center gap-2 border-b border-border/50 py-1.5 last:border-0">
@@ -992,7 +969,6 @@ function WorklogTab({
             name={e.user.displayName ?? e.user.email}
             avatarUrl={e.user.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[0.5rem]"
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -1018,16 +994,16 @@ function WorklogTab({
           value={minutes}
           onChange={(e) => setMinutes(e.target.value)}
           placeholder="Min."
-          className="h-8 w-16 text-xs"
+          className="h-8 w-20"
         />
         <Input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add() } }}
           placeholder="Description (optional)"
-          className="h-8 min-w-0 flex-1 text-xs"
+          className="h-8 min-w-0 flex-1"
         />
-        <Button size="sm" className="h-8 shrink-0 gap-1 text-xs" onClick={add} disabled={!minutes || adding}>
+        <Button className="shrink-0" onClick={add} disabled={!minutes || adding}>
           <Plus className="size-3.5" /> Log
         </Button>
       </div>
@@ -1086,15 +1062,15 @@ function RelationsTab({
 
   return (
     <div className="flex flex-col gap-2">
-      {loading && <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>}
+      {loading && <p className="text-xs text-muted-foreground py-1">Loading…</p>}
       {!loading && relations.length === 0 && (
-        <p className="text-xs text-muted-foreground italic py-2">No relations.</p>
+        <p className="text-xs text-muted-foreground py-1">No relations.</p>
       )}
       {relations.map((r) => (
         <div key={r.id} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 bg-block-soft">
           <Badge variant="outline" className="text-2xs shrink-0">{relationLabel(r)}</Badge>
           <span className="w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground">{r.relatedIssue.identifier}</span>
-          <span className="flex-1 truncate text-xs text-foreground">{r.relatedIssue.title}</span>
+          <span className="flex-1 truncate text-sm text-foreground">{r.relatedIssue.title}</span>
           <button
             type="button"
             onClick={() => remove(r.id)}
@@ -1132,7 +1108,7 @@ function RelationsTab({
             ))}
           </SelectContent>
         </Select>
-        <Button size="sm" className="h-8 shrink-0 gap-1 text-xs" onClick={add} disabled={!targetId || adding}>
+        <Button className="shrink-0" onClick={add} disabled={!targetId || adding}>
           <Plus className="size-3.5" /> Link
         </Button>
       </div>
@@ -1210,7 +1186,8 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
   const [cycleId, setCycleId] = useState<number | null>(null)
   const [projectCycles, setProjectCycles] = useState<Cycle[]>([])
   // Compteurs des sections repliées (badges façon Linear) - chargés à l'ouverture, visibles repliés.
-  const [sectionCounts, setSectionCounts] = useState({ checklist: 0, attachments: 0, relations: 0 })
+  const [sectionCounts, setSectionCounts] = useState({ subtasks: 0, checklist: 0, attachments: 0, relations: 0 })
+  const countSubtasks = useCallback((subtasks: number) => setSectionCounts((c) => (c.subtasks === subtasks ? c : { ...c, subtasks })), [])
 
   // Agents de délégation : proposés DANS le menu Assignee (déléguer = comme assigner une personne).
   const deliveryProviders = useDeliveryStore((s) => (projectId ? s.projectProviders[projectId] : undefined))
@@ -1455,131 +1432,139 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
     <div className="@container flex min-h-0 flex-1 flex-col">
       <article aria-label={issue.title} className="flex min-h-0 flex-1 flex-col">
 
-        {/* ── Topbar (GitHub-style: breadcrumb + actions) ── */}
-        <div className="flex shrink-0 items-center gap-2 px-4 py-2">
-          <span className="text-xs font-mono text-muted-foreground">{issue.identifier}</span>
-          <span className="text-subtle text-xs">·</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className="flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-block-soft transition-colors">
-                <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: currentStatusColor }} />
-                <span>{statusName || statusCfg.label}</span>
-                <ChevronDown className="size-3 ml-0.5 opacity-60" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-48">
-              {displayStatuses.length > 0 ? displayStatuses.map((s) => (
-                  <DropdownMenuItem
-                    key={s.id}
-                    className="flex items-center gap-2 text-xs"
-                    onClick={async () => {
-                      setStatusId(s.id)
-                      setStatusName(s.name)
-                      setStatusCategory(s.category)
-                      await callUpdate({ statusId: s.id })
-                      toast.success(`Status → ${s.name}`)
-                    }}
-                  >
-                    <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
-                    {s.name}
-                    {statusId === s.id && <CheckIcon className="ml-auto size-3 text-primary" />}
-                  </DropdownMenuItem>
-              )) : (Object.keys(STATUS_CATEGORY_CONFIG) as IssueStatusCategory[]).map((cat) => (
-                <DropdownMenuItem
-                  key={cat}
-                  className={cn("flex items-center gap-2 text-xs", STATUS_CATEGORY_CONFIG[cat].color)}
-                  onClick={() => {
-                    setStatusCategory(cat)
-                    setStatusName(STATUS_CATEGORY_CONFIG[cat].label)
-                    toast.success(`Status → ${STATUS_CATEGORY_CONFIG[cat].label}`)
-                  }}
-                >
-                  {STATUS_CATEGORY_CONFIG[cat].icon}
-                  {STATUS_CATEGORY_CONFIG[cat].label}
-                  {statusCategory === cat && <CheckIcon className="ml-auto size-3 text-primary" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {pinned && (
-            <span className="flex items-center gap-1 rounded-full bg-tint-yellow px-2 py-0.5 text-2xs font-medium text-ink-yellow">
-              <Pin className="size-3" /> Pinned
-            </span>
-          )}
-
-          <div className="flex-1" />
-
-          {/* Menu d'actions façon GitHub */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" title="Actions">
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-48">
-              {/* Le lien partagé rouvre le board avec l'issue dans le volet (`?issue=`), pas la page isolée. */}
-              <DropdownMenuItem className="gap-2 text-xs" onClick={() => copyToClipboard(`${window.location.origin}/${workspaceSlug}/projects/${projectId}?issue=${issue.id}`, "Link copied")}>
-                <LinkIcon className="size-3.5" /> Copy link
-              </DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs" onClick={() => copyToClipboard(issue.identifier, "ID copied")}>
-                <Hash className="size-3.5" /> {`Copy ID (${issue.identifier})`}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2 text-xs" onClick={handleTogglePin}>
-                {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-                {pinned ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
-              <DropdownMenuItem className="gap-2 text-xs" onClick={handleArchive}>
-                {issue.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
-                {issue.archived ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="gap-2 text-xs text-destructive focus:text-destructive"
-                onSelect={(e) => { e.preventDefault(); setDeleteOpen(true) }}
-              >
-                <Trash2 className="size-3.5" /> Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <DeleteConfirmDialog
-            open={deleteOpen}
-            onOpenChange={setDeleteOpen}
-            title="Delete issue?"
-            description={`"${issue.title}" will be permanently deleted. This action cannot be undone.`}
-            confirmLabel="Delete"
-            onConfirm={handleDelete}
-          />
-        </div>
-
         {/* ── Main body: deux colonnes dans un volet large, empilées + scroll unique dans un volet étroit (QA2-15) ── */}
         <div className="flex flex-1 min-h-0 flex-col overflow-y-auto @2xl:flex-row @2xl:overflow-hidden">
 
           {/* Left: title + description + comments (scrollable) */}
           <div className="flex-1 min-w-0 px-6 py-5 flex flex-col gap-5 @2xl:overflow-y-auto @2xl:[--pane-end:-1.25rem]">
-            {/* Title - inline editable */}
-            {editingTitle ? (
-              <input
-                ref={titleRef}
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                onBlur={onTitleBlur}
-                onKeyDown={onTitleKeyDown}
-                className="w-full text-xl font-semibold text-foreground leading-snug bg-transparent border-b-2 border-ring outline-none pb-0.5"
+            {/* La tête : ce que c'est, puis où cela en est. La clé de l'issue se lit dans la barre du volet. */}
+            <header className="flex flex-col gap-2.5">
+              <div className="flex items-start gap-2">
+                {/* Title - inline editable */}
+                {editingTitle ? (
+                  <input
+                    ref={titleRef}
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onBlur={onTitleBlur}
+                    onKeyDown={onTitleKeyDown}
+                    className="min-w-0 flex-1 border-b-2 border-ring bg-transparent pb-0.5 text-title text-foreground outline-none"
+                  />
+                ) : (
+                  <h2 className="min-w-0 flex-1 text-title text-foreground">
+                    <button
+                      type="button"
+                      className="group -ml-1.5 flex w-[calc(100%+0.375rem)] items-start gap-2 rounded-md px-1.5 text-left transition-colors hover:bg-block-soft"
+                      onClick={() => setEditingTitle(true)}
+                      title="Click to edit"
+                    >
+                      <span className="min-w-0 flex-1 wrap-anywhere">{title || issue.title}</span>
+                      <Pencil className="mt-1.5 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                    </button>
+                  </h2>
+                )}
+              {/* Menu d'actions façon GitHub */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" title="Actions">
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-48">
+                  {/* Le lien partagé rouvre le board avec l'issue dans le volet (`?issue=`), pas la page isolée. */}
+                  <DropdownMenuItem className="gap-2 text-xs" onClick={() => copyToClipboard(`${window.location.origin}/${workspaceSlug}/projects/${projectId}?issue=${issue.id}`, "Link copied")}>
+                    <LinkIcon className="size-3.5" /> Copy link
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="gap-2 text-xs" onClick={() => copyToClipboard(issue.identifier, "ID copied")}>
+                    <Hash className="size-3.5" /> {`Copy ID (${issue.identifier})`}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="gap-2 text-xs" onClick={handleTogglePin}>
+                    {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+                    {pinned ? "Unpin" : "Pin"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="gap-2 text-xs" onClick={handleArchive}>
+                    {issue.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+                    {issue.archived ? "Unarchive" : "Archive"}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="gap-2 text-xs text-destructive focus:text-destructive"
+                    onSelect={(e) => { e.preventDefault(); setDeleteOpen(true) }}
+                  >
+                    <Trash2 className="size-3.5" /> Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="flex h-control-sm items-center gap-2 rounded-full bg-soft px-3 text-sm font-medium text-foreground transition-colors hover:bg-soft-hover">
+                    <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: currentStatusColor }} />
+                    <span>{statusName || statusCfg.label}</span>
+                    <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-48">
+                  {displayStatuses.length > 0 ? displayStatuses.map((s) => (
+                      <DropdownMenuItem
+                        key={s.id}
+                        className="flex items-center gap-2 text-xs"
+                        onClick={async () => {
+                          setStatusId(s.id)
+                          setStatusName(s.name)
+                          setStatusCategory(s.category)
+                          await callUpdate({ statusId: s.id })
+                          toast.success(`Status → ${s.name}`)
+                        }}
+                      >
+                        <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                        {s.name}
+                        {statusId === s.id && <CheckIcon className="ml-auto size-3 text-primary" />}
+                      </DropdownMenuItem>
+                  )) : (Object.keys(STATUS_CATEGORY_CONFIG) as IssueStatusCategory[]).map((cat) => (
+                    <DropdownMenuItem
+                      key={cat}
+                      className={cn("flex items-center gap-2 text-xs", STATUS_CATEGORY_CONFIG[cat].color)}
+                      onClick={() => {
+                        setStatusCategory(cat)
+                        setStatusName(STATUS_CATEGORY_CONFIG[cat].label)
+                        toast.success(`Status → ${STATUS_CATEGORY_CONFIG[cat].label}`)
+                      }}
+                    >
+                      {STATUS_CATEGORY_CONFIG[cat].icon}
+                      {STATUS_CATEGORY_CONFIG[cat].label}
+                      {statusCategory === cat && <CheckIcon className="ml-auto size-3 text-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {pinned && (
+                <span className="flex items-center gap-1 rounded-full bg-tint-yellow px-2 py-0.5 text-2xs font-medium text-ink-yellow">
+                  <Pin className="size-3" /> Pinned
+                </span>
+              )}
+              </div>
+              <DeleteConfirmDialog
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                title="Delete issue?"
+                description={`"${issue.title}" will be permanently deleted. This action cannot be undone.`}
+                confirmLabel="Delete"
+                onConfirm={handleDelete}
               />
-            ) : (
-              <button
-                type="button"
-                className="w-full text-xl font-semibold text-foreground leading-snug rounded-sm px-0.5 -mx-0.5 hover:bg-block-soft transition-colors group flex items-start gap-2 text-left"
-                onClick={() => setEditingTitle(true)}
-                title="Click to edit"
-              >
-                <span className="flex-1">{title || issue.title}</span>
-                <Pencil className="size-3.5 mt-1 shrink-0 opacity-0 group-hover:opacity-40 transition-opacity" />
-              </button>
+            </header>
+
+            {/* La mission de l'issue : où elle en est et ce qu'elle demande, avant tout le reste (TF-AGENT-DELIVERY). */}
+            {workspaceSlug && projectId && (
+              <DelegateAgentControl
+                workspaceSlug={workspaceSlug}
+                projectId={projectId}
+                issueId={issueId}
+                goal={`${title} (${issue.identifier})`}
+              />
             )}
 
             {/* La carte de résultat d'une mission finie (R78, « Relire ») : sous le titre, avant la description. */}
@@ -1590,65 +1575,66 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
             {/* Description - rendu markdown interactif (cases à cocher) + petit éditeur */}
             <div>
-              <p className="text-xs font-semibold text-muted-foreground mb-2">Description</p>
+              <h3 className="sr-only">Description</h3>
               <IssueDescription value={description} onSave={saveDescriptionValue} />
             </div>
 
-            {/* Spec IA - repliable (feature phare : spec + prompt + découpage) */}
-            {workspaceSlug && projectId && issue?.id && (
-              <CollapsibleSection icon={<Sparkles className="size-4" />} title="AI Spec">
-                <IssueAiSpecPanel
-                  workspaceSlug={workspaceSlug}
-                  projectId={projectId}
-                  issueId={Number(issue.id)}
-                  onApplied={handleAiApplied}
-                />
-              </CollapsibleSection>
-            )}
+            {/* Le reste se compte sur sa rangée et s'ouvre sur place. */}
+            <div className="flex flex-col gap-2">
+              {/* Spec IA (feature phare : spec + prompt + découpage) */}
+              {workspaceSlug && projectId && issue?.id && (
+                <CollapsibleSection title="AI Spec">
+                  <IssueAiSpecPanel
+                    workspaceSlug={workspaceSlug}
+                    projectId={projectId}
+                    issueId={Number(issue.id)}
+                    onApplied={handleAiApplied}
+                  />
+                </CollapsibleSection>
+              )}
 
-            <Separator />
+              {/* Sous-tâches : ouvertes dès qu'il y en a */}
+              {workspaceSlug && projectId && (
+                <CollapsibleSection title="Subtasks" count={sectionCounts.subtasks} eager>
+                  <SubtasksTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} onCount={countSubtasks} />
+                </CollapsibleSection>
+              )}
 
-            {/* Sous-tâches - section dédiée, sous la description (façon Asana/Linear) */}
-            {workspaceSlug && projectId && (
-              <Section icon={<Layers className="size-4" />} title="Subtasks">
-                <SubtasksTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
-              </Section>
-            )}
+              {/* Checklist */}
+              {workspaceSlug && projectId && (
+                <CollapsibleSection title="Checklist" count={sectionCounts.checklist}>
+                  <ChecklistTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
+                </CollapsibleSection>
+              )}
 
-            {/* Checklist - repliable (secondaire ; le contenu ne se charge qu'à l'ouverture) */}
-            {workspaceSlug && projectId && (
-              <CollapsibleSection icon={<CheckCircle2 className="size-4" />} title="Checklist" count={sectionCounts.checklist}>
-                <ChecklistTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
-              </CollapsibleSection>
-            )}
+              {/* Pièces jointes */}
+              {workspaceSlug && projectId && (
+                <CollapsibleSection title="Attachments" count={sectionCounts.attachments}>
+                  <AttachmentsTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
+                </CollapsibleSection>
+              )}
 
-            {/* Pièces jointes - repliable (secondaire) */}
-            {workspaceSlug && projectId && (
-              <CollapsibleSection icon={<Paperclip className="size-4" />} title="Attachments" count={sectionCounts.attachments}>
-                <AttachmentsTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
-              </CollapsibleSection>
-            )}
+              {/* Relations */}
+              {workspaceSlug && projectId && (
+                <CollapsibleSection title="Relations" count={sectionCounts.relations}>
+                  <RelationsTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
+                </CollapsibleSection>
+              )}
 
-            {/* Relations - repliable */}
-            {workspaceSlug && projectId && (
-              <CollapsibleSection icon={<Link2 className="size-4" />} title="Relations" count={sectionCounts.relations}>
-                <RelationsTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
-              </CollapsibleSection>
-            )}
+              {/* GitHub. La pull request d'un agent s'y lie seule ;
+                  sur le serveur, les statuts se relisent avec l'intégration GitHub de l'espace, dans l'app avec le compte
+                  GitHub de la personne. */}
+              {workspaceSlug && (
+                <CollapsibleSection title="GitHub" count={githubLinks[issueId]?.length ?? 0}>
+                  <GitHubTab issueId={issueId} workspaceSlug={workspaceSlug} />
+                </CollapsibleSection>
+              )}
 
-            {/* GitHub - repliable (le contenu ne se charge qu'à l'ouverture). La pull request d'un agent s'y lie seule ;
-                sur le serveur, les statuts se relisent avec l'intégration GitHub de l'espace, dans l'app avec le compte
-                GitHub de la personne. */}
-            {workspaceSlug && (
-              <CollapsibleSection icon={<BrandLogo slug="github" name="GitHub" className="size-4" />} title="GitHub" count={githubLinks[issueId]?.length ?? 0}>
-                <GitHubTab issueId={issueId} workspaceSlug={workspaceSlug} />
-              </CollapsibleSection>
-            )}
-
-            <Separator />
+            </div>
 
             {/* Activité + commentaires - fil unifié tout en bas */}
-            <Section icon={<Activity className="size-4" />} title="Activity" count={storeComments.length}>
+            <section className="mt-2 flex flex-col gap-3">
+              <SectionHeader as="h3" title="Activity" count={storeComments.length} />
               <ActivityFeed
                 comments={storeComments}
                 activity={storeActivity}
@@ -1658,12 +1644,12 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                 onSend={handleSendComment}
                 onDelete={handleDeleteComment}
               />
-            </Section>
+            </section>
           </div>
 
           {/* Right: metadata sidebar (fully editable) - empilée sous le contenu dans un volet étroit */}
           <div className="w-full shrink-0 border-t border-border px-5 py-5 @2xl:w-72 @4xl:w-96 @2xl:border-t-0 @2xl:border-l @2xl:overflow-y-auto @2xl:[--pane-end:-1.25rem]">
-            <p className="text-xs font-semibold text-muted-foreground mb-2">Details</p>
+            <SectionHeader as="h3" size="group" title="Details" className="mb-2" />
 
             {/* Priority */}
             <MetaRow icon={<Flag className="size-3.5" />} label="Priority">
@@ -1694,7 +1680,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
             {/* Assignee - un seul menu cherchable (Linear-like) : la reco IA vit EN HAUT du menu,
                 les membres au milieu, les agents en bas. Plus de panneau de scores a cote. */}
-            <MetaRow icon={<Avatar className="size-3.5"><AvatarFallback className="text-[0.4375rem]">?</AvatarFallback></Avatar>} label="Assignee">
+            <MetaRow icon={<UserRound className="size-3.5" />} label="Assignee">
               {workspaceSlug && projectId ? (
                 <AssigneeMenu
                   workspaceSlug={workspaceSlug}
@@ -1747,16 +1733,6 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                 <span className="text-sm text-muted-foreground">{agentWorking ?? assignee?.name ?? "Unassigned"}</span>
               )}
             </MetaRow>
-
-            {/* Délégation à un agent de livraison (TF-AGENT-DELIVERY) */}
-            {workspaceSlug && projectId && (
-              <DelegateAgentControl
-                workspaceSlug={workspaceSlug}
-                projectId={projectId}
-                issueId={issueId}
-                goal={issue ? `${title} (${issue.identifier})` : undefined}
-              />
-            )}
 
             {/* Labels - multi-select */}
             <MetaRow icon={<Tag className="size-3.5" />} label="Labels">
@@ -1878,23 +1854,16 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
             {/* Created - read-only (reste dans la liste de propriétés) */}
             <MetaRow icon={<Activity className="size-3.5" />} label="Created">
-              <span className="text-xs text-muted-foreground">
+              <span className="px-3 text-sm text-foreground">
                 {parseServerDate(issue.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
               </span>
             </MetaRow>
 
-            {/* Suivi du temps - bloc dédié en bas (plus lourd que les propriétés → isolé sous un séparateur) */}
+            {/* Suivi du temps : plus lourd que les propriétés, il se replie en bas */}
             {workspaceSlug && projectId && (
-              <>
-                <Separator className="my-3" />
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Clock className="size-3.5 shrink-0" />
-                    <span>Time tracking</span>
-                  </div>
-                  <WorklogTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
-                </div>
-              </>
+              <Fold variant="row" title="Time tracking" className="mt-4">
+                <WorklogTab issueId={issueId} projectId={projectId} workspaceSlug={workspaceSlug} />
+              </Fold>
             )}
           </div>
         </div>

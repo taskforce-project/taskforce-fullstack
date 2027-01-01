@@ -32,15 +32,13 @@ describe("MemberSkillsCard and MemberAvailabilityCard", () => {
     expect(screen.getByRole("heading", { level: 4, name: /^Availability/ })).toBeInTheDocument()
   })
 
-  it("write their Add links in the ink blue made for text, which holds 4.5:1 in dark", async () => {
+  it("offer to add with a button of the same family as the others, never with blue text", async () => {
     useSkillStore.setState({ profilesByUser: {}, fetchMemberSkills: vi.fn(async () => undefined) })
     useAvailabilityStore.setState({ leavesByUser: {}, fetchLeaves: vi.fn(async () => undefined) })
     render(<><MemberSkillsCard slug="acme" userId={12} canEdit /><MemberAvailabilityCard slug="acme" userId={12} canEdit /></>)
 
     for (const name of ["Add some", "Add one"]) {
-      const add = await screen.findByRole("button", { name })
-      expect(add).toHaveClass("text-ink-blue")
-      expect(add).not.toHaveClass("text-primary")
+      expect(await screen.findByRole("button", { name })).toHaveAttribute("data-variant", "secondary")
     }
   })
 })

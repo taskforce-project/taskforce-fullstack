@@ -8,6 +8,9 @@ import {
   Activity, Gauge, Search, Bot, Sparkles, FlaskConical, Scale, HardDrive,
 } from "lucide-react"
 import { toast } from "sonner"
+import { SettingsBlock } from "@/components/settings/settings-block"
+import { Segmented } from "@/components/ui/segmented"
+import { LINK } from "@/lib/utils/link"
 import { CONSTANTS_EN } from "@/lib/constants_en"
 import { serviceOf } from "@/lib/cortex/work-lines"
 import { useTheme } from "next-themes"
@@ -98,26 +101,37 @@ interface SectionConfig {
   label: string
   icon: React.ReactNode
   group: string
+  /** Sous le nom de la section : une phrase qui dit à quoi elle sert. */
+  intro?: string
+  /** L'aide longue, repliée derrière « Learn more ». */
+  help?: readonly string[]
 }
 
+const { intros, helps } = CONSTANTS_EN.settings
+
 const ALL_SECTIONS: SectionConfig[] = [
-  { key: "profile",       label: "Profile",        icon: <User className="h-4 w-4" />,       group: "Personal" },
-  { key: "account",       label: "Account",        icon: <Globe className="h-4 w-4" />,      group: "Personal" },
-  { key: "appearance",    label: "Appearance",     icon: <Palette className="h-4 w-4" />,    group: "Personal" },
-  { key: "notifications", label: "Notifications",  icon: <Bell className="h-4 w-4" />,       group: "Personal" },
-  { key: "security",      label: "Security",       icon: <Key className="h-4 w-4" />,        group: "Personal" },
-  { key: "workspace",     label: "General",        icon: <Globe className="h-4 w-4" />,      group: "Workspace" },
-  { key: "usage",         label: "Cortex usage",   icon: <Gauge className="h-4 w-4" />,       group: "Workspace" },
-  { key: "evals",         label: "Test bank",      icon: <FlaskConical className="h-4 w-4" />, group: "Workspace" },
-  { key: "ai",            label: "AI",             icon: <Sparkles className="h-4 w-4" />,    group: "Workspace" },
-  { key: "integrations",  label: "Integrations",   icon: <Webhook className="h-4 w-4" />,    group: "Workspace" },
-  { key: "agents",        label: "Agents",         icon: <Bot className="h-4 w-4" />,        group: "Workspace" },
-  // Les règles de l'entreprise par couches (R157) : le libellé vient des textes de l'interface.
-  { key: "rules",         label: CONSTANTS_EN.rules.settingsLabelWorkspace, icon: <Scale className="h-4 w-4" />, group: "Workspace" },
+  { key: "profile",       label: "Profile",        icon: <User className="h-4 w-4" />,       group: "Personal", intro: intros.profile },
+  // Dans l'app desktop, ses blocs disent chacun ce qu'ils sont : ordinateur, compte, offre.
+  { key: "account",       label: "Account",        icon: <Globe className="h-4 w-4" />,      group: "Personal", intro: IS_DESKTOP ? undefined : intros.account },
+  { key: "appearance",    label: "Appearance",     icon: <Palette className="h-4 w-4" />,    group: "Personal", intro: intros.appearance },
+  { key: "notifications", label: "Notifications",  icon: <Bell className="h-4 w-4" />,       group: "Personal", intro: intros.notifications, help: [helps.notifications] },
+  { key: "security",      label: "Security",       icon: <Key className="h-4 w-4" />,        group: "Personal", intro: intros.security },
+  { key: "workspace",     label: "General",        icon: <Globe className="h-4 w-4" />,      group: "Workspace", intro: intros.workspace },
+  { key: "usage",         label: "Cortex usage",   icon: <Gauge className="h-4 w-4" />,       group: "Workspace", intro: intros.usage, help: [helps.usage] },
+  { key: "evals",         label: "Test bank",      icon: <FlaskConical className="h-4 w-4" />, group: "Workspace", intro: intros.evals, help: [helps.evals, ...helps.evalsRules] },
+  { key: "ai",            label: "AI",             icon: <Sparkles className="h-4 w-4" />,    group: "Workspace", intro: IS_DESKTOP ? intros.aiDesktop : intros.ai },
+  {
+    key: "integrations",  label: "Integrations",   icon: <Webhook className="h-4 w-4" />,    group: "Workspace", intro: intros.integrations,
+    help: [helps.integrations, IS_DESKTOP ? CONSTANTS_EN.integrations.catalogDesktop : CONSTANTS_EN.integrations.catalogWeb],
+  },
+  { key: "agents",        label: "Agents",         icon: <Bot className="h-4 w-4" />,        group: "Workspace", intro: intros.agents, help: [helps.agents] },
+  // Les règles de l'entreprise par couches (R157) : le libellé vient des textes de l'interface. Que les sources sont
+  // l'exception aux règles se lit sans rien ouvrir (R161 de #570, M1).
+  { key: "rules",         label: CONSTANTS_EN.rules.settingsLabelWorkspace, icon: <Scale className="h-4 w-4" />, group: "Workspace", intro: CONSTANTS_EN.rules.intro },
   // Où TaskForce range ce qu'il écrit (R156).
-  { key: "storage",       label: CONSTANTS_EN.storage.settingsLabel, icon: <HardDrive className="h-4 w-4" />, group: "Workspace" },
-  { key: "audit",         label: "Audit log",      icon: <Activity className="h-4 w-4" />,    group: "Workspace" },
-  { key: "privacy",       label: "Privacy & Data", icon: <Shield className="h-4 w-4" />,     group: "Personal" },
+  { key: "storage",       label: CONSTANTS_EN.storage.settingsLabel, icon: <HardDrive className="h-4 w-4" />, group: "Workspace", intro: CONSTANTS_EN.storage.intro },
+  { key: "audit",         label: "Audit log",      icon: <Activity className="h-4 w-4" />,    group: "Workspace", intro: intros.audit },
+  { key: "privacy",       label: "Privacy & Data", icon: <Shield className="h-4 w-4" />,     group: "Personal", intro: intros.privacy },
 ]
 
 /**
@@ -158,43 +172,6 @@ function FormField({ label, hint, htmlFor, children }: Readonly<{ label: string;
       </div>
       <div className="min-w-0">{children}</div>
     </div>
-  )
-}
-
-/**
- * Section de réglages « façon Claude » : plus de carte encadrée - juste un titre, une description et le
- * contenu directement, séparés par un filet discret entre sections (retour user : « pas de cards à
- * l'intérieur, juste le contenu direct à droite »). Le variant danger garde un titre rouge pour l'alerte. Une section
- * qu'un lien peut viser (cf. `useSettingsFocus`) donne la section et son titre : le titre peut alors prendre le focus.
- * Il garde la largeur de son texte : l'anneau du focus entoure le titre, et non toute la ligne comme un champ vide.
- */
-function SectionCard({ title, description, children, danger = false, target }: Readonly<{
-  title: string
-  description?: string
-  children: React.ReactNode
-  danger?: boolean
-  target?: { section: React.Ref<HTMLElement>; heading: React.Ref<HTMLHeadingElement> }
-}>) {
-  return (
-    <section ref={target?.section} className={cn(
-      "border-b border-border pb-6 last:border-b-0 last:pb-0"
-    )}>
-      <div className="mb-4">
-        <h3
-          ref={target?.heading}
-          tabIndex={target ? -1 : undefined}
-          className={cn(
-            "text-sm font-semibold",
-            danger ? "text-destructive" : "text-foreground",
-            target && "w-fit rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          )}
-        >
-          {title}
-        </h3>
-        {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -298,7 +275,7 @@ function ProfilePanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Public profile" description="This information is visible to all workspace members.">
+      <SettingsBlock>
         <div className="flex flex-col gap-5">
 
           {/* ---- Avatar ---- */}
@@ -391,7 +368,7 @@ function ProfilePanel() {
               « Used for smart issue assignment » MENTAIT - le vrai éditeur de compétences (le seul lu par
               le smart-assign) vit sur la fiche d'un membre (/members/{id}). Cf. TF-SETTINGS-FAKE. */}
         </div>
-      </SectionCard>
+      </SettingsBlock>
       <div className="flex justify-end">
         <Button size="sm" className="h-8 text-xs" onClick={handleSave} disabled={saving}>
           {saving ? "Saving…" : "Save profile"}
@@ -445,7 +422,7 @@ function DesktopAccountPanel() {
   const earlierNote = !online && unreadable ? (
     <p className="text-sm text-muted-foreground">
       {earlierBefore}
-      <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+      <a href={`mailto:${TEAM_CONTACT}`} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>
       {earlierAfter}
     </p>
   ) : null
@@ -472,7 +449,7 @@ function DesktopAccountPanel() {
   return (
     <div className="flex flex-col gap-4">
       {!online && account !== null && (
-        <SectionCard title={t.thisComputer}>
+        <SettingsBlock title={t.thisComputer}>
           <div className="flex flex-col gap-5">
             {linkedEmail && (
               <p className="text-sm text-muted-foreground">
@@ -489,23 +466,23 @@ function DesktopAccountPanel() {
             ) : (
               <p className="text-sm text-muted-foreground">
                 {contactBefore}
-                <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+                <a href={`mailto:${TEAM_CONTACT}`} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>
                 {contactAfter}
               </p>
             )}
           </div>
-        </SectionCard>
+        </SettingsBlock>
       )}
       {online && account?.signedIn === false && (
-        <SectionCard title={t.title} description={t.withoutAccount}>
+        <SettingsBlock title={t.title} description={t.withoutAccount}>
           <div className="flex flex-col gap-5">
             {workName}
             <DesktopSignInPrompt />
           </div>
-        </SectionCard>
+        </SettingsBlock>
       )}
       {online && account?.signedIn === true && (
-        <SectionCard title={t.infoTitle} description={t.infoDescription}>
+        <SettingsBlock title={t.infoTitle} description={t.infoDescription}>
           <div className="flex flex-col gap-5">
             <FormField label={t.email} hint={t.emailHint}>
               <StyledInput type="email" aria-label={t.email} value={account.email || user?.email || ""} readOnly />
@@ -520,20 +497,20 @@ function DesktopAccountPanel() {
               </Button>
             </div>
           </div>
-        </SectionCard>
+        </SettingsBlock>
       )}
       {profiles && profiles.others.length > 0 && (
-        <SectionCard title={t.otherWorkTitle} description={online ? t.otherWorkDescription : t.otherWorkDescriptionOff}>
+        <SettingsBlock title={t.otherWorkTitle} description={online ? t.otherWorkDescription : t.otherWorkDescriptionOff}>
           <div className="flex flex-col gap-5">
             <DesktopOtherWork others={profiles.others} />
             {earlierNote}
           </div>
-        </SectionCard>
+        </SettingsBlock>
       )}
       {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
-      <SectionCard title={plan.title} description={online ? plan.description : plan.descriptionOff} target={{ section: planCard, heading: planTitle }}>
+      <SettingsBlock title={plan.title} description={online ? plan.description : plan.descriptionOff} target={{ section: planCard, heading: planTitle }}>
         <DesktopPlanCard />
-      </SectionCard>
+      </SettingsBlock>
       <DesktopAppSection />
     </div>
   )
@@ -581,7 +558,7 @@ function DesktopAppSection() {
   }
 
   return (
-    <SectionCard
+    <SettingsBlock
       title="TaskForce Desktop"
       description={`Version ${bridge?.version ?? ""}. ${
         fromStore
@@ -608,7 +585,7 @@ function DesktopAppSection() {
           </a>
         </Button>
       </div>
-    </SectionCard>
+    </SettingsBlock>
   )
 }
 
@@ -616,25 +593,25 @@ function DesktopAppSection() {
 function AccountPanel() {
   return (
     <div className="flex flex-col gap-4">
-      <AccountInfo />
+      <AccountInfo titled={false} />
       <AccountDeletion />
     </div>
   )
 }
 
-/** L'adresse du compte, qui ne change pas. */
-export function AccountInfo() {
+/** L'adresse du compte, qui ne change pas. Dans les réglages, le titre de la page suffit (`titled` à faux). */
+export function AccountInfo({ titled = true }: Readonly<{ titled?: boolean }>) {
   const { user } = useAuth()
   const t = usePreferencesStore((s) => s.t.accountPage)
 
   return (
-    <SectionCard title="Account info" description="Manage your login and account preferences.">
+    <SettingsBlock title={titled ? "Account info" : undefined} description={intros.account}>
       <div className="flex flex-col gap-5">
         <FormField label="Email" hint={t.emailHint}>
           <StyledInput type="email" aria-label="Email" value={user?.email ?? ""} readOnly />
         </FormField>
       </div>
-    </SectionCard>
+    </SettingsBlock>
   )
 }
 
@@ -882,7 +859,7 @@ function AppearancePanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Theme" description="Applies immediately and is remembered.">
+      <SettingsBlock title="Theme">
         <div className="flex gap-3">
           {(["system", "light", "dark"] as const).map((opt) => (
             <button
@@ -905,29 +882,14 @@ function AppearancePanel() {
             </button>
           ))}
         </div>
-      </SectionCard>
+      </SettingsBlock>
 
-      <SectionCard title="Accessibility" description="Reading comfort and visual adjustments. Applied immediately and remembered.">
+      <SettingsBlock title="Accessibility" description="Reading comfort and visual adjustments.">
         <div className="flex flex-col gap-6">
           {/* Taille du texte */}
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">Text size</p>
-            <div className="inline-flex p-0.5 rounded-full bg-block">
-              {FONT_SIZES.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  aria-pressed={fontSize === f.value}
-                  onClick={() => setFontSize(f.value)}
-                  className={cn(
-                    "rounded-full px-3 py-1.5 text-sm transition-colors",
-                    fontSize === f.value ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Text size" options={FONT_SIZES} value={fontSize} onChange={setFontSize} />
           </div>
 
           <Separator />
@@ -991,7 +953,7 @@ function AppearancePanel() {
             </Select>
           </div>
         </div>
-      </SectionCard>
+      </SettingsBlock>
     </div>
   )
 }
@@ -1049,10 +1011,7 @@ function NotificationsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard
-        title="Notifications"
-        description="Choose how Taskforce reaches you for each type of event."
-      >
+      <SettingsBlock>
         {prefs === null ? (
           failed ? (
             <div className="flex items-center justify-between gap-3 py-4">
@@ -1113,18 +1072,15 @@ function NotificationsPanel() {
               )
             })}
 
-            <p className="text-xs text-muted-foreground mt-3 leading-relaxed">
-              In-app notifications appear in the bell in real time. Email is opt-in and delivered only
-              when email is configured for your instance.
-            </p>
           </div>
         )}
-      </SectionCard>
+      </SettingsBlock>
     </div>
   )
 }
 
-function SecurityPanel() {
+/** `titled` : hors des réglages, où aucun titre de page ne dit ce qu'il montre. */
+function SecurityPanel({ titled }: Readonly<{ titled: boolean }>) {
   // Le métier auth est piloté par Keycloak via son API admin - l'utilisateur ne voit jamais Keycloak.
   // Reset mot de passe → parcours brandé de l'app (`/auth/forgot-password` : code par email templaté,
   // puis nouveau mot de passe). 2FA (TOTP) → gérée par l'app (secret + QR, V79).
@@ -1163,9 +1119,9 @@ function SecurityPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard
-        title="Authentication & security"
-        description="Manage your password and two-factor authentication."
+      <SettingsBlock
+        title={titled ? "Authentication & security" : undefined}
+        description={intros.security}
       >
         <div className="flex flex-col divide-y divide-border/50">
           {/* Mot de passe */}
@@ -1235,7 +1191,7 @@ function SecurityPanel() {
             )}
           </div>
         </div>
-      </SectionCard>
+      </SettingsBlock>
       <PasskeysCard />
       <DesktopSessionsCard />
     </div>
@@ -1277,7 +1233,7 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <SectionCard
+    <SettingsBlock
       title="Move or back up this workspace"
       description="The whole workspace in one file: its notes and documents, and every project you can see with its issues, history and attachments."
     >
@@ -1315,7 +1271,7 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
           </label>
         </div>
       </div>
-    </SectionCard>
+    </SettingsBlock>
   )
 }
 
@@ -1375,7 +1331,7 @@ function WorkspacePanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Workspace settings" description="Manage your workspace name and description.">
+      <SettingsBlock>
         <div className="flex flex-col gap-5">
           <FormField label="Workspace name" htmlFor={`${fieldId}-name`}>
             <StyledInput
@@ -1415,7 +1371,7 @@ function WorkspacePanel() {
             </Button>
           </div>
         </div>
-      </SectionCard>
+      </SettingsBlock>
 
       {activeWorkspace && <WorkspaceMoveCard slug={activeWorkspace.slug} />}
 
@@ -1486,16 +1442,10 @@ function AuditLogPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-5 max-w-2xl">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Audit log</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">What changed in this workspace, and who changed it.</p>
-        </div>
-        <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={exportAuditCsv} disabled={logs.length === 0}>
-          <Upload className="h-3.5 w-3.5" /> Export CSV
-        </Button>
-      </div>
+    <div className="flex flex-col gap-4">
+      <Button variant="outline" size="sm" className="self-start" onClick={exportAuditCsv} disabled={logs.length === 0}>
+        <Upload /> Export CSV
+      </Button>
 
       <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {logs.length === 0 ? (
@@ -1564,7 +1514,7 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
   return (
     <div className="mt-4 flex flex-col gap-3 border-t border-border/50 pt-4">
       <div className="flex items-center gap-2">
-        <p id="browse-repository-label" className="text-xs font-medium text-muted-foreground">Browse a repository</p>
+        <p id="browse-repository-label" className="text-sm font-medium text-foreground">Browse a repository</p>
         {loadingRepos && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
       </div>
       <Select value={repo} onValueChange={selectRepo}>
@@ -1602,7 +1552,7 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
               rel="noopener noreferrer"
               className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-block-soft"
             >
-              <Badge variant="outline" className={cn("h-4 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink" : "text-muted-foreground")}>
+              <Badge variant="outline" className={cn("h-5 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink" : "text-muted-foreground")}>
                 {i.pullRequest ? "PR" : "Issue"} #{i.number}
               </Badge>
               <span className="flex-1 truncate text-foreground">{i.title}</span>
@@ -1618,7 +1568,6 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
 function IntegrationsPanel() {
   const { activeWorkspace } = useWorkspaceStore()
   const slug = activeWorkspace?.slug ?? ""
-  const ti = usePreferencesStore((s) => s.t.integrations)
   const {
     githubStatus, slackStatus, slackChannels,
     fetchGitHubStatus, disconnectGitHub,
@@ -1688,18 +1637,14 @@ function IntegrationsPanel() {
   return (
     <div className="flex flex-col gap-4">
       {/* ---- Catalogue (le pool générique) ---- */}
-      <SectionCard
-        title="Integrations catalog"
-        description={IS_DESKTOP ? ti.catalogDesktop : ti.catalogWeb}
-      >
-
+      <SettingsBlock>
         {slug && <IntegrationsCatalog slug={slug} />}
-      </SectionCard>
+      </SettingsBlock>
 
       {/* ---- GitHub - affiché UNIQUEMENT une fois connecté (gestion des dépôts). La connexion se fait
              via le Catalogue ci-dessus ; plus de card « Connect » redondante ici. ---- */}
       {githubStatus?.connected && (
-        <SectionCard title="GitHub" description="Repositories linked to issues (PRs and commits).">
+        <SettingsBlock title="GitHub" description="Repositories linked to issues (PRs and commits).">
           <div className="flex items-center gap-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
               <BrandLogo slug="github" name="GitHub" className="size-full" />
@@ -1718,12 +1663,12 @@ function IntegrationsPanel() {
             </div>
           </div>
           <GitHubRepoBrowser slug={slug} />
-        </SectionCard>
+        </SettingsBlock>
       )}
 
       {/* ---- Slack - affiché UNIQUEMENT une fois connecté (canaux de notification). Connexion via le Catalogue. ---- */}
       {slackStatus?.connected && (
-        <SectionCard title="Slack" description="Activity notifications in your Slack channels.">
+        <SettingsBlock title="Slack" description="Activity notifications in your Slack channels.">
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
@@ -1801,13 +1746,13 @@ function IntegrationsPanel() {
               <EventPicker value={channelEvents} onChange={setChannelEvents} />
             </div>
           </div>
-        </SectionCard>
+        </SettingsBlock>
       )}
 
       {/* ---- Webhooks sortants (OSS-6.2) ---- */}
-      <SectionCard title="Webhooks" description="Send workspace events to n8n, Zapier, Make or your own endpoint.">
+      <SettingsBlock title="Webhooks" description="Send workspace events to n8n, Zapier, Make or your own endpoint.">
         {slug && <WebhooksPanel slug={slug} />}
-      </SectionCard>
+      </SettingsBlock>
 
       <DisconnectConfirmDialog
         open={confirmDisconnect !== null}
@@ -1840,7 +1785,7 @@ function PrivacyPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Your data" description="Understand what personal data TaskForce stores about you.">
+      <SettingsBlock title="Your data">
         <ul className="text-sm text-muted-foreground space-y-1.5">
           <li>• <strong className="text-foreground">{online ? "Account" : "Profile"}</strong>: name, email, profile picture</li>
           <li>• <strong className="text-foreground">Workspace activity</strong>: issues, projects, comments</li>
@@ -1855,19 +1800,19 @@ function PrivacyPanel() {
         </ul>
         <p className="text-xs text-muted-foreground mt-3">
           Read our full{" "}
-          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-foreground hover:text-ink-blue">
+          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className={LINK}>
             Privacy Policy
           </a>
           .
         </p>
-      </SectionCard>
+      </SettingsBlock>
 
-      <SectionCard title="Request your data">
+      <SettingsBlock title="Request your data">
         <DataExport description={CONSTANTS_EN.dataExport.settingsDescription} />
-      </SectionCard>
+      </SettingsBlock>
 
       {IS_DESKTOP && (
-        <SectionCard
+        <SettingsBlock
           title="Copies before updates"
           description="Before an update changes its data, TaskForce keeps a copy of this computer's database."
         >
@@ -1885,11 +1830,11 @@ function PrivacyPanel() {
               Open backups folder
             </Button>
           </div>
-        </SectionCard>
+        </SettingsBlock>
       )}
 
       {online ? (
-        <SectionCard title="Delete your data" description="Erasing your personal data is done by deleting your account.">
+        <SettingsBlock title="Delete your data" description="Erasing your personal data is done by deleting your account.">
           <p className="text-xs text-muted-foreground">
             Your personal data is erased when you delete your account (GDPR Art. 17 - right to erasure). Manage this from{" "}
             <button
@@ -1901,15 +1846,15 @@ function PrivacyPanel() {
             </button>
             .
           </p>
-        </SectionCard>
+        </SettingsBlock>
       ) : (
-        <SectionCard title="Accounts">
+        <SettingsBlock title="Accounts">
           <p className="text-sm text-muted-foreground">
             TaskForce needs no account. The online accounts of earlier versions are closed, and we have no copy of them.
             A question about your data? Write to us at{" "}
-            <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>.
+            <a href={`mailto:${TEAM_CONTACT}`} className={cn("select-text", LINK)}>{TEAM_CONTACT}</a>.
           </p>
-        </SectionCard>
+        </SettingsBlock>
       )}
     </div>
   )
@@ -1952,7 +1897,7 @@ function UsagePanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Cortex usage" description="Tokens used by the Cortex agent this month, and the monthly cap of this instance, if it sets one.">
+      <SettingsBlock>
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : !usage ? (
@@ -1982,13 +1927,9 @@ function UsagePanel() {
               <MiniStat label="Requests" value={usage.requestCount} />
             </div>
 
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Unlimited by default. An instance backed by a paid AI API can set a monthly cap per account
-              (AI_MONTHLY_TOKENS_PER_ACCOUNT); the count resets on the first day of each month.
-            </p>
           </div>
         )}
-      </SectionCard>
+      </SettingsBlock>
     </div>
   )
 }
@@ -2012,7 +1953,7 @@ export function SettingsNav({
       onClick={() => onSelect(s.key)}
       aria-current={active === s.key || undefined}
       className={cn(
-        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-ui transition-colors",
+        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors",
         active === s.key
           ? "bg-primary text-primary-foreground font-medium"
           : "text-muted-foreground hover:bg-soft hover:text-foreground"
@@ -2035,7 +1976,7 @@ export function SettingsNav({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-ui text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
+          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-sm text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
 
@@ -2074,15 +2015,18 @@ function CompetencesPanel() {
   )
 }
 
-/** Rendu du panneau de la section active - réutilisé par la page ET le modal Settings. */
-export function SettingsPanels({ active }: Readonly<{ active: SettingsSection }>) {
+/**
+ * Rendu du panneau de la section active - réutilisé par la page ET le modal Settings. Le titre et la phrase de la section
+ * sont au-dessus, dans le modal ; ailleurs (la page du compte), `titled` les donne au premier bloc.
+ */
+export function SettingsPanels({ active, titled = false }: Readonly<{ active: SettingsSection; titled?: boolean }>) {
   return (
     <>
       {active === "profile"       && <ProfilePanel />}
       {active === "account"       && (IS_DESKTOP ? <DesktopAccountPanel /> : <AccountPanel />)}
       {active === "appearance"    && <AppearancePanel />}
       {active === "notifications" && <NotificationsPanel />}
-      {active === "security"      && <SecurityPanel />}
+      {active === "security"      && <SecurityPanel titled={titled} />}
       {active === "workspace"     && <WorkspacePanel />}
       {active === "usage"         && <UsagePanel />}
       {active === "evals"         && <EvalBankPanel />}

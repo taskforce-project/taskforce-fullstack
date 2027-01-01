@@ -259,7 +259,7 @@ export function DecisionBoard({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Today&apos;s decision</h3>
+              <h3 className="text-section text-foreground">Today&apos;s decision</h3>
               {brief?.mode === "fallback" && (
                 <Badge variant="secondary" className="text-2xs">metrics only</Badge>
               )}
@@ -330,14 +330,12 @@ export function DecisionBoard({
           <SnapshotRow s={brief.snapshot} />
 
           {brief.situation && (
-            <div className="text-xs leading-relaxed text-foreground">
-              <Markdown content={brief.situation} />
-            </div>
+            <Markdown content={brief.situation} quoted className="space-y-2 border-l-2 border-foreground/25 pl-3 text-sm leading-relaxed text-foreground" />
           )}
 
           {brief.risks.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
                 <AlertTriangle className="size-3.5 text-ink-yellow" /> Risks
               </div>
               <ul className="flex flex-col gap-1">
@@ -351,7 +349,7 @@ export function DecisionBoard({
           )}
 
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Tomorrow&apos;s 3 priorities</span>
+            <span className="text-sm font-semibold text-foreground">Tomorrow&apos;s 3 priorities</span>
             {brief.priorities.map((priority) => (
               <PriorityCard key={priority.id} slug={slug} projectId={projectId} priority={priority} />
             ))}

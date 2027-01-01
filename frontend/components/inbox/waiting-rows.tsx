@@ -11,9 +11,9 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { cn } from "@/lib/utils"
 import type { WaitingItem } from "@/lib/window/arrival"
 
-/** Une ligne, 32 px (« Le dessin », séance n°19). */
+/** Une ligne, 40 px, sur sa surface : c'est ce que la personne vient chercher. */
 const ROW =
-  "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+  "flex h-10 w-full items-center gap-2.5 rounded-md bg-block-soft px-3 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:bg-block-hover motion-reduce:transition-none"
 
 const ICON: Readonly<Record<WaitingItem["kind"], { icon: LucideIcon; tone: string }>> = {
   approval: { icon: ShieldQuestion, tone: "text-ink-yellow" },
@@ -65,7 +65,7 @@ export function WaitingRows({ slug, items, more }: Readonly<{
   }
 
   return (
-    <ul className="flex flex-col">
+    <ul className="flex flex-col gap-1.5">
       {items.map((item) => <WaitingRow key={item.id} item={item} onOpen={open} />)}
       {more && (
         <li>
@@ -73,11 +73,11 @@ export function WaitingRows({ slug, items, more }: Readonly<{
             type="button"
             aria-label={fillText(t.seeAllName, { total: more.total })}
             onClick={more.onOpen}
-            className={cn(ROW, "text-muted-foreground")}
+            className={cn(ROW, "bg-transparent")}
           >
-            <Inbox className="size-4 shrink-0" aria-hidden="true" />
+            <Inbox className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">{t.seeAll}</span>
-            <span className="shrink-0 text-xs tabular-nums">{more.total}</span>
+            <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{more.total}</span>
           </button>
         </li>
       )}

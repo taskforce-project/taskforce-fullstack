@@ -5,6 +5,9 @@ import {
   Check, Copy, Info, Lightbulb, AlertTriangle, CheckCircle2, XCircle, AlertCircle, Quote,
 } from "lucide-react"
 
+import { UNSEEN_CHIP, webParts } from "@/lib/delivery/approval-command"
+import { LINK } from "@/lib/utils/link"
+
 /**
  * Rendu Markdown riche et SANS dépendance (pas de react-markdown/shiki/tiptap - réseau du poste).
  * Couvre : titres H1–H4, listes, gras/italique, ==surlignage==, code inline, **blocs de code**
@@ -15,8 +18,14 @@ import {
 export interface MarkdownProps {
   content: string
   className?: string
-  /** Titres à la taille du texte, pour un rendu dans une petite carte (les mots de l'agent sur la carte de résultat). */
+  /** Titres à la taille du texte, pour un rendu dans une petite carte (un commentaire). */
   compact?: boolean
+  /**
+   * Le texte d'un agent, lu à côté d'une décision : rien de ce qu'il écrit ne prend l'allure de TaskForce. Ses titres sont du
+   * texte courant en gras ; un lien montre son adresse entière, et c'est elle qui se clique ; un encadré se lit comme une
+   * citation, une image comme un lien, une étiquette comme du texte.
+   */
+  quoted?: boolean
   onWikiLink?: (title: string) => void
   onTag?: (tag: string) => void
   /**
@@ -81,6 +90,21 @@ function safeImageUrl(url: string): string | null {
   return u                                            // relatif : sûr
 }
 
+/** Un lien dans le texte d'un agent : ce qu'il en dit, puis l'adresse entière, ses caractères invisibles et ses sosies marqués. */
+function QuotedLink({ label, href }: Readonly<{ label: string; href: string }>) {
+  return (
+    <>
+      {label && label !== href && `${label} `}
+      <a href={href} target="_blank" rel="noopener noreferrer"
+        className="wrap-anywhere font-mono text-[0.9em] text-foreground underline decoration-dotted underline-offset-4 hover:decoration-solid">
+        {webParts(href).map((part) => part.kind === "text"
+          ? <Fragment key={part.at}>{part.text}</Fragment>
+          : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
+      </a>
+    </>
+  )
+}
+
 function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0
@@ -93,25 +117,26 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
     const token = m[0]
     const key = `${keyPrefix}-${i++}`
     if (token.startsWith("`")) {
-      out.push(<code key={key} className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.85em]">{token.slice(1, -1)}</code>)
+      out.push(<code key={key} className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{token.slice(1, -1)}</code>)
     } else if (token.startsWith("![")) {
       const mm = /!\[([^\]]*)\]\(([^)]+)\)/.exec(token)
       const src = mm ? safeImageUrl(mm[2]) : null
-      out.push(mm && src
+      const address = mm && opts.quoted ? safeLinkUrl(mm[2]) : null
+      if (mm && opts.quoted) out.push(address ? <QuotedLink key={key} label={mm[1]} href={address} /> : mm[1])
+      else out.push(mm && src
         // eslint-disable-next-line @next/next/no-img-element
         ? <img key={key} src={src} alt={mm[1]} className="my-2 max-h-96 rounded-lg border object-contain" />
         : (mm ? mm[1] : token))
     } else if (token.startsWith("[[")) {
       const title = token.slice(2, -2).trim()
       out.push(
-        // Sans geste à faire, le lien ne se présente pas comme cliquable. Le bleu des textes (`ink-blue`), pas celui
-        // des boutons (`primary`) : lisible sur les fonds de la page dans les deux thèmes.
+        // Sans geste à faire, le lien ne se présente pas comme cliquable.
         opts.onWikiLink ? (
           <button key={key} type="button" onClick={() => opts.onWikiLink!(title)}
-            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-tint-blue rounded-sm px-0.5">
+            className="rounded-sm px-0.5 text-foreground underline decoration-dotted underline-offset-4 hover:bg-soft">
             {title}
           </button>
-        ) : <span key={key} className="text-ink-blue">{title}</span>,
+        ) : <span key={key} className="font-medium text-foreground">{title}</span>,
       )
     } else if (token.startsWith("==")) {
       out.push(<mark key={key} className="rounded-sm bg-shape-yellow/30 px-0.5">{token.slice(2, -2)}</mark>)
@@ -122,19 +147,19 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
     } else if (token.startsWith("#")) {
       const tag = token.slice(1)
       out.push(
-        opts.onTag ? (
+        opts.quoted ? token : opts.onTag ? (
           <button key={key} type="button" onClick={() => opts.onTag!(tag)}
-            className="inline-flex items-center rounded-full bg-tint-blue px-1.5 text-[0.8em] font-medium text-ink-blue hover:bg-accent">
+            className="inline-flex items-center rounded-full bg-soft px-2 text-xs font-medium text-foreground hover:bg-soft-hover">
             #{tag}
           </button>
-        ) : <span key={key} className="inline-flex items-center rounded-full bg-tint-blue px-1.5 text-[0.8em] font-medium text-ink-blue">#{tag}</span>,
+        ) : <span key={key} className="inline-flex items-center rounded-full bg-soft px-2 text-xs font-medium text-foreground">#{tag}</span>,
       )
     } else {
       const mm = /\[([^\]]+)\]\(([^)]+)\)/.exec(token)
       const href = mm ? safeLinkUrl(mm[2]) : null
-      out.push(mm && href
+      out.push(mm && href && opts.quoted ? <QuotedLink key={key} label={mm[1]} href={href} /> : mm && href
         ? <a key={key} href={href} target="_blank" rel="noopener noreferrer"
-             className="text-ink-blue underline underline-offset-2 hover:decoration-2">{mm[1]}</a>
+             className={LINK}>{mm[1]}</a>
         : (mm ? mm[1] : token))
     }
     last = m.index + token.length
@@ -195,7 +220,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
           {copied ? <Check className="size-3.5 text-ink-green" /> : <Copy className="size-3.5" />}
         </button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2 text-ui leading-relaxed"><code className="font-mono">{highlightCode(code)}</code></pre>
+      <pre className="overflow-x-auto px-3 py-2 text-sm leading-relaxed"><code className="font-mono">{highlightCode(code)}</code></pre>
     </div>
   )
 }
@@ -287,7 +312,7 @@ export function Markdown(props: MarkdownProps) {
     <div data-markdown="" className={className ?? "space-y-2 text-sm leading-relaxed"}>
       {blocks.map((b, i) => {
         if (b.type === "code") return <CodeBlock key={i} code={b.code} lang={b.lang} />
-        if (b.type === "callout") {
+        if (b.type === "callout" && !props.quoted) {
           const c = CALLOUTS[b.kind] ?? CALLOUTS.note
           const Icon = c.icon
           return (
@@ -301,14 +326,18 @@ export function Markdown(props: MarkdownProps) {
             </div>
           )
         }
-        if (b.type === "quote") {
+        if (b.type === "quote" || b.type === "callout") {
           return (
             <blockquote key={i} className="my-2 flex gap-2 border-l-2 border-border pl-3 text-muted-foreground">
               <Quote className="mt-0.5 size-3.5 shrink-0 opacity-50" />
-              <div className="space-y-1">{b.lines.map((ln, j) => <p key={j}>{inl(ln, `q${i}-${j}`)}</p>)}</div>
+              <div className="space-y-1">
+                {b.type === "callout" && <p><strong>{b.title || (CALLOUTS[b.kind] ?? CALLOUTS.note).label}</strong></p>}
+                {b.lines.map((ln, j) => <p key={j}>{inl(ln, `q${i}-${j}`)}</p>)}
+              </div>
             </blockquote>
           )
         }
+        if (b.type === "h" && props.quoted) return <p key={i}><strong>{inl(b.text, `h${i}`)}</strong></p>
         if (b.type === "h") return <p key={i} className={headings[Math.min(b.level, 4) - 1]}>{inl(b.text, `h${i}`)}</p>
         if (b.type === "tasks") {
           const boxCls = (checked: boolean) =>

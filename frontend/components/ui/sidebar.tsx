@@ -503,7 +503,7 @@ const sidebarMenuButtonVariants = cva(
       },
       size: {
         // Densité (20/09) : la navigation s'efface derrière le contenu (13px, hauteur tokenisée).
-        default: "h-control text-ui",
+        default: "h-control text-sm",
         sm: "h-control-sm text-xs",
         lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
       },

@@ -20,6 +20,8 @@ import {
   HardDrive,
 } from "lucide-react"
 
+import { SectionHeader } from "@/components/ui/section-header"
+import { ChoiceChip } from "@/components/ui/choice-chip"
 import { Button } from "@/components/ui/button"
 import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
@@ -76,20 +78,6 @@ const SECTIONS = [
 // ---------------------------------------------------------------------------
 // Section components
 // ---------------------------------------------------------------------------
-
-function SectionTitle({ icon: Icon, title, description }: Readonly<{ icon: React.ElementType; title: string; description?: string }>) {
-  return (
-    <div className="flex items-start gap-3 mb-5">
-      <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center shrink-0">
-        <Icon className="h-4 w-4 text-muted-foreground" />
-      </div>
-      <div>
-        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-        {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
-      </div>
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Page
@@ -268,33 +256,23 @@ export default function ProjectSettingsPage() {
         {/* Sous-nav mobile (pills) */}
         <div className="mb-5 flex gap-1.5 overflow-x-auto pb-1 @xl:hidden">
           {[...SECTIONS, { key: "danger", label: "Danger", icon: AlertTriangle }].map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => setSection(s.key)}
-              className={cn(
-                "flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                section === s.key ? "bg-primary text-primary-foreground" : "bg-soft text-muted-foreground hover:bg-soft-hover",
-              )}
-            >
-              {s.label}
-            </button>
+            <ChoiceChip key={s.key} pressed={section === s.key} onClick={() => setSection(s.key)}>{s.label}</ChoiceChip>
           ))}
         </div>
 
       {/* ── General ── */}
       {section === "general" && (
       <section>
-        <SectionTitle icon={Settings} title="General" description="General project information" />
+        <SectionHeader size="page" className="mb-6" title="General" description="General project information" />
         <form onSubmit={handleSaveGeneral} className="flex flex-col gap-4">
           <ProjectIconPicker value={iconUrl} onChange={setIconUrl} />
           <div className="grid grid-cols-1 @md:grid-cols-[1fr_auto] gap-4">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="project-name" className="text-xs font-medium text-muted-foreground">Project name</label>
+              <label htmlFor="project-name" className="text-sm font-medium text-foreground">Project name</label>
               <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="My project" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="project-identifier" className="text-xs font-medium text-muted-foreground">Identifier</label>
+              <label htmlFor="project-identifier" className="text-sm font-medium text-foreground">Identifier</label>
               <Input
                 id="project-identifier"
                 value={activeProject.identifier}
@@ -306,7 +284,7 @@ export default function ProjectSettingsPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="project-description" className="text-xs font-medium text-muted-foreground">Description</label>
+            <label htmlFor="project-description" className="text-sm font-medium text-foreground">Description</label>
             <textarea
               id="project-description"
               value={description}
@@ -318,7 +296,7 @@ export default function ProjectSettingsPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-medium text-muted-foreground">Status</p>
+            <p className="text-sm font-medium text-foreground">Status</p>
             <Select value={status} onValueChange={(v) => setStatus(v as ProjectStatus)}>
               <SelectTrigger aria-label={CONSTANTS_EN.accessibility.projectStatus} className="w-48">
                 <SelectValue />
@@ -368,7 +346,7 @@ export default function ProjectSettingsPage() {
       {/* ── Members ── */}
       {section === "members" && (
       <section>
-        <SectionTitle icon={Users} title="Members" description="Invite, manage roles and access for this project" />
+        <SectionHeader size="page" className="mb-6" title="Members" description="Invite, manage roles and access for this project" />
         <ProjectMembersManager workspace={workspace} projectId={projectId} />
       </section>
       )}
@@ -376,7 +354,7 @@ export default function ProjectSettingsPage() {
       {/* ── Labels ── */}
       {section === "labels" && (
       <section>
-        <SectionTitle icon={Tag} title="Labels" description="Custom labels to categorize issues" />
+        <SectionHeader size="page" className="mb-6" title="Labels" description="Custom labels to categorize issues" />
         <div className="flex flex-col gap-2">
           {projectLabels.length === 0 && (
             <p className="text-xs text-muted-foreground italic py-2">No labels - add one below.</p>
@@ -462,7 +440,7 @@ export default function ProjectSettingsPage() {
       {/* ── Integrations : le dépôt de code du projet, puis les intégrations (gérées au niveau workspace) ── */}
       {section === "integrations" && (
       <section>
-        <SectionTitle icon={GitBranch} title="Integrations" description="This project's code repository, and the tools connected to the workspace" />
+        <SectionHeader size="page" className="mb-6" title="Integrations" description="This project's code repository, and the tools connected to the workspace" />
         <div className="flex flex-col gap-4">
         <ProjectRepositoryCard workspace={workspace} projectId={projectId} />
         <div className="flex flex-col items-start gap-4 rounded-lg p-5 bg-card shadow-card">
@@ -504,7 +482,7 @@ export default function ProjectSettingsPage() {
           <div className="bg-tint-red px-4 py-3">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-ink-red" />
-              <h2 className="text-sm font-semibold text-ink-red">Danger zone</h2>
+              <h2 className="text-section text-ink-red">Danger zone</h2>
             </div>
           </div>
           <div className="p-4 flex flex-col gap-4">

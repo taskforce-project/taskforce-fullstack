@@ -32,9 +32,9 @@ export function SectionCard({
   /** padding du corps - défaut `p-4`. Passer `p-0` pour des lignes pleine largeur. */
   readonly bodyClassName?: string
 }) {
-  const headerBase = "flex items-center justify-between gap-2 px-4 pb-1.5 pt-3"
+  const headerBase = "flex items-center justify-between gap-2 px-4 pb-1.5 pt-4"
   const titleNode = (
-    <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
+    <div className="flex min-w-0 items-center gap-2 text-section text-foreground">
       {icon}
       {title && <span className="truncate">{title}</span>}
     </div>
@@ -186,9 +186,9 @@ export function CardSubSection({
   return (
     <div className={cn("border-b border-border last:border-0", className)}>
       <div className="flex items-center gap-2 px-4 py-2">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="text-sm font-semibold text-foreground">{label}</span>
         {count !== undefined && count > 0 && (
-          <span className="text-2xs tabular-nums text-subtle">{count}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
         )}
       </div>
       <div>{children}</div>

@@ -71,6 +71,15 @@ describe("AnswerText : ce que TaskForce dit se voit comme sa parole (R116)", () 
     expect(screen.getByText("J'ai bien créé le projet pour la démo.")).toBeInTheDocument()
   })
 
+  it("next to a card where a person decides, shows the address of its links and no heading of the card's kind", () => {
+    const text = "## Ready\n\nSee [the plan](https://example.test/plan)."
+    const { rerender } = render(<AnswerText text={text} />)
+    expect(screen.getByRole("link", { name: "the plan" })).toBeInTheDocument()
+    rerender(<AnswerText text={text} deciding />)
+    expect(screen.getByRole("link", { name: "https://example.test/plan" })).toBeInTheDocument()
+    expect(screen.getByText("Ready").tagName).toBe("STRONG")
+  })
+
   it("renders an answer without a correction as Cortex's markdown only", () => {
     render(<AnswerText text={"TESTTA-2 is in **In review by AI**."} />)
 

@@ -256,7 +256,7 @@ export function CreateIssueDialog({
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-2">
           {/* Title : les libellés au-dessus des champs (R133). */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="issue-title" className="text-xs font-medium text-muted-foreground">Title</label>
+            <label htmlFor="issue-title" className="text-sm font-medium text-foreground">Title</label>
             <Input
               id="issue-title"
               value={title}
@@ -270,7 +270,7 @@ export function CreateIssueDialog({
 
           {/* Description */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="issue-description" className="text-xs font-medium text-muted-foreground">Description</label>
+            <label htmlFor="issue-description" className="text-sm font-medium text-foreground">Description</label>
             <textarea
               id="issue-description"
               value={description}
@@ -337,7 +337,6 @@ export function CreateIssueDialog({
                         name={currentAssignee.displayName ?? currentAssignee.email}
                         avatarUrl={currentAssignee.avatarUrl}
                         className="size-4"
-                        fallbackClassName="text-[0.5rem]"
                       />
                     ) : (
                       <User className="size-3.5 text-muted-foreground" />
@@ -359,7 +358,6 @@ export function CreateIssueDialog({
                         name={m.displayName ?? m.email}
                         avatarUrl={m.avatarUrl}
                         className="size-5"
-                        fallbackClassName="text-[0.5625rem]"
                       />
                       {m.displayName ?? m.email}
                     </DropdownMenuItem>
@@ -471,7 +469,6 @@ export function CreateIssueDialog({
                             name={c.displayName ?? c.email}
                             avatarUrl={c.avatarUrl}
                             className="size-4 shrink-0"
-                            fallbackClassName="text-[0.4375rem]"
                           />
                           <span className="font-medium text-foreground">{(c.displayName ?? c.email ?? "").split(" ")[0]}</span>
                           <span className="tabular-nums text-muted-foreground">{c.score}%</span>

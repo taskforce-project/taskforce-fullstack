@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 import {
   Sparkles, ChevronDown, ChevronUp, Plus, Trash2, Play, CircleAlert,
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Message, TokenMeter } from "@/components/chat"
 import { DisclosureButton } from "@/components/ui/disclosure-button"
 import { cn } from "@/lib/utils"
@@ -80,11 +81,8 @@ function AiUnavailableNotice() {
           ? "Cortex still searches your workspace's knowledge and cites the notes it finds. To get written answers, choose a model: Ollama on this computer, or any OpenAI-compatible API."
           : "Cortex still searches your workspace's knowledge and cites the notes it finds. To get written answers, an administrator connects a model to the AI service: Ollama on this machine, or any OpenAI-compatible API."}
       </p>
-      {/* Le bleu fait pour le texte : le bleu primaire reste sous 4,5:1 sur le fond de la carte, en clair comme en sombre. */}
       {IS_DESKTOP && (
-        <button type="button" onClick={() => openSettings("ai")} className="self-start text-xs font-medium text-ink-blue hover:underline">
-          Set up AI
-        </button>
+        <Button variant="secondary" size="sm" onClick={() => openSettings("ai")} className="self-start">Set up AI</Button>
       )}
     </div>
   )
@@ -128,7 +126,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
   }
 
   return (
-    <div className="my-2 flex flex-col gap-2 rounded-md bg-tint-yellow p-2.5 text-xs">
+    <div className="my-2 flex flex-col gap-3 rounded-lg bg-tint-yellow p-4 text-sm">
       <ProposalSentence said={proposal(call.name, t, call.input)} />
       {/* Pourquoi elle attend : la raison de la règle qui demande, ou d'où vient le contenu du dehors (R161 de #595, M2). */}
       {call.why && <p className="whitespace-pre-wrap break-words text-muted-foreground">{call.why}</p>}
@@ -556,13 +554,14 @@ function AgentAnswerView({ answer, slug }: { answer: AssistantAnswer; slug: stri
   const record = answer.record ?? answer.read?.record ?? answer.toolCalls.find((tc) => tc.record)?.record
   // Les questions d'un geste se lisent sur leur carte (R115) : le texte de la réponse ne les répète pas au-dessus.
   const asking = answer.toolCalls.some(isQuestionCard)
+  const deciding = answer.toolCalls.some((call) => isApprovable(call) || isPreparedIssue(call) || isDeletion(call) || isMission(call))
   return (
     <div className="group/answer space-y-1">
       <WorkedLine answer={answer} />
       {/* Ce qu'il a fallu condenser ou couper pour tenir la fenêtre du modèle, avant que la requête parte (TF-J1-13). */}
       <ContextFitNotice context={answer.read?.context} model={answer.model} />
       {/* La correction d'une phrase fausse se montre comme la parole de TaskForce, pas celle du modèle (R116). */}
-      <AnswerText text={answer.answer} withCard={asking} toolCalls={answer.toolCalls} />
+      <AnswerText text={answer.answer} withCard={asking} deciding={deciding} toolCalls={answer.toolCalls} />
       {answer.toolCalls.map((tc, i) => <ToolCallView key={i} slug={slug} call={tc} />)}
       <ReadLine slug={slug} answer={answer} />
       <AnswerActions slug={slug} text={answer.answer} record={record} />

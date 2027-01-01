@@ -31,15 +31,15 @@ export function BankCurveChart({ curve, label, passedText }: Readonly<{
               scale="time"
               domain={["dataMin", "dataMax"]}
               tickFormatter={dayOfTime}
-              tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+              tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
               stroke="var(--border)"
             />
             <YAxis
               domain={[0, 100]}
               ticks={[0, 50, 100]}
               tickFormatter={(value: number) => `${value}%`}
-              width={36}
-              tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+              width={40}
+              tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
               stroke="var(--border)"
             />
             <Tooltip
@@ -47,7 +47,7 @@ export function BankCurveChart({ curve, label, passedText }: Readonly<{
                 background: "var(--popover)",
                 border: "1px solid var(--border)",
                 borderRadius: "var(--radius)",
-                fontSize: 11,
+                fontSize: "0.75rem",
                 padding: "4px 8px",
               }}
               labelFormatter={(at) => dayOfTime(Number(at))}

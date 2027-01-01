@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { ChevronLeft, Folder, HardDrive, Library, Loader2 } from "lucide-react"
+import { Folder, HardDrive, Library, Loader2 } from "lucide-react"
 
+import { BackButton } from "@/components/ui/back-button"
 import { Button } from "@/components/ui/button"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -35,6 +36,7 @@ export function MicrosoftFolderDialog({ slug, onPick, onClose }: Readonly<{
   // Le OneDrive de la personne se dit « My files », comme chez Microsoft.
   const nameOf = (item: MicrosoftFolder) => (item.kind === "drive" ? t.myFiles : item.name)
   const trail = path.map(nameOf).join(" / ")
+  const above = path.at(-2)
 
   const key = here ? here.driveId + ":" + here.itemId : ""
   useEffect(() => {
@@ -64,11 +66,7 @@ export function MicrosoftFolderDialog({ slug, onPick, onClose }: Readonly<{
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{here ? trail : `${t.myFiles}, ${t.libraries}`}</DialogDescription>
         </DialogHeader>
-        {here && (
-          <Button variant="ghost" size="sm" className="w-fit gap-1" onClick={() => setPath((p) => p.slice(0, -1))}>
-            <ChevronLeft className="size-3.5" /> {t.up}
-          </Button>
-        )}
+        {here && <BackButton place={above ? nameOf(above) : t.start} onClick={() => setPath((p) => p.slice(0, -1))} className="self-start" />}
         <div className="max-h-[50vh] min-h-24 overflow-y-auto">
           {failed ? (
             <p className="py-2 text-sm text-muted-foreground">{t.failed}</p>

@@ -140,6 +140,7 @@ describe("Settings, Account in the desktop app", () => {
 
     const title = screen.getByRole("heading", { name: "Plan" })
     expect(title).toHaveAttribute("tabindex", "-1")
-    expect(title).toHaveClass("w-fit", "rounded-sm", "focus-visible:ring-[3px]")
+    expect(title).toHaveClass("rounded-sm", "focus-visible:ring-2")
+    expect(title).not.toHaveClass("w-full")
   })
 })

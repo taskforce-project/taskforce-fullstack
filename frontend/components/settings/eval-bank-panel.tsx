@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Check, CircleCheck, CircleX, Play, Square, Trash2, X } from "lucide-react"
 
+import { SettingsBlock } from "@/components/settings/settings-block"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -22,14 +23,6 @@ const formatDate = (value: string) =>
   parseServerDate(value).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
 
 /** Ce qui entre dans la banque et ce qui en sort : la règle se lit à côté de l'interrupteur. */
-const RULES = [
-  "A case is added by hand, from one of your own Cortex answers. Nothing is collected on its own.",
-  "It keeps the question, its date, the notes Cortex read and what its read tools returned.",
-  "A replay never touches your workspace: reads come from the case, and writes are only proposed.",
-  "Grades come from code: the expected or forbidden tool, its arguments, the rule's effect, words in the answer.",
-  "Cases stay in this workspace.",
-]
-
 function ResultView({ result }: { result: EvalResult }) {
   const [open, setOpen] = useState(!result.passed)
   return (
@@ -93,14 +86,8 @@ export function EvalBankPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="border-b border-border/60 pb-6">
-        <div className="mb-4">
-          <h3 className="text-sm font-semibold text-foreground">Test bank</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Questions your team asked Cortex, kept with what a good answer does. Replay them on another model to see
-            whether it does as well before you switch.
-          </p>
-        </div>
+      {/* Ce qu'est la banque, et ce qu'elle garde, se lisent au-dessus, sous le titre de la section (« Learn more »). */}
+      <SettingsBlock>
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-foreground">Collect test cases</p>
@@ -117,21 +104,15 @@ export function EvalBankPanel() {
             aria-label="Collect test cases"
           />
         </div>
-        <ul className="mt-4 flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
-          {RULES.map((rule) => <li key={rule}>{rule}</li>)}
-        </ul>
-      </section>
+      </SettingsBlock>
 
-      <section className="border-b border-border/60 pb-6">
-        <div className="mb-3">
-          <h3 className="text-sm font-semibold text-foreground">Replay on a model</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {IS_DESKTOP
-              ? "The name of a model installed in Ollama, such as qwen3:8b. Leave it empty for Cortex's default model."
-              : "A model the AI service can reach. Leave it empty for Cortex's default model."}
-            {" "}A replay uses the AI allowance like an answer.
-          </p>
-        </div>
+      <SettingsBlock
+        title="Replay on a model"
+        description={IS_DESKTOP
+          ? "The name of a model installed in Ollama, such as qwen3:8b. Leave it empty for Cortex's default model."
+          : "A model the AI service can reach. Leave it empty for Cortex's default model."}
+        help={<p>A replay uses the AI allowance like an answer.</p>}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={model}
@@ -163,7 +144,7 @@ export function EvalBankPanel() {
 
         {bank.runs.length > 0 && (
           <div className="mt-4">
-            <p className="mb-1 text-xs font-medium text-muted-foreground">Scores by model</p>
+            <p className="mb-1 text-sm font-semibold text-foreground">Scores by model</p>
             <ul className="divide-y divide-border/50">
               {bank.runs.map((r) => (
                 <li key={r.id}>
@@ -199,17 +180,11 @@ export function EvalBankPanel() {
             </ul>
           </div>
         )}
-      </section>
+      </SettingsBlock>
 
-      <section>
-        <div className="mb-3">
-          <h3 className="text-sm font-semibold text-foreground">Cases ({bank.cases.length})</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Under an answer of Cortex, choose good or bad.
-          </p>
-        </div>
+      <SettingsBlock title={`Cases (${bank.cases.length})`} description="Under an answer of Cortex, choose good or bad.">
         {bank.cases.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No case yet.</p>
+          <p className="text-sm text-muted-foreground">No case yet.</p>
         ) : (
           <ul className="divide-y divide-border/50">
             {bank.cases.map((c) => (
@@ -242,7 +217,7 @@ export function EvalBankPanel() {
             ))}
           </ul>
         )}
-      </section>
+      </SettingsBlock>
     </div>
   )
 }
