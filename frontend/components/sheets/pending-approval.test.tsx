@@ -245,7 +245,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
       show(approval({ action: "shell", summary: ["git status", "git diff", "git log -1", "git show HEAD", hidden].join("\n") }), { compact });
 
       const allow = screen.getByRole("button", { name: "Allow for this mission" });
-      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(screen.getByText(warning)).toBeVisible();
       expect(allow).toBeDisabled();
       expect(allow).toHaveAccessibleDescription("Show all of the command to allow it.");
       fireEvent.click(screen.getByRole("button", { name: /^Show all: 5 lines/ }));
@@ -255,7 +255,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     it("une poussée de TaskForce le dit de même au bouton qui accorde", () => {
       show(approval({ tool: "git push", action: "git.push", askedBy: "runner", summary: "git push origin tf/web\u200B-1" }));
 
-      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(screen.getByText(warning)).toBeVisible();
       expect(screen.getByRole("button", { name: /^Allow/ })).toHaveAccessibleDescription(warning);
     });
 

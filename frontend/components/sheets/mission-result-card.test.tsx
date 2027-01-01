@@ -105,7 +105,7 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
   it("says so when the files are not read yet", () => {
     useDeliveryStore.setState({ missionChanges: {}, missionChangesFailed: {} });
     show();
-    expect(screen.getByText("Reading which files changed…")).toBeInTheDocument();
+    expect(screen.getByText("Reading which files changed…")).toBeVisible();
   });
 
   // La carte passe avant les étapes : l'avertissement qui ne vivait que là se lit avant « Apply », jamais après.

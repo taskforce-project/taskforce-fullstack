@@ -84,7 +84,7 @@ describe("ChangedFilesLine: what a mission changed, before anyone applies it", (
 
   it("leaves the retry to the card when it already offers to read the whole mission again", () => {
     show(changes(), { failed: true, canRetry: false })
-    expect(screen.getByText("TaskForce couldn't read which files changed.")).toBeInTheDocument()
+    expect(screen.getByText("TaskForce couldn't read which files changed.")).toBeVisible()
     // Une seule alerte à la fois : celle de la carte.
     expect(screen.queryByRole("alert")).toBeNull()
     expect(screen.queryByRole("button", { name: "Read them again" })).toBeNull()
@@ -94,10 +94,10 @@ describe("ChangedFilesLine: what a mission changed, before anyone applies it", (
   it.each([["an older runner", null], ["a list that never came", "repo" as const]])("%s: it says it has no list, and where to read the files", (_label, mode) => {
     const none = changes({ mode, files: [], added: 0, removed: 0 })
     show(none)
-    expect(screen.getByText("TaskForce has no list of the files this mission changed. Read them on the pull request before you apply.")).toBeInTheDocument()
+    expect(screen.getByText("TaskForce has no list of the files this mission changed. Read them on the pull request before you apply.")).toBeVisible()
     cleanup()
     show(none, { pullRequest: false })
-    expect(screen.getByText("TaskForce has no list of the files this mission changed.")).toBeInTheDocument()
+    expect(screen.getByText("TaskForce has no list of the files this mission changed.")).toBeVisible()
   })
 
   it("a mission with nothing to apply and no file doesn't need the line; with files, it shows them", () => {
