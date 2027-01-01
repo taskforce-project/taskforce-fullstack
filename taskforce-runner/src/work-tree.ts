@@ -24,7 +24,12 @@ const TRANSCRIPT_WAIT_MS = 3_000;
 const TRANSCRIPT_RETRY_MS = 200;
 /** Les modèles qu'un résultat détaille, au plus. */
 const MAX_MODELS = 20;
-/** Le plus grand numéro d'appel ou de sous-agent, et le plus grand compte d'actions, que TaskForce accepte. */
+/** Les modèles que les réponses d'un sous-agent nomment, au plus. */
+const MAX_NAMED = 10;
+/**
+ * Le plus grand numéro d'appel ou de sous-agent, et le plus grand compte d'actions, de résumés ou de tours, que TaskForce
+ * accepte. Ces bornes sont au contrat (contracts/evidence/work-tree-bounds.json), et le serveur les accepte toutes.
+ */
 const MAX_NUMBER = 1_000_000;
 
 /** Ce que le nœud d'un sous-agent retient, de son lancement à sa fin. */
@@ -304,12 +309,13 @@ export class WorkTree implements Places {
       if (!read && !late && ending.node.answers.size > 0) break; // l'ordre des fins tient : les suivantes attendent aussi
       this.endings.shift();
       const { models, answers } = ending.node;
-      const named = models.size > 0 && models.size <= 10 ? { models: [...models] } : {};
+      const named = models.size > 0 && models.size <= MAX_NAMED ? { models: [...models] } : {};
       if (read) events.push(ending.event({ ...read, tokensFrom: "transcript", ...named }));
       else if (answers.size > 0) {
         // La sortie donne l'entrée et le cache de chaque réponse, jamais sa sortie : elle manque, et le dossier le dit.
         const { input, cacheRead, cacheWrite } = total([...answers.values()]);
-        events.push(ending.event({ tokens: { input, cacheRead, cacheWrite }, tokensFrom: "stream", ...named }));
+        const tokens = { input, cacheRead, cacheWrite };
+        events.push(ending.event(exact(tokens) ? { tokens, tokensFrom: "stream", ...named } : named));
       } else events.push(ending.event(named));
     }
     return events;
@@ -319,7 +325,7 @@ export class WorkTree implements Places {
    * La conversation du sous-agent, que Claude Code garde sur ce poste : ses jetons, sortie comprise, et combien de fois elle a
    * été résumée. Null tant qu'il y manque une réponse que la sortie a montrée : un total partiel ne se donne pas pour le total.
    */
-  private conversation(id: string, node: Node): { tokens: Tokens; compactions: number } | null {
+  private conversation(id: string, node: Node): { tokens: Tokens; compactions?: number } | null {
     const file = this.transcriptOf(id);
     if (!file || node.answers.size === 0) return null;
     let text: string;
@@ -351,8 +357,10 @@ export class WorkTree implements Places {
     }
     const tokens = total([...answers.values()]);
     // Une somme que le dossier ne relirait pas exactement ne se garde pas.
-    const whole = [...node.answers.keys()].every((answer) => answers.has(answer)) && Object.values(tokens).every(Number.isSafeInteger);
-    return whole ? { tokens, compactions } : null;
+    if (![...node.answers.keys()].every((answer) => answers.has(answer)) || !exact(tokens)) return null;
+    // Un compte hors des bornes manque, lui seul : il ne fait pas perdre la place de cette fin.
+    const summed = count(compactions, MAX_NUMBER);
+    return { tokens, ...(summed !== undefined ? { compactions: summed } : {}) };
   }
 
   /**
@@ -470,6 +478,11 @@ function total(all: readonly Tokens[]): Tokens {
     ...(all.every((t) => t.output !== undefined) ? { output: sum((t) => t.output ?? 0) } : {}),
     cacheRead: sum((t) => t.cacheRead), cacheWrite: sum((t) => t.cacheWrite),
   };
+}
+
+/** Des jetons que tout JSON relit exactement. */
+function exact(tokens: Tokens): boolean {
+  return Object.values(tokens).every(Number.isSafeInteger);
 }
 
 /** Ce que chaque modèle a consommé, sommé sur ces parts ; rien quand l'une ne se lit pas. */

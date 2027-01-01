@@ -3,15 +3,20 @@ package com.taskforce.tf_api.core.service.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.taskforce.tf_api.core.dto.request.RunnerEventsRequest;
 import com.taskforce.tf_api.core.dto.request.RunnerResultRequest;
 
@@ -70,6 +75,34 @@ class MissionWorkTreeTest {
         assertThat(MissionWorkTree.place(kept)).isEqualTo(Map.of("unplaced", true));
         assertThat(MissionWorkTree.started(kept.started())).isEmpty();
         assertThat(MissionWorkTree.ended(kept.ended())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("le serveur accepte tout ce que le runner peut envoyer de plus long et de plus grand (contracts/evidence/work-tree-bounds.json)")
+    void the_server_accepts_the_most_the_runner_sends() throws Exception {
+        JsonNode most = EvidenceExampleContractTest.example("work-tree-bounds.json");
+        int number = most.get("number").asInt();
+        long count = most.get("count").asLong();
+        String name = "n".repeat(most.get("name").asInt());
+        String type = "t".repeat(most.get("agentType").asInt());
+        String model = "m".repeat(most.get("model").asInt());
+        RunnerEventsRequest.Tokens tokens = new RunnerEventsRequest.Tokens(count, count, count, count);
+
+        RunnerEventsRequest.Work launched = new RunnerEventsRequest.Work(number, number, count,
+            new RunnerEventsRequest.Launch(number, name, type, model, true, true), null);
+        RunnerEventsRequest.Work ended = new RunnerEventsRequest.Work(number, number, count, null, new RunnerEventsRequest.Finish("completed",
+            count, number, tokens, "transcript", Collections.nCopies(most.get("models").asInt(), model), number));
+        RunnerResultRequest.Usage usage = new RunnerResultRequest.Usage(number, count, tokens, Collections.nCopies(
+            most.get("usageModels").asInt(), new RunnerResultRequest.ModelUsage(model, count, count, count, count, count)), count, true);
+
+        assertThat(MissionWorkTree.sound(launched)).isSameAs(launched);
+        assertThat(MissionWorkTree.sound(ended)).isSameAs(ended);
+        try (ValidatorFactory bounds = Validation.buildDefaultValidatorFactory()) {
+            assertThat(bounds.getValidator().validate(usage)).isEmpty();
+        }
+        // Et le dossier garde ces mots en entier.
+        assertThat(MissionWorkTree.started(launched.started())).containsEntry("name", name).containsEntry("agentType", type)
+            .containsEntry("modelAsked", model);
     }
 
     @Test

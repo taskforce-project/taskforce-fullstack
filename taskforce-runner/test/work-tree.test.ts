@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -22,6 +22,9 @@ import { bounded, TREE_RULE, WorkTree } from "../src/work-tree.js";
  */
 
 const RULES = JSON.parse(readFileSync(new URL("../../contracts/rules/default.rules.json", import.meta.url), "utf8")) as RulesBundle;
+/** Les bornes que le runner et le serveur partagent ; le serveur a le même essai (MissionWorkTreeTest). */
+const BOUNDS = JSON.parse(readFileSync(new URL("../../contracts/evidence/work-tree-bounds.json", import.meta.url), "utf8")) as Record<
+  "number" | "count" | "name" | "agentType" | "model" | "models" | "usageModels", number>;
 const WORK = process.platform === "win32" ? "C:\\work\\run-42" : "/work/run-42";
 
 type Line = Record<string, unknown>;
@@ -310,6 +313,52 @@ describe("l'arbre du travail, ligne à ligne", () => {
     tree.read(launch());
     tree.read(over({ usage: { tool_uses: 1_000_001, duration_ms: 5 } }));
     assert.deepEqual(tree.settle()[0]?.work, { agent: 1, ended: { status: "completed", durationMs: 5 } });
+  });
+
+  it("un nombre de résumés hors des bornes manque, lui seul : la fin garde sa place et ses jetons", () => withFolder((projects) => {
+    const session = recorded("");
+    const own = keep(projects, session.transcripts);
+    const agents = Object.keys(session.transcripts);
+    const summed = `{"type":"system","subtype":"compact_boundary"}\n`.repeat(BOUNDS.number + 1);
+    for (const id of agents) appendFileSync(join(projects, "-work", "s-1", "subagents", `agent-${id}.jsonl`), `\n${summed}`);
+    const end = ended(replay(session, projects, own).events, 1);
+    assert.equal(end.tokensFrom, "transcript");
+    assert.ok(end.tokens?.output);
+    assert.equal(end.compactions, undefined);
+  }));
+
+  it("ce que le runner envoie de plus long et de plus grand est ce que dit le contrat, que le serveur accepte", () => {
+    const long = (letter: string): string => letter.repeat(1_000);
+    const tree = new WorkTree({ projects: "/nowhere" });
+    tree.read({ type: "assistant", message: { id: "m0", content: [{ type: "tool_use", id: "t1", name: "Agent", input: { model: long("m") } }] } });
+    const started = tree.read(launch({ description: long("n"), subagent_type: long("s") }))[0]?.work?.started;
+    assert.deepEqual([started?.name?.length, started?.type?.length, started?.modelAsked?.length], [BOUNDS.name, BOUNDS.agentType, BOUNDS.model]);
+    for (let i = 0; i < BOUNDS.models; i++) tree.read(answer(`m${i}`, { input_tokens: 1 }, `${i}${long("x")}`));
+    tree.read(over({ usage: { tool_uses: BOUNDS.number, duration_ms: BOUNDS.count } }));
+    const end = tree.settle()[0]?.work?.ended;
+    assert.deepEqual([end?.actions, end?.durationMs, end?.models?.length, end?.models?.[0]?.length], [BOUNDS.number, BOUNDS.count, BOUNDS.models, BOUNDS.model]);
+    assert.deepEqual(bounded({ call: BOUNDS.number, agent: BOUNDS.number }), { call: BOUNDS.number, agent: BOUNDS.number });
+    assert.deepEqual(bounded({ call: BOUNDS.number + 1 }), { unplaced: true });
+
+    // Au-delà, le nombre ou la liste manque ; la place reste.
+    const past = new WorkTree({ projects: "/nowhere" });
+    past.read(launch());
+    for (let i = 0; i <= BOUNDS.models; i++) past.read(answer(`m${i}`, { input_tokens: BOUNDS.count }, `model-${i}`));
+    past.read(over({ usage: { tool_uses: BOUNDS.number + 1, duration_ms: BOUNDS.count * 2 } }));
+    assert.deepEqual(past.settle()[0]?.work, { agent: 1, ended: { status: "completed" } });
+
+    const used = (models: number, turns: number): MissionUsage | undefined => {
+      const mission = new WorkTree({ projects: "/nowhere" });
+      const modelUsage = Object.fromEntries(Array.from({ length: models }, (_, i) => [`${i}${"y".repeat(1_000)}`,
+        { inputTokens: BOUNDS.count, outputTokens: 1, cacheReadInputTokens: 1, cacheCreationInputTokens: 1 }]));
+      mission.read({ type: "result", num_turns: turns, modelUsage });
+      return mission.usage(5);
+    };
+    const most = used(BOUNDS.usageModels, BOUNDS.number);
+    assert.deepEqual([most?.turns, most?.models?.length], [BOUNDS.number, BOUNDS.usageModels]);
+    assert.ok(most?.models?.every((m) => m.model.length <= BOUNDS.model && m.input <= BOUNDS.count));
+    const beyond = used(BOUNDS.usageModels + 1, BOUNDS.number + 1);
+    assert.deepEqual([beyond?.turns, beyond?.models], [undefined, undefined]);
   });
 
   it("une ligne sans agent_id se place par l'appel qui a lancé le sous-agent, connu avant ou après elle", () => {
