@@ -74,6 +74,16 @@ public record RunnerClaimResponse(
         return true;
     }
 
+    /**
+     * Ce serveur garde l'arbre du travail : les événements {@code agent-started}, {@code agent-ended} et {@code done}, la
+     * place de chaque événement ({@code work}) et la consommation de la mission ({@code usage}). Un runner face à un serveur
+     * qui ne le dit pas ne les envoie pas : il refuserait le lot entier.
+     */
+    @JsonProperty("keepsWorkTree")
+    public boolean keepsWorkTree() {
+        return true;
+    }
+
     /** Une tâche neuve. */
     public RunnerClaimResponse(Long runId, Long issueId, String issueKey, String title, String description, Long projectId,
                                String projectName, String workspaceSlug, String repoFullName, String model,

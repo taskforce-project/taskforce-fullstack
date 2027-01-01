@@ -92,9 +92,10 @@ public class DeliveryActivityService {
     /**
      * Ce qui va au dossier sans aller à la chronologie affichée : les décisions des règles (une ligne par action la
      * noierait), le brief remis à l'agent, ce que l'agent dit de lui-même au démarrage, et chaque lecture du web à son
-     * résultat (la chronologie montre déjà l'appel).
+     * résultat (la chronologie montre déjà l'appel) ; et l'arbre du travail, les sous-agents et chaque résultat.
      */
-    private static final Set<String> EVIDENCE_ONLY = Set.of("decision", "brief", "agent", "read", "output");
+    private static final Set<String> EVIDENCE_ONLY = Set.of("decision", "brief", "agent", "read", "output",
+        "agent-started", "agent-ended", "done");
 
     /** La portée d'un accord : une fois, ou pour le reste de la mission (R46). */
     public static final String SCOPE_ONCE = "ONCE";
@@ -231,6 +232,8 @@ public class DeliveryActivityService {
         // L'action exacte que la personne accordera (TF-J2-7) : l'empreinte de l'entrée de l'outil et, pour une écriture,
         // celle du contenu que le fichier aura ; les faits jugés, pour qu'un tiers rejuge la demande.
         if (ruling != null && ruling.input() != null) asked.put("input", ruling.input());
+        // L'appel que la personne accorde, par son numéro dans la mission : la demande, son jugement et son résultat le portent.
+        if (ruling != null && ruling.work() != null) asked.putAll(MissionWorkTree.place(MissionWorkTree.sound(ruling.work())));
         if (ruling != null && ruling.written() != null) asked.put("written", MissionEvidenceService.written(ruling.written()));
         if (facts != null) asked.put("facts", MissionEvidenceService.facts(facts));
         evidenceService.append(run, "action.decided", MissionEvidenceService.Actor.SERVER, asked);

@@ -34,7 +34,9 @@ public record RunnerEventsRequest(
      *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session), {@code read} (une
      *                lecture du web à son résultat, au seul dossier, ADR-032) ou {@code output} (l'agent a reçu le
      *                résultat d'une commande sortie de la copie, ou il compte comme reçu ; au seul dossier, ADR-032) :
-     *                {@code input} porte l'empreinte de son entrée, la même que celle de la décision qui l'a jugée
+     *                {@code input} porte l'empreinte de son entrée, la même que celle de la décision qui l'a jugée ; ou, pour
+     *                l'arbre du travail, au seul dossier, {@code agent-started} (un sous-agent est lancé),
+     *                {@code agent-ended} (il a fini) et {@code done} (un appel d'outil a rendu son résultat, sans erreur)
      * @param effect  pour {@code decision}, l'effet de la règle ; pour {@code exit}, ce qui s'est passé : {@code allow}
      *                si la sortie est faite, {@code deny} sinon
      * @param rule    pour {@code decision}, la règle qui l'a donnée ; absente quand aucune ne s'applique
@@ -49,11 +51,14 @@ public record RunnerEventsRequest(
      * @param test    pour {@code test}, ce que le runner a lancé et ce qu'il en a lu
      * @param read    pour {@code read}, ce que le dossier garde de la lecture ; {@code input} porte l'empreinte de l'entrée,
      *                la même que celle de la décision qui l'a jugée
+     * @param work    la place de l'événement dans l'arbre du travail : son appel d'outil, son sous-agent ; absente d'un
+     *                runner plus ancien
      */
     public record Event(
         @NotBlank
-        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read|output",
-            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent, read or output")
+        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read|output|agent-started|agent-ended|done",
+            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent, read, output, "
+                + "agent-started, agent-ended or done")
         String kind,
 
         @Size(max = 120)
@@ -90,7 +95,11 @@ public record RunnerEventsRequest(
         Test test,
 
         @Valid
-        WebRead read
+        WebRead read,
+
+        // Sans @Valid : une place qui ne tient pas dans ses bornes se laisse tomber, jamais l'événement ni son lot
+        // (MissionWorkTree.sound).
+        Work work
     ) {
 
         /** Un événement de la chronologie, sans décision. */
@@ -106,9 +115,92 @@ public record RunnerEventsRequest(
         /** Un événement comme les envoie un runner d'avant l'étape 1 : sans lecture du web. */
         public Event(String kind, String tool, String text, String effect, String rule, Integer n,
                      List<Map<String, String>> facts, String input, Written written, String body, Agent agent, Test test) {
-            this(kind, tool, text, effect, rule, n, facts, input, written, body, agent, test, null);
+            this(kind, tool, text, effect, rule, n, facts, input, written, body, agent, test, null, null);
+        }
+
+        /** Un événement comme les envoie un runner d'avant l'arbre du travail : sans appel ni sous-agent. */
+        public Event(String kind, String tool, String text, String effect, String rule, Integer n,
+                     List<Map<String, String>> facts, String input, Written written, String body, Agent agent, Test test,
+                     WebRead read) {
+            this(kind, tool, text, effect, rule, n, facts, input, written, body, agent, test, read, null);
         }
     }
+
+    /** Le plus grand numéro d'appel ou de sous-agent : bien au-delà du plafond d'événements d'un dossier. */
+    private static final long MAX_NUMBER = 1_000_000;
+    /** Le plus grand compte ou la plus longue durée qu'un dossier garde : un entier que tout JSON relit exactement. */
+    private static final long MAX_COUNT = 9_007_199_254_740_991L;
+
+    /**
+     * La place d'un événement dans l'arbre du travail (contracts/README.md, « The work tree »). {@code call} : le numéro de
+     * l'appel d'outil dans la mission, tiré par le runner, le même pour son jugement, sa demande et son résultat.
+     * {@code agent} : le numéro du sous-agent qui agit, dans l'ordre des lancements ; absent pour l'agent principal.
+     * {@code durationMs} : le temps que l'outil a pris, tel que Claude Code le donne ; absent quand il ne le donne pas.
+     * {@code unplaced} : la place n'a pas pu se dire ; elle est inconnue, ce n'est pas celle de l'agent principal.
+     */
+    public record Work(
+        @Min(1) @Max(MAX_NUMBER) Integer call,
+        @Min(1) @Max(MAX_NUMBER) Integer agent,
+        @Min(0) @Max(MAX_COUNT) Long durationMs,
+        @Valid Launch started,
+        @Valid Finish ended,
+        Boolean unplaced
+    ) {
+
+        /** Une place qui se dit. */
+        public Work(Integer call, Integer agent, Long durationMs, Launch started, Finish ended) {
+            this(call, agent, durationMs, started, ended, null);
+        }
+
+        /** Un appel d'outil, et le sous-agent qui l'a fait ; sans durée. */
+        public Work(Integer call, Integer agent) {
+            this(call, agent, null, null, null);
+        }
+    }
+
+    /**
+     * Le lancement d'un sous-agent : celui qui l'a lancé (absent : l'agent principal), le nom que l'agent lui a donné (ses
+     * mots), son type, le modèle que l'agent a demandé pour lui, et s'il travaille pendant que
+     * celui qui l'a lancé continue. Sa consigne est le {@code body} de l'événement. {@code unseen} : le runner n'a pas vu qui
+     * l'a lancé ; celui qui manque est alors inconnu, ce n'est pas l'agent principal.
+     */
+    public record Launch(
+        @Min(1) @Max(MAX_NUMBER) Integer parent,
+        @Size(max = 500) String name,
+        @Size(max = 120) String type,
+        @Size(max = 120) String modelAsked,
+        Boolean background,
+        Boolean unseen
+    ) {
+
+        /** Un sous-agent dont le lancement s'est vu. */
+        public Launch(Integer parent, String name, String type, String modelAsked, Boolean background) {
+            this(parent, name, type, modelAsked, background, null);
+        }
+    }
+
+    /**
+     * La fin d'un sous-agent, telle que Claude Code la dit : comment il a fini, son temps, combien d'actions il compte, ses
+     * jetons, les modèles que ses réponses ont nommés, combien de fois sa conversation a été résumée. Ce que Claude Code ne
+     * dit pas reste absent.
+     */
+    public record Finish(
+        @NotNull @Pattern(regexp = "completed|failed|stopped", message = "status must be completed, failed or stopped") String status,
+        @Min(0) @Max(MAX_COUNT) Long durationMs,
+        @Min(0) @Max(MAX_NUMBER) Integer actions,
+        @Valid Tokens tokens,
+        @Pattern(regexp = "transcript|stream", message = "tokensFrom must be transcript or stream") String tokensFrom,
+        @Size(max = 10) List<@Size(max = 120) String> models,
+        @Min(0) @Max(MAX_NUMBER) Integer compactions
+    ) {}
+
+    /** Des jetons, tels que Claude Code les compte : {@code output} absent quand il ne le donne pas, jamais zéro. */
+    public record Tokens(
+        @NotNull @Min(0) @Max(MAX_COUNT) Long input,
+        @Min(0) @Max(MAX_COUNT) Long output,
+        @NotNull @Min(0) @Max(MAX_COUNT) Long cacheRead,
+        @NotNull @Min(0) @Max(MAX_COUNT) Long cacheWrite
+    ) {}
 
     /**
      * Une lecture du web à son résultat (ADR-032) : ce qui est parti (l'adresse ou la requête, entière : le runner coupe
@@ -161,7 +253,8 @@ public record RunnerEventsRequest(
      * runner n'en lit pas, le registre de Windows, le profil géré de macOS, les réglages poussés par le serveur
      * (troisième tour, c-a). {@code outsideRule} : la version de la règle par laquelle le runner compte ce que les outils de
      * l'agent rapportent du dehors ; le vérificateur ne présume une action sortie que dans un dossier qui la porte. Absente
-     * d'un runner plus ancien.
+     * d'un runner plus ancien. {@code treeRule} : la version de la règle de l'arbre du travail ; dans un dossier qui la porte,
+     * une action sans numéro de sous-agent est de l'agent principal, ailleurs elle ne le dit pas.
      */
     public record Agent(
         @Size(max = 80) String version,
@@ -172,29 +265,36 @@ public record RunnerEventsRequest(
         @Size(max = 10) List<@Size(max = 120) String> served,
         @Size(max = 40) String providerFrom,
         @Size(max = 4) List<@Size(max = 40) @Pattern(regexp = "[a-z-]+", message = "providerUnread names a source, like windows-registry") String> providerUnread,
-        @Min(1) @Max(1000) Integer outsideRule
+        @Min(1) @Max(1000) Integer outsideRule,
+        @Min(1) @Max(1000) Integer treeRule
     ) {
 
         /** L'agent comme le décrit un runner d'avant la relecture R159 : ni modèle de configuration ni modèle servi. */
         public Agent(String version, String model, String session, String provider) {
-            this(version, model, session, provider, null, null, null, null, null);
+            this(version, model, session, provider, null, null, null, null, null, null);
         }
 
         /** L'agent comme le décrit un runner du premier tour de la relecture R159 : sans dire d'où vient le fournisseur. */
         public Agent(String version, String model, String session, String provider, String configured, List<String> served) {
-            this(version, model, session, provider, configured, served, null, null, null);
+            this(version, model, session, provider, configured, served, null, null, null, null);
         }
 
         /** L'agent comme le décrit un runner du second tour : sans dire ce qu'il ne lit pas. */
         public Agent(String version, String model, String session, String provider, String configured, List<String> served,
                      String providerFrom) {
-            this(version, model, session, provider, configured, served, providerFrom, null, null);
+            this(version, model, session, provider, configured, served, providerFrom, null, null, null);
         }
 
         /** L'agent comme le décrit un runner d'avant la règle de ce que les outils rapportent : sans {@code outsideRule}. */
         public Agent(String version, String model, String session, String provider, String configured, List<String> served,
                      String providerFrom, List<String> providerUnread) {
-            this(version, model, session, provider, configured, served, providerFrom, providerUnread, null);
+            this(version, model, session, provider, configured, served, providerFrom, providerUnread, null, null);
+        }
+
+        /** L'agent comme le décrit un runner d'avant l'arbre du travail : sans {@code treeRule}. */
+        public Agent(String version, String model, String session, String provider, String configured, List<String> served,
+                     String providerFrom, List<String> providerUnread, Integer outsideRule) {
+            this(version, model, session, provider, configured, served, providerFrom, providerUnread, outsideRule, null);
         }
     }
 

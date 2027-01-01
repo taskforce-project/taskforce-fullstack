@@ -259,8 +259,8 @@ public class LocalRunnerService {
         String error = done ? null
             : (result.error() == null || result.error().isBlank()) ? "The runner reported a failure." : result.error().trim();
         DeliveryPoll poll = done
-            ? new DeliveryPoll(DeliveryRunStatus.DONE, result.summary().trim(), result.resultUrl(), null)
-            : new DeliveryPoll(DeliveryRunStatus.FAILED, null, null, error);
+            ? new DeliveryPoll(DeliveryRunStatus.DONE, result.summary().trim(), result.resultUrl(), null, result.usage())
+            : new DeliveryPoll(DeliveryRunStatus.FAILED, null, null, error, result.usage());
         // Une mission refusée au départ par une règle n'est pas une panne : l'écran la dira « Not started » (R38).
         if (!done && Boolean.TRUE.equals(result.refused())) run.setRefused(true);
         // Les faits de la carte de résultat (R78) : la fin, et pour un travail rendu la branche, les commits, les tests.

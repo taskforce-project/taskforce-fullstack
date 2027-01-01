@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
+import { MAX_FACT, type Approval, type AskedBy, type Ruling, type WorkPlace } from "./api.js";
 import { readCommand } from "./harness/command-line.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
@@ -50,6 +50,13 @@ export interface ApprovalApi {
   approvalStatus(runId: number, approvalId: number): Promise<Approval>;
 }
 
+/** Qui fait un appel, tel que le hook le dit : l'appel (`tool_use_id`), son sous-agent (`agent_id`, absent pour l'agent principal). */
+export interface Caller {
+  id?: string;
+  agent?: string;
+  tool?: string;
+}
+
 export interface ApprovalServerOptions {
   /** Les règles de la mission : le hook `PreToolUse` juge chaque action avec elles, sur place. */
   rules?: RulesBundle;
@@ -57,16 +64,16 @@ export interface ApprovalServerOptions {
    * Chaque décision prise sur place, avec l'entrée de l'outil, les faits jugés et le dossier où Claude Code est alors, pour la
    * trace : le dossier les garde pour qu'un tiers rejuge l'action avec le paquet exporté (TF-J2-7).
    */
-  onDecision?: (tool: string, decision: Decision, input: unknown, facts: Facts[], cwd: string) => void;
+  onDecision?: (tool: string, decision: Decision, input: unknown, facts: Facts[], cwd: string, work?: WorkPlace) => void;
   /**
    * Une action que le runner n'a pas su juger (une erreur, une entrée trop longue pour être lue) : elle est refusée, et la
    * trace garde ce refus, sans règle ni faits.
    */
-  onUnjudged?: (tool: string) => void;
+  onUnjudged?: (tool: string, work?: WorkPlace) => void;
   /** Avant d'ouvrir une demande dans TaskForce : la trace en attente part d'abord, le dossier garde l'ordre réel. */
   beforeAsk?: () => Promise<void>;
   /** Une action que la personne a déjà autorisée pour toute la mission (R46) passe sans redemander : la trace le dit. */
-  onMissionAllowed?: (tool: string, rule: string, input: unknown, cwd: string) => void;
+  onMissionAllowed?: (tool: string, rule: string, input: unknown, cwd: string, work?: WorkPlace) => void;
   /**
    * Les outils que la personne autorise d'avance sur son poste (`agent.extraAllowedTools`, forme de Claude Code :
    * `Bash(mvn test *)`). Ce que les règles demandent pour ces outils revient aux permissions de Claude Code : autorisé
@@ -95,7 +102,16 @@ export interface ApprovalServerOptions {
    */
   keepsOutputs?: boolean;
   /** L'agent a reçu le résultat d'une commande sortie de la copie (`seen`), ou il compte comme reçu : au dossier. */
-  onOutput?: (tool: string, input: unknown, seen: boolean) => void;
+  onOutput?: (tool: string, input: unknown, seen: boolean, work?: WorkPlace) => void;
+  /**
+   * La place d'un appel dans l'arbre du travail (work-tree.ts), pour ce que la trace et la demande en disent. Absent : le
+   * serveur ne garde pas l'arbre, et rien n'en part.
+   */
+  place?: (caller: Caller) => WorkPlace | undefined;
+  /** Le temps qu'un outil a pris, tel que Claude Code le donne après l'appel ; rien quand il ne le donne pas. */
+  onToolTime?: (id: string, durationMs: number) => void;
+  /** Où Claude Code dit garder la conversation de la mission, à chaque hook. */
+  onTranscript?: (path: string) => void;
   /**
    * La mission s'arrête (R159 de #551, troisième tour, c-c) : dès que ce signal tombe, le hook refuse toute action, avant
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
@@ -421,6 +437,9 @@ export async function requestDecision(
 
 const MAX_BODY = 1_000_000;
 
+/** La route du hook qui donne le temps de chaque outil, après l'appel : elle ne lit que lui, et ne décide de rien. */
+export const TOOL_TIME = "/tool-time";
+
 /** Le nom d'un outil que l'appel ne dit pas, ou que le runner n'a pas pu lire. */
 const UNKNOWN_TOOL = "unknown tool";
 /** Les outils du serveur MCP de TaskForce, tels que Claude Code les nomme. */
@@ -447,7 +466,12 @@ export class ApprovalServer {
   /** Les décisions qui attendent que la sortie montre leur appel. */
   private readonly behind = new Map<string, () => void>();
   /** Les commandes sorties de la copie dont l'agent n'a pas encore reçu le résultat, pour le dossier. */
-  private readonly outgoing = new Map<string, { tool: string; input: unknown }>();
+  private readonly outgoing = new Map<string, { tool: string; input: unknown; work?: WorkPlace }>();
+  /**
+   * Les appels rendus aux permissions de Claude Code : le hook `PermissionRequest` ne dit pas le `tool_use_id`, l'appel se
+   * retrouve par son sous-agent, son outil et son entrée.
+   */
+  private readonly handedBack = new Map<string, string>();
   /** La ligne d'avant était la marque d'une compaction : le résumé qui la suit est celui de Claude Code. */
   private compacted = false;
   /** Les sous-agents dont la sortie a déjà montré la consigne, par l'appel qui les lance. */
@@ -465,16 +489,18 @@ export class ApprovalServer {
   /** Démarre l'écoute et rend l'URL du hook. */
   async start(): Promise<string> {
     const server = createServer((req, res) => {
-      const call = { tool: UNKNOWN_TOOL };
+      const call: { tool: string; work?: WorkPlace } = { tool: UNKNOWN_TOOL };
       this.handle(req, res, call).catch((e: unknown) => {
         log.warn(`Hook request failed, action denied: ${(e as Error).message}`);
+        // Le temps d'un outil ne décide de rien : illisible, il manque, et l'action n'en sait rien.
+        if (req.url === TOOL_TIME) return this.reply(res, 200, {});
         const refused = req.url !== "/config-change" && !res.headersSent;
         this.reply(res, 200, req.url === "/pre-tool-use"
           ? preToolUseDecision({ effect: "deny", rule: null })
           : req.url === "/config-change"
             ? CONFIG_CHANGE_BLOCKED
             : hookDecision(false, "Denied: the runner could not process the approval request."));
-        if (refused) this.options.onUnjudged?.(call.tool);
+        if (refused) this.options.onUnjudged?.(call.tool, call.work);
       });
     });
     await new Promise<void>((resolve, reject) => {
@@ -589,7 +615,7 @@ export class ApprovalServer {
     const call = this.outgoing.get(id);
     if (!call) return;
     this.outgoing.delete(id);
-    this.options.onOutput?.(call.tool, call.input, seen);
+    this.options.onOutput?.(call.tool, call.input, seen, call.work);
   }
 
   /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */
@@ -604,9 +630,9 @@ export class ApprovalServer {
   }
 
   /** Répond à un hook ; `call` garde l'outil dès qu'il est lu, pour la trace d'une erreur. */
-  private async handle(req: IncomingMessage, res: ServerResponse, call: { tool: string }): Promise<void> {
+  private async handle(req: IncomingMessage, res: ServerResponse, call: { tool: string; work?: WorkPlace }): Promise<void> {
     const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change"
-      || req.url === "/post-tool-use" ? req.url : null;
+      || req.url === "/post-tool-use" || req.url === TOOL_TIME ? req.url : null;
     if (req.method !== "POST" || !route) {
       this.reply(res, 404, { error: "not found" });
       return;
@@ -615,7 +641,7 @@ export class ApprovalServer {
       this.reply(res, 401, { error: "unauthorized" });
       return;
     }
-    const input = await readJson(req);
+    const input = await readJson(req, route === TOOL_TIME);
     if (route === "/config-change") {
       const source = typeof input.source === "string" ? input.source : "unknown";
       log.warn(`Claude Code's ${source.replace("_", " ")} changed during the mission: the change is not applied.`);
@@ -624,6 +650,12 @@ export class ApprovalServer {
       } finally {
         this.reply(res, 200, CONFIG_CHANGE_BLOCKED);
       }
+      return;
+    }
+    if (route === TOOL_TIME) {
+      const took = input.duration_ms;
+      if (typeof input.tool_use_id === "string" && typeof took === "number" && took >= 0) this.options.onToolTime?.(input.tool_use_id, Math.round(took));
+      this.reply(res, 200, {});
       return;
     }
     const tool = typeof input.tool_name === "string" ? input.tool_name : UNKNOWN_TOOL;
@@ -639,6 +671,10 @@ export class ApprovalServer {
       return;
     }
     const cwd = this.folderOf(input);
+    if (typeof input.transcript_path === "string") this.options.onTranscript?.(input.transcript_path);
+    const caller = this.callerOf(input, route === "/permission");
+    const work = this.options.place?.(caller);
+    if (work) call.work = work;
     // La mission s'arrête : plus rien ne passe, le temps que Claude Code s'arrête (c-c).
     if (this.options.stopped?.aborted) {
       log.info(`Denied, the mission is stopping: ${tool}`);
@@ -651,32 +687,44 @@ export class ApprovalServer {
       // Noté avant tout jugement : l'outil ne part qu'après la réponse de ce hook, quelle qu'elle soit.
       if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
       await this.caughtUp(input.tool_use_id);
-      const decision = this.judge(input);
+      const decision = this.judge(input, work);
       // Un appel d'un sous-agent, que le hook nomme (`agent_id`) : son résultat peut ne jamais passer dans la sortie.
       const sub = typeof input.agent_id === "string";
       if (decision.effect !== "ask") {
-        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id, sub);
+        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id, sub, work);
         this.reply(res, 200, preToolUseDecision({ effect: decision.effect, rule: decision.rule }));
       } else if (this.inAdvance(tool)
         && !bindingCall(this.options.rules, this.factsOf(tool, input.tool_input, cwd), decision)) {
         // Autorisé d'avance sur le poste, et aucun morceau de l'appel ne relève d'une décision qui lie.
         this.passed(decision);
-        this.took(tool, input.tool_input, cwd, input.tool_use_id, sub);
+        this.took(tool, input.tool_input, cwd, input.tool_use_id, sub, work);
+        if (caller.id) this.handedBack.set(sameCall(input), caller.id);
         this.reply(res, 200, {}); // aux permissions de Claude Code : autorisé d'avance, ou le hook PermissionRequest
       } else {
-        const answer = await this.askPerson(tool, input.tool_input, cwd, decision);
+        const answer = await this.askPerson(tool, input.tool_input, cwd, decision, work);
         if (answer === "allowed") {
           this.passed(decision);
-          this.took(tool, input.tool_input, cwd, input.tool_use_id, sub);
+          this.took(tool, input.tool_input, cwd, input.tool_use_id, sub, work);
         }
         this.reply(res, 200, answer === "too-long" ? tooLongAnswer() : preToolUseAnswer(answer === "allowed"));
       }
       return;
     }
-    const answer = await this.askPerson(tool, input.tool_input, cwd);
-    if (answer === "allowed") this.took(tool, input.tool_input, cwd);
+    const answer = await this.askPerson(tool, input.tool_input, cwd, undefined, work);
+    if (answer === "allowed") this.took(tool, input.tool_input, cwd, undefined, false, work);
     this.reply(res, 200, answer === "allowed" ? hookDecision(true)
       : hookDecision(false, answer === "too-long" ? TOO_LONG : DENIED_BY_PERSON));
+  }
+
+  /** Qui fait l'appel ; une demande des permissions de Claude Code le retrouve parmi ceux qu'on leur a rendus. */
+  private callerOf(input: Record<string, unknown>, permission: boolean): Caller {
+    const id = typeof input.tool_use_id === "string" ? input.tool_use_id
+      : permission ? this.handedBack.get(sameCall(input)) : undefined;
+    return {
+      ...(id ? { id } : {}),
+      ...(typeof input.agent_id === "string" ? { agent: input.agent_id } : {}),
+      ...(typeof input.tool_name === "string" ? { tool: input.tool_name } : {}),
+    };
   }
 
   /** Le dossier où Claude Code est au moment de l'appel : chaque hook le donne. La copie quand il manque. */
@@ -690,7 +738,7 @@ export class ApprovalServer {
    * le résultat d'une action qui sort de la copie compte quand l'agent le reçoit (`streamed`). `sub` : l'appel d'un
    * sous-agent, dont la sortie ne montrera peut-être pas le résultat, compte dès son départ.
    */
-  private took(tool: string, toolInput: unknown, cwd: string, id?: unknown, sub = false): void {
+  private took(tool: string, toolInput: unknown, cwd: string, id?: unknown, sub = false, work?: WorkPlace): void {
     const exposure = this.options.exposure;
     if (!exposure) return;
     // Classée sur les faits que la décision a jugés, avant que ce départ ne change ce que la mission a en main.
@@ -700,7 +748,7 @@ export class ApprovalServer {
     if (!out) return;
     if (typeof id === "string" && this.options.keepsOutputs === true && !sub) {
       exposure.sent(id);
-      this.outgoing.set(id, { tool, input: toolInput });
+      this.outgoing.set(id, { tool, input: toolInput, ...(work ? { work } : {}) });
       return;
     }
     // Sans identifiant (le hook `PermissionRequest`), on ne saura pas quand l'agent reçoit le résultat : tout de suite. Sauf
@@ -708,7 +756,7 @@ export class ApprovalServer {
     const same = JSON.stringify(toolInput);
     if (!sub && [...this.outgoing.values()].some((call) => call.tool === tool && JSON.stringify(call.input) === same)) return;
     exposure.sent(null);
-    if (this.options.keepsOutputs === true) this.options.onOutput?.(tool, toolInput, false);
+    if (this.options.keepsOutputs === true) this.options.onOutput?.(tool, toolInput, false, work);
   }
 
   /**
@@ -733,7 +781,7 @@ export class ApprovalServer {
    * une demande, refusée sans rien demander.
    */
   private async askPerson(
-    tool: string, toolInput: unknown, cwd: string, decision?: Decision,
+    tool: string, toolInput: unknown, cwd: string, decision?: Decision, work?: WorkPlace,
   ): Promise<"allowed" | "denied" | "too-long"> {
     // La demande porte l'action entière, telle que la personne l'accorde (approvalText) : pour une lecture du web, l'adresse
     // ou la requête entière, ce qu'elle laisserait partir (ADR-032).
@@ -744,7 +792,7 @@ export class ApprovalServer {
     if (!binds && scopes.every((s) => this.allowedForMission.has(s))) {
       const scope = scopes.join(", ");
       log.info(`Allowed for this mission earlier: ${tool} (${scope})`);
-      this.options.onMissionAllowed?.(tool, scope, toolInput, cwd);
+      this.options.onMissionAllowed?.(tool, scope, toolInput, cwd, work);
       return "allowed";
     }
     // Aucune demande sur un fait coupé (C1), ni sur une action qu'elle ne montrerait pas en entier : la personne accorde ce
@@ -753,15 +801,15 @@ export class ApprovalServer {
     const tooLong = tooLongToAsk(facts) ? TOO_LONG_TO_ASK : summary.length > MAX_APPROVAL_TEXT ? TOO_LONG_TO_SHOW : null;
     if (tooLong) {
       log.warn(`Denied without asking: ${tool} is longer than TaskForce can have approved`);
-      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(tooLong) }, toolInput, facts, cwd);
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(tooLong) }, toolInput, facts, cwd, work);
       return "too-long";
     }
     await this.options.beforeAsk?.().catch(() => undefined);
     const approval = await requestDecision(this.api, this.runId, toolLabel(tool), summary, this.options.waitMs, this.pollMs,
-      "agent", ruling);
+      "agent", work ? { ...ruling, work } : ruling);
     // TaskForce n'a gardé qu'une partie de l'action : refusée comme une action trop longue à montrer, sous ce nom au dossier.
     if (approval?.cut) {
-      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(TOO_LONG_TO_SHOW) }, toolInput, facts, cwd);
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(TOO_LONG_TO_SHOW) }, toolInput, facts, cwd, work);
       return "too-long";
     }
     const allow = approval?.status === "ALLOWED";
@@ -773,7 +821,7 @@ export class ApprovalServer {
    * Juge une action avec les règles de la mission, puis le plafond des changements dans TaskForce ; sans règles, on
    * demande (rien n'est autorisé d'office). La trace reçoit la décision qui s'applique.
    */
-  judge(input: Record<string, unknown>): Decision {
+  judge(input: Record<string, unknown>, work?: WorkPlace): Decision {
     const tool = typeof input.tool_name === "string" ? input.tool_name : UNKNOWN_TOOL;
     const rules = this.options.rules;
     const cwd = this.folderOf(input);
@@ -786,7 +834,7 @@ export class ApprovalServer {
     const kept: Decision = web.effect !== "deny" && changesGitSettings(tool, input.tool_input)
       ? { effect: "deny", rule: GIT_SETTINGS_RULE } : web;
     const decision = this.capped(tool, kept);
-    this.options.onDecision?.(tool, decision, input.tool_input, facts, cwd);
+    this.options.onDecision?.(tool, decision, input.tool_input, facts, cwd, work);
     return decision;
   }
 
@@ -858,18 +906,26 @@ export class ApprovalServer {
   }
 }
 
+/** La même action du même agent, telle que deux hooks la disent. */
+function sameCall(input: Record<string, unknown>): string {
+  return JSON.stringify([input.agent_id ?? null, input.tool_name ?? null, input.tool_input ?? null]);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+/** Le corps d'un hook. `whole` : le lire jusqu'au bout même trop long, sans le garder, pour que Claude Code finisse de l'envoyer. */
+async function readJson(req: IncomingMessage, whole = false): Promise<Record<string, unknown>> {
   let size = 0;
-  const chunks: Buffer[] = [];
+  let chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) throw new Error("hook input too large");
-    chunks.push(chunk as Buffer);
+    if (size > MAX_BODY && !whole) throw new Error("hook input too large");
+    if (size > MAX_BODY) chunks = [];
+    else chunks.push(chunk as Buffer);
   }
+  if (size > MAX_BODY) throw new Error("hook input too large");
   const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
   return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
 }

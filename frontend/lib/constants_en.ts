@@ -2545,7 +2545,7 @@ export const CONSTANTS_EN = {
       failedNext: " Delegate the issue again to retry.",
       failedNoReason: "It stopped before the end. Delegate the issue again to retry.",
       // The mission's record reached its cap (R159, second round, N2): TaskForce stops it rather than let it go on unrecorded.
-      evidenceCap: "TaskForce stopped it: its record reached 10,000 events, the most it keeps for one mission, and the agent can't go on without a record. Delegate the issue again to retry.",
+      evidenceCap: "TaskForce stopped it: its record reached the most events it keeps for one mission, and the agent can't go on without a record. Delegate the issue again to retry.",
     },
     // The true number of a step, at the center of the wheel, and what it counts.
     figures: {
@@ -2743,6 +2743,9 @@ export const CONSTANTS_EN = {
       email: "An email address",
       name: "A name",
       login: "A GitHub account",
+      "agent-brief": "What a sub-agent was told",
+      "agent-end": "Why a sub-agent stopped",
+      remark: "A person's note",
       other: "A text of the record",
     },
     people: {
@@ -2796,6 +2799,11 @@ export const CONSTANTS_EN = {
       title: "This record was changed after it was written",
       says: "What the changed record says:",
     },
+    // A record whose work tree says two things that do not go together: no one is accused of changing it.
+    contradictsItself: {
+      title: "This record contradicts itself",
+      says: "What the record says:",
+    },
     // A record whose chain holds, that shows a rule was not followed: no one is accused of changing it.
     ruleNotFollowed: {
       title: "This record shows a rule that was not followed",
@@ -2813,6 +2821,8 @@ export const CONSTANTS_EN = {
       butChanged: "{line}, but it was changed after it was written: see above.",
       // Under an alert that only says a rule was not followed: the record itself may be whole.
       butRule: "{line}, but it shows a rule that was not followed: see above.",
+      // Under an alert that only says the work tree contradicts itself.
+      butContradicts: "{line}, but it contradicts itself: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
       link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
@@ -2895,6 +2905,29 @@ export const CONSTANTS_EN = {
       erasedOne: "1 text named by the chain is not in this file: erased, or not exported. The chain keeps its digest.",
       rules: "The rules bundle in this file is not the one the mission received.",
       rulesDiffer: "Judging the actions again with the rules of the mission does not give the decisions the record shows.",
+      // The work tree: two events that do not go together. It never says that someone changed the record.
+      treeFault: "Event {seq}: {what}. The record contradicts itself.",
+      treeMissing: "Event {seq}: {what}. Events are missing from this record, or the mission has not ended: it may be among them.",
+      treeMore: "{count} more events say something else that does not go together.",
+      treeMoreOne: "1 more event says something else that does not go together.",
+      treeUnplacedOne: "Event {seq}: TaskForce could not read which agent this comes from. It may not be the main agent.",
+      treeUnplaced: "{count} events: TaskForce could not read which agent they come from. It may not be the main agent.",
+      treeFaults: {
+        notANumber: "its sub-agent or its action has a number that is not one",
+        neverLaunched: "it names sub-agent {agent}, which this record never launches",
+        parentNeverLaunched: "sub-agent {agent} is launched by sub-agent {other}, which this record never launches",
+        launchedTwice: "sub-agent {agent} is launched a second time",
+        endedTwice: "sub-agent {agent} ends a second time",
+        endedBeforeLaunch: "sub-agent {agent} ends before it is launched",
+        callOfTwoAgents: "another agent made this action before",
+        callOfTwoTools: "this action was made with another tool before",
+        resultWithoutCall: "it is the result of an action that was neither asked for nor decided before",
+        callLaunchedTwo: "the action that launched this sub-agent had already launched another",
+        noteByNoPerson: "a note, a pin or its withdrawal that no person wrote",
+        noteOnNothing: "it notes something that is not in this record before it",
+        withdrewNothing: "it withdraws something that is not a note or a pin of this record",
+        withdrawnTwice: "it withdraws event {other}, which was already withdrawn",
+      },
       notJudged: "{count} recorded decisions were not judged again by this page: {parts}.",
       notJudgedOne: "1 recorded decision was not judged again by this page: {parts}.",
       notJudgedCut: "{count} on facts longer than the record keeps (cut at {max} characters)",

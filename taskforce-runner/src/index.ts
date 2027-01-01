@@ -39,6 +39,7 @@ import {
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, homeRelative, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
+import { decide, type Facts } from "./harness/engine/rules-engine.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -106,8 +107,9 @@ const TEST_TIMEOUT_MS = 15 * 60_000;
  * démarrage de la mission (`decision`, au seul dossier), numérotée à la suite de celles de l'agent. Elle part avant la
  * suite (l'ordre du dossier est celui du run) ; un échec d'envoi n'arrête rien, le lot repart, ou le dossier marque le trou.
  */
-async function traceExit(relay: EventRelay, tool: string, verdict: ExitVerdict, kind: "exit" | "decision" = "exit"): Promise<void> {
-  relay.push([{ kind, tool, text: verdict.why, effect: verdict.go ? "allow" : "deny", ...(verdict.rule ? { rule: verdict.rule } : {}) }]);
+async function traceExit(relay: EventRelay, tool: string, verdict: ExitVerdict, kind: "exit" | "decision" = "exit", facts?: Facts): Promise<void> {
+  relay.push([{ kind, tool, text: verdict.why, effect: verdict.go ? "allow" : "deny", ...(verdict.rule ? { rule: verdict.rule } : {}),
+    ...(facts ? { facts: [facts] } : {}) }]);
   await relay.flush();
 }
 
@@ -175,6 +177,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   });
   const kept = evidenceDir(config.home, claim.runId);
   let session: RunResult["session"];
+  let usage: RunResult["usage"];
   let head: string | undefined;
   const onConversation = (tell: ((text: string) => boolean) | null): void => {
     if (tell) live.attach(claim.runId, tell);
@@ -207,9 +210,11 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1) : la première étape de
     // la préparation, une fois levée l'alerte d'une mission d'avant.
     const judgeStart = async (): Promise<void> => {
-      const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
+      const facts: Facts = { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() };
+      const start = await judgeExit(rules, facts,
         "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
-      await traceExit(relay, "mission.start", start, "decision");
+      // Avec ses faits, le dossier rejuge le démarrage ; pas quand une personne l'a tranché : sa demande les porte déjà.
+      await traceExit(relay, "mission.start", start, "decision", decide(rules, facts).effect === "ask" ? undefined : facts);
       if (!start.go) throw new MissionNotStarted(start.reason ? `${start.reason}.` : `This mission does not start: ${start.why}.`);
     };
     if (claim.repoFullName) {
@@ -246,6 +251,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             relay, sessionFile: join(kept, "session.jsonl"), guard,
           }, api);
           session = run.session;
+          usage = run.usage;
           logOutcome(run);
           return run;
         },
@@ -529,6 +535,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             relay, sessionFile: join(kept, "session.jsonl"), guard,
           }, api);
           session = run.session;
+          usage = run.usage;
           logOutcome(run);
           return run;
         },
@@ -566,7 +573,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   // La chronologie part en entier avant le résultat, qui dit combien d'événements elle compte : le dossier marque ceux
   // qui ne sont pas arrivés. La session brute de l'agent reste sur ce poste ; le dossier la référence par son empreinte.
   await relay.close();
-  result = { ...result, events: relay.count, ...(session ? { session } : {}), ...(head ? { head } : {}) };
+  result = { ...result, events: relay.count, ...(session ? { session } : {}), ...(usage ? { usage } : {}), ...(head ? { head } : {}) };
   if (session) log.info(`Agent session kept in ${join(kept, "session.jsonl")} (${session.sha256.slice(0, 19)}...)`);
 
   try {

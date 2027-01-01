@@ -98,6 +98,12 @@ function sentence(verdict: Verdict, change: Change | null, stop: Stop): string {
     if (verdict.seal === "none") return `${holds}, but the record is not sealed. What the verifier says, below, tells what that leaves to check.`;
     return `${holds}. What the verifier says, below, tells what its seal is worth.`;
   }
+  // Ni un échec, ni un dossier qui tient : il vient d'un TaskForce plus récent que cette page.
+  if (verdict.state === "cannot") {
+    return verdict.lines.length === 0
+      ? "This record is in a newer format than this page can read: check it with a newer verifier."
+      : "Every hash holds, but the record's rules come from a newer TaskForce, so this page cannot check its decisions: use a newer verifier.";
+  }
   if (change !== null && change !== "hand") return BROKEN[change];
   if (stop === "not json") return "What you wrote is not a JSON file, so there is nothing to check.";
   if (stop?.how === "link") return `The chain breaks at event ${stop.at}: that event, or what comes just before it, is not as it was written.`;
@@ -122,6 +128,13 @@ const MARKS: Record<Line["level"], { icon: typeof Check; className: string; labe
  * même quand le verdict ne change pas.
  */
 type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number; asked: boolean } | null;
+
+/** Le titre du verdict, selon ce que le vérificateur conclut. */
+const TITLES: Record<Verdict["state"], { icon: typeof Check; className: string; text: string }> = {
+  holds: { icon: Check, className: "text-ink-green", text: "The record holds" },
+  fails: { icon: CircleAlert, className: "text-ink-red", text: "The check fails" },
+  cannot: { icon: TriangleAlert, className: "text-ink-yellow", text: "It can't be checked here" },
+};
 
 /** La hauteur de l'en-tête fixe du site (`scroll-padding-top`, global.css) : au-dessus, le titre serait caché. */
 const HEADER = 96;
@@ -209,6 +222,7 @@ export default function EvidenceDemo() {
   ];
 
   const verdict = result?.verdict;
+  const heading = verdict ? TITLES[verdict.state] : null;
   // Le texte a changé depuis le contrôle : son verdict ne dit plus rien de ce qui est écrit.
   const stale = result !== null && !busy && result.text !== text;
 
@@ -266,7 +280,7 @@ export default function EvidenceDemo() {
       <div className="rounded-xl bg-white p-6 shadow-md lg:sticky lg:top-24 lg:self-start">
         <p className="t-label text-muted-foreground">The check, in your browser</p>
         <div aria-live="polite">
-          {!verdict || !result ? (
+          {!verdict || !result || !heading ? (
             <p className="t-body mt-4 text-muted-foreground">
               Nothing checked yet. Check the record as it is, or change something first. Nothing is sent: the file and the
               check stay on this page.
@@ -276,10 +290,10 @@ export default function EvidenceDemo() {
               <p
                 ref={title}
                 tabIndex={-1}
-                className={`t-h4 mt-4 flex items-center gap-2 ${verdict.ok ? "text-ink-green" : "text-ink-red"}`}
+                className={`t-h4 mt-4 flex items-center gap-2 ${heading.className}`}
               >
-                {verdict.ok ? <Check className="size-5" aria-hidden="true" /> : <CircleAlert className="size-5" aria-hidden="true" />}
-                {verdict.ok ? "The record holds" : "The check fails"}
+                <heading.icon className="size-5" aria-hidden="true" />
+                {heading.text}
               </p>
               <p className="t-body mt-3">{sentence(verdict, result.change, result.stop)}</p>
             </div>

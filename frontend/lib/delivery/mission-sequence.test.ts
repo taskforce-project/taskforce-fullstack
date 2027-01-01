@@ -685,6 +685,8 @@ describe("When it doesn't go to the end", () => {
     const capped = { ...failed, error: "Evidence cap reached: TaskForce stopped the mission." }
     expect(sequence(capped, S08.slice(0, 13), [], false).status).toBe(CONSTANTS_EN.missionSequence.status.evidenceCap)
     expect(CONSTANTS_EN.missionSequence.status.evidenceCap).not.toMatch(/Pierre|\{who\}/)
+    // Le plafond a changé : un nombre écrit ici serait faux pour une mission arrêtée à l'ancien.
+    expect(CONSTANTS_EN.missionSequence.status.evidenceCap).not.toMatch(/\d/)
   })
 
   it("refused at the start: nothing started, and it says why", () => {

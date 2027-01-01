@@ -100,7 +100,9 @@ class DeliveryRunnerControllerWebMvcTest {
             .andExpect(jsonPath("$.data.repoFullName").value("acme/website"))
             .andExpect(jsonPath("$.data.testCommand").value("npm test"))
             // Ce serveur garde le résultat d'une commande sortie de la copie : le runner le lui envoie.
-            .andExpect(jsonPath("$.data.keepsCommandOutputs").value(true));
+            .andExpect(jsonPath("$.data.keepsCommandOutputs").value(true))
+            // Et l'arbre du travail : un runner n'envoie les sous-agents qu'à un serveur qui le dit.
+            .andExpect(jsonPath("$.data.keepsWorkTree").value(true));
     }
 
     @Test
@@ -181,6 +183,8 @@ class DeliveryRunnerControllerWebMvcTest {
         "{\"status\":\"DONE\",\"summary\":\"x\",\"resultUrl\":\"ftp://host/file\"}",
         "{\"status\":\"DONE\",\"summary\":\"x\",\"commits\":-1}",
         "{\"status\":\"DONE\",\"summary\":\"x\",\"tests\":{\"command\":\"\",\"ran\":true,\"passed\":true}}",
+        "{\"status\":\"DONE\",\"summary\":\"x\",\"usage\":{\"turns\":-1}}",
+        "{\"status\":\"DONE\",\"summary\":\"x\",\"usage\":{\"models\":[{\"model\":\"m\",\"input\":1}]}}",
     })
     void result_rejects_invalid_body(String body) throws Exception {
         mockMvc.perform(post("/api/delivery/runner/runs/100/result").with(runner())
@@ -206,6 +210,47 @@ class DeliveryRunnerControllerWebMvcTest {
                 .content("{\"events\":[{\"kind\":\"tool\",\"tool\":\"Bash\",\"text\":\"npm test\"}]}"))
             .andExpect(status().isOk());
 
+        verify(localRunnerService).appendEvents(eq(100L), any(RunnerIdentity.class), any());
+    }
+
+    @Test
+    @DisplayName("POST /events : un sous-agent, son lancement et sa fin arrivent au service tels que le runner les dit")
+    void events_carry_the_work_tree() throws Exception {
+        mockMvc.perform(post("/api/delivery/runner/runs/100/events").with(runner())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"events":[
+                      {"kind":"agent-started","text":"","body":"Read the tests","work":{"call":2,"agent":1,"started":{"name":"Read","unseen":true}}},
+                      {"kind":"done","tool":"Read","text":"","work":{"call":3,"agent":1,"durationMs":14}},
+                      {"kind":"agent-ended","text":"","work":{"agent":1,"ended":{"status":"completed",
+                        "tokens":{"input":5,"cacheRead":0,"cacheWrite":2},"tokensFrom":"stream"}}}]}"""))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<RunnerEventsRequest> sent = ArgumentCaptor.captor();
+        verify(localRunnerService).appendEvents(eq(100L), any(RunnerIdentity.class), sent.capture());
+        assertThat(sent.getValue().events().get(0).work().started().unseen()).isTrue();
+        assertThat(sent.getValue().events().get(1).work()).isEqualTo(new RunnerEventsRequest.Work(3, 1, 14L, null, null));
+        // Un compte que le runner ne connaît pas arrive absent, jamais à zéro.
+        assertThat(sent.getValue().events().get(2).work().ended().tokens().output()).isNull();
+    }
+
+    @ParameterizedTest(name = "POST /events : une place hors de ses bornes ne fait refuser ni l'événement, ni son lot : {0}")
+    @ValueSource(strings = {
+        "{\"call\":0}",
+        "{\"agent\":-1}",
+        "{\"call\":1,\"durationMs\":-5}",
+        "{\"agent\":1,\"ended\":{\"status\":\"perfect\"}}",
+        "{\"agent\":1,\"ended\":{}}",
+        "{\"agent\":1,\"ended\":{\"status\":\"completed\",\"tokens\":{\"output\":4}}}",
+        "{\"agent\":1,\"ended\":{\"status\":\"completed\",\"tokensFrom\":\"a guess\"}}",
+    })
+    void an_invalid_place_never_loses_the_batch(String work) throws Exception {
+        mockMvc.perform(post("/api/delivery/runner/runs/100/events").with(runner())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"events\":[{\"kind\":\"agent-ended\",\"text\":\"\",\"work\":" + work + "}]}"))
+            .andExpect(status().isOk());
+
+        // Le service laisse tomber la place et le dit au dossier (MissionWorkTreeTest).
         verify(localRunnerService).appendEvents(eq(100L), any(RunnerIdentity.class), any());
     }
 

@@ -7,7 +7,13 @@ import { chainOf, NOT_EVIDENCE, readDossier, type Line, type SealState } from ".
  * première ligne dit si la chaîne tient et ce que vaut le sceau, les suivantes ce que le reste prouve ou ne prouve pas.
  */
 export interface Verdict {
+  /** Tout ce que le vérificateur lit tient. Faux aussi quand il ne peut pas conclure : {@link Verdict.state} dit lequel. */
   ok: boolean;
+  /**
+   * `holds`, `fails`, ou `cannot` : le dossier vient d'un TaskForce plus récent que ce vérificateur (son format, ou le socle
+   * de ses règles). Rien ne dit qu'il est faux, rien ne dit qu'il tient : il faut un vérificateur plus récent.
+   */
+  state: "holds" | "fails" | "cannot";
   message: string;
   lines: Line[];
   /** Ce que vaut le sceau ; `none` aussi quand la chaîne ne tient pas. */
@@ -71,20 +77,23 @@ export async function verifyEvidence(text: string, options: VerifyOptions = {}):
   try {
     file = JSON.parse(text);
   } catch {
-    return { ok: false, message: "Not a JSON file.", lines: [], seal: "none" };
+    return { ok: false, state: "fails", message: "Not a JSON file.", lines: [], seal: "none" };
   }
   if (!file || typeof file !== "object" || Array.isArray(file)) {
-    return { ok: false, message: NOT_EVIDENCE, lines: [], seal: "none" };
+    return { ok: false, state: "fails", message: NOT_EVIDENCE, lines: [], seal: "none" };
   }
   const record = file as Record<string, unknown>;
   const chain = chainOf(record);
-  if (!chain.ok) return { ok: false, message: chain.message, lines: [], seal: "none" };
-  const { lines, seal, lateOn, notJudged, keyInComment } = await readDossier(record, options);
+  if (!chain.ok) return { ok: false, state: chain.reason === "newer" ? "cannot" : "fails", message: chain.message, lines: [], seal: "none" };
+  const { lines, seal, lateOn, notJudged, newerFloor, keyInComment } = await readDossier(record, options);
+  // Une faute trouvée reste une faute, même là où les décisions ne se rejugent pas.
+  const state = lines.some((line) => line.level === "fail") ? "fails" : newerFloor ? "cannot" : "holds";
   const head = `Every hash holds: ${chain.events.length} events, root ${String(record.root)}. `
-    + `${lateOn ? lateWords(seal, lateOn, keyInComment) : sealWords(seal, keyInComment)}${notJudgedWords(notJudged)}`;
-  const ok = lines.every((line) => line.level !== "fail");
+    + `${lateOn ? lateWords(seal, lateOn, keyInComment) : sealWords(seal, keyInComment)}${notJudgedWords(notJudged)}`
+    + (state === "cannot" ? " This check cannot conclude: it takes a newer verifier." : "");
   return {
-    ok,
+    ok: state === "holds",
+    state,
     message: [head, ...lines.map((line) => `${MARK[line.level]} ${line.text}`)].join("\n"),
     lines,
     seal,

@@ -6,6 +6,7 @@ import { bindingCall } from "./binding";
 import { keptByTheirRules, leavesCopy, mayFetch } from "./commands";
 import { concat, ed25519Key, ed25519Supported, fromBase64, sha256, text, utf8, verifyEd25519, type Bytes } from "./crypto";
 import { hostOf, sourceOf, type ProvidedSource } from "./sources";
+import { treeCheck, treeLines, type TreeCheck } from "./tree";
 
 /**
  * Ce que le vérificateur lit d'un dossier exporté (`taskforce-evidence/1` ou `/2`, contracts/README.md), sans TaskForce ni réseau :
@@ -460,6 +461,8 @@ export interface Reading {
    * #552, sixième tour).
    */
   pullRequest: string | null;
+  /** Le paquet vient d'un socle plus récent que ce vérificateur : aucune décision ne se rejuge ici, et il ne peut pas conclure. */
+  newerFloor: boolean;
   /**
    * La clé à passer à --key est celle que montre le commentaire de TaskForce dans cette pull request : le dossier en nomme un
    * qui tient, y mène, et porte une clé. Sinon, celle que l'exploitant publie.
@@ -831,6 +834,8 @@ export interface DossierCheck {
   readonly origin: OriginCheck;
   /** Chaque pull request ouverte sous l'accord de sa poussée (B2), rejugée sur ce que la personne a accordé. */
   readonly covers: readonly CoverCheck[];
+  /** L'arbre du travail et les notes des personnes : ce qui s'y contredit (tree.ts). */
+  readonly tree: TreeCheck;
 }
 
 /** Un texte du dehors qu'un outil du serveur MCP de TaskForce a rendu : lu en entier, ou vu par son titre, son nom seul. */
@@ -1280,6 +1285,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
       digestHolds && !(typeof rules?.floor === "number" && rules.floor > floorVersion()) ? rules : null),
     origin: originCheck(String(file.format), kept),
     covers: coverChecks(kept, digestHolds ? rules : null),
+    tree: treeCheck(kept),
   };
 }
 
@@ -1511,7 +1517,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     for (const d of check.rules.differ) {
       // Un accord pour la mission qui ne tient pas : sa ligne dit pourquoi, les deux effets pouvant être les mêmes (f1).
       lines.push({ level: "fail", text: d.notText
-        ? `Event ${d.seq}: a fact of this decision is not a text, as a runner writes them: the record was changed after it was written.`
+        ? `Event ${d.seq}: a fact of this decision is not a text, as a runner writes them: it cannot be judged again, and the record contradicts itself.`
         : d.withheld
         ? `Event ${d.seq}: a fact is withheld as carrying a secret, and the record says ${d.recorded} (${d.recordedRule}): only a refusal, on facts that say they carry a secret, withholds one.`
         : d.allowance
@@ -1532,6 +1538,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   lines.push(...webLines(check.web));
   lines.push(...originLines(check.origin));
   lines.push(...coverLines(check.covers));
+  lines.push(...treeLines(check.tree));
 
   // Les trous, et ce que le runner rapporte.
   for (const gap of check.gaps) lines.push({ level: "warn", text: `Event ${gap.seq}: ${gap.text}` });
@@ -1759,7 +1766,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
     notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts, runner: check.rules.runner, allowedForMission: check.rules.allowedForMission },
-    pullRequest: pr, keyInComment };
+    pullRequest: pr, newerFloor: check.web.newerFloor !== null, keyInComment };
 }
 
 /** Ce que dit une note de témoin de trop, les mots de la page (c-a). */
@@ -1859,7 +1866,8 @@ function webLines(web: WebCheck): Line[] {
     lines.push({ level: "fail", text: `This file says it is a record of the format ${web.formatMismatch.format}, and its rules were issued for floor ${web.formatMismatch.floor}: the two do not go together, so the file was changed after it was written.` });
   }
   if (web.newerFloor !== null) {
-    lines.push({ level: "fail", text: `Its rules were issued for a newer floor of TaskForce (${web.newerFloor}): its decisions are not judged again here. Use a newer verifier.` });
+    // Une limite de ce vérificateur, pas une faute du dossier : le verdict n'est ni un échec, ni « tout tient » (verify.ts).
+    lines.push({ level: "warn", text: `Its rules were issued for a newer floor of TaskForce (${web.newerFloor}): its decisions cannot be judged again here. Use a newer verifier.` });
   }
   for (const d of web.differ) {
     lines.push({ level: "fail", text: d.fact === "host"

@@ -93,9 +93,10 @@ public class MissionEvidenceService {
      * Plafond de ce que la mission fait naître, bien au-delà de la chronologie affichée et loin d'une mission ordinaire (25
      * événements pour l'exemple de contracts/evidence ; 60 tours de l'agent par défaut) : ce qui vient du poste de l'agent,
      * et ce que le serveur écrit à cause de lui (un trou, une demande d'accord, son expiration). Atteint, la mission
-     * s'arrête : un événement le dit, et rien de ce qu'elle envoie ensuite n'est gardé.
+     * s'arrête : un événement le dit, et rien de ce qu'elle envoie ensuite n'est gardé. Une action de l'agent en prend trois
+     * (demandée, jugée, rendue) : 15 000 gardent environ 5 000 actions.
      */
-    static final int MAX_EVENTS = 10_000;
+    static final int MAX_EVENTS = 15_000;
     /**
      * Au-delà du plafond, une réserve pour ce que seuls le serveur et les personnes écrivent, et rien d'autre (R159, M4 ;
      * second tour, N2) : la fin, les gestes des personnes, le témoin, la purge, le sceau tardif et le plafond lui-même.
@@ -104,8 +105,12 @@ public class MissionEvidenceService {
     static final int RESERVE = 1_000;
     /** Ce que la réserve garde, quand le serveur ou une personne l'écrit : la fin, les gestes, le plafond. */
     private static final Set<String> RESERVED_TYPES = Set.of("mission.ended", "human.decision", "limit.reached");
-    /** Les notes du serveur que la réserve garde : les personnes, la liste de la fin, le témoin, la purge, le sceau tardif. */
-    private static final Set<String> RESERVED_NOTES = Set.of("person", "checklist", "reads", "witness", "erased", "late-seal");
+    /**
+     * Les notes que la réserve garde : les personnes, la liste de la fin, le témoin, la purge, le sceau tardif, et ce que les
+     * personnes notent sur le dossier, dont {@link MissionNotes#MAX} borne le nombre pour laisser leur place aux autres.
+     */
+    private static final Set<String> RESERVED_NOTES = Set.of("person", "checklist", "reads", "witness", "erased", "late-seal",
+        MissionNotes.REMARK, MissionNotes.PIN, MissionNotes.WITHDRAWN);
     /** Les faits que le runner rapporte viennent du poste de l'agent, quelle que soit la garde de la clé (R159, M5). */
     static final String AGENT_MACHINE = "agent-machine";
     static final String LIMIT_REACHED = "limit.reached";
@@ -131,7 +136,8 @@ public class MissionEvidenceService {
         Map.entry("error", "action.result"), Map.entry("denied", "action.decided"), Map.entry("decision", "action.decided"),
         Map.entry("exit", "exit.result"), Map.entry("limit", "limit.reached"), Map.entry("test", "test.result"),
         Map.entry("brief", "note"), Map.entry("agent", "note"), Map.entry("read", "action.result"),
-        Map.entry("output", "action.result"));
+        Map.entry("output", "action.result"), Map.entry("agent-started", "agent.started"),
+        Map.entry("agent-ended", "agent.ended"), Map.entry("done", "action.result"));
 
     private final DeliveryRunEvidenceRepository repository;
     private final DeliveryRunRepository runRepository;
@@ -638,7 +644,9 @@ public class MissionEvidenceService {
      */
     private Map<String, Object> dataOf(Long runId, RunnerEventsRequest.Event event, String testCommand) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("kind", event.kind());
+        RunnerEventsRequest.Work work = MissionWorkTree.sound(event.work());
+        // Le lancement et la fin d'un sous-agent ont leur propre type d'événement, comme la fin d'une mission.
+        if (!event.kind().startsWith("agent-")) data.put("kind", event.kind());
         switch (event.kind()) {
             case "text" -> data.put("text", ref(runId, "text", event.text()));
             case "brief" -> data.put("brief", ref(runId, "brief", event.body() != null ? event.body() : event.text()));
@@ -663,15 +671,36 @@ public class MissionEvidenceService {
                 // La règle par laquelle le runner compte ce que les outils rapportent : dans la chaîne scellée, le vérificateur
                 // ne présume une action sortie que dans un dossier qui la porte. Absente d'un runner plus ancien.
                 if (agent != null && agent.outsideRule() != null) data.put("outsideRule", agent.outsideRule());
+                // La règle de l'arbre du travail : sans elle, une action sans sous-agent ne dit pas qu'elle est de l'agent principal.
+                if (agent != null && agent.treeRule() != null) data.put("treeRule", agent.treeRule());
                 // Anthropic ne donne pas d'empreinte du modèle servi : la version datée du modèle en tient lieu.
                 data.put("fingerprint", null);
                 data.put("text", EvidenceIntake.clip(event.text(), MAX_TEXT));
+            }
+            case "agent-started" -> {
+                RunnerEventsRequest.Launch launch = work == null ? null : work.started();
+                data.putAll(MissionWorkTree.started(launch));
+                // Sa consigne se garde à côté de la chaîne, comme le brief de la mission, et s'efface de même.
+                if (blankToNull(event.body()) != null) data.put("brief", ref(runId, "agent-brief", event.body()));
+            }
+            case "agent-ended" -> {
+                data.putAll(MissionWorkTree.ended(work == null ? null : work.ended()));
+                // Pourquoi il a échoué : les mots de Claude Code et de son fournisseur, à côté de la chaîne, effaçables.
+                if (blankToNull(event.text()) != null) {
+                    data.put("text", ref(runId, "agent-end", EvidenceIntake.clip(event.text().strip(), MAX_TEXT)));
+                }
+            }
+            // Un appel qui a rendu son résultat sans erreur : son numéro mène à ce qu'il a fait, son texte ne se répète pas.
+            case "done" -> {
+                data.put("tool", blankToNull(event.tool()));
+                data.put("ok", true);
             }
             default -> {
                 data.put("tool", blankToNull(event.tool()));
                 data.put("text", EvidenceIntake.clip(event.text() == null ? "" : event.text().strip(), MAX_TEXT));
             }
         }
+        if (work != null) data.putAll(MissionWorkTree.place(work));
         if (event.effect() != null) data.put("effect", event.effect());
         // La règle d'une sortie (git push, la pull request) : celle d'une décision est son acteur.
         if (event.rule() != null && !event.rule().isBlank() && !"decision".equals(event.kind())) data.put("rule", event.rule().strip());
@@ -824,6 +853,13 @@ public class MissionEvidenceService {
             ref.put("chars", chars);
             return ref;
         }
+        return freshRef(runId, kind, clean, person);
+    }
+
+    /** La référence d'un texte sous un sel neuf, que rien d'autre dans le dossier ne partage. */
+    private Map<String, Object> freshRef(Long runId, String kind, String text, String person) {
+        String clean = EvidenceIntake.text(text);
+        int chars = clean.codePointCount(0, clean.length());
         String salt = salt();
         return new Pending(MissionDossierText.builder().runId(runId).hash(EvidenceChain.sha256(salt + clean)).kind(kind).salt(salt)
             .body(clean).person(person).build(), chars);
@@ -1112,6 +1148,9 @@ public class MissionEvidenceService {
         data.put("error", EvidenceIntake.clip(poll.error(), MAX_TEXT));
         data.put("branch", run.getBranch());
         data.put("commits", run.getCommits());
+        // Ce que Claude Code dit avoir consommé : absent quand il ne l'a pas dit, jamais zéro.
+        Map<String, Object> usage = MissionWorkTree.usage(poll.usage());
+        if (usage != null) data.put("usage", usage);
         String root = append(run, "mission.ended", Actor.SERVER, data)
             .or(() -> repository.findTopByRunIdOrderBySeqDesc(run.getId()).map(DeliveryRunEvidence::getHash))
             .orElse(null);
@@ -1658,9 +1697,53 @@ public class MissionEvidenceService {
         data.put("kind", "erased");
         data.put("text", hash);
         data.put("what", text.getKind());
+        gesture(runId, by, "human.decision", data);
+    }
+
+    // --------------------------------------------------------------------- noter le dossier
+
+    /**
+     * Le geste d'une personne sur un dossier dont la mission peut ne plus exister : la note qui la présente la première fois,
+     * puis son geste, à la suite de la chaîne et sous un nouveau sceau quand le dossier en a déjà un.
+     */
+    private Optional<String> gesture(Long runId, User by, String type, Map<String, ?> data) {
         Long workspaceId = workspaceOf(runId);
         personNote(runId, workspaceId, by);
-        appendToDossier(runId, "human.decision", new Actor("person", personId(workspaceId, by)), data);
+        return appendToDossier(runId, type, new Actor("person", personId(workspaceId, by)), data);
+    }
+
+    /** Verrouille une mission et son dossier, dans l'ordre de tout ajout, puis rend ses événements. */
+    @Transactional
+    public List<ObjectNode> lockedEvents(Long runId) {
+        runRepository.findByIdForUpdate(runId);
+        dossiers.findByIdForUpdate(runId);
+        return events(runId);
+    }
+
+    /**
+     * Une note, une épingle ou un retrait ({@link MissionNotes}), à la suite du dossier. Le texte se garde à côté de la chaîne
+     * sous un sel à lui, même quand une autre note dit la même chose : l'effacer n'en efface pas une autre. Il est relié à son
+     * auteur, qui peut l'effacer, et s'efface avec son compte ({@link #forgetPerson(Long)}). Rend le rang de l'événement, ou rien
+     * quand le dossier est plein.
+     */
+    @Transactional
+    public Optional<Integer> note(Long runId, User by, Map<String, Object> data, String text) {
+        if (text != null) data.put("text", freshRef(runId, MissionNotes.REMARK, text, personIn(runId, by)));
+        return gesture(runId, by, "note", data)
+            .flatMap(hash -> repository.findTopByRunIdOrderBySeqDesc(runId)).map(DeliveryRunEvidence::getSeq);
+    }
+
+    /** Ce texte est-il celui d'une note que cette personne a écrite ? */
+    @Transactional
+    public boolean wroteNote(Long runId, String hash, User user) {
+        return texts.findByRunIdAndHash(runId, hash).filter(text -> MissionNotes.REMARK.equals(text.getKind()))
+            .map(MissionDossierText::getPerson).filter(author -> author.equals(personIn(runId, user))).isPresent();
+    }
+
+    /** L'identifiant opaque de cette personne dans ce dossier : l'auteur d'une note se reconnaît par lui. */
+    @Transactional
+    public String personIn(Long runId, User user) {
+        return personId(workspaceOf(runId), user);
     }
 
     // ---------------------------------------------------------------------

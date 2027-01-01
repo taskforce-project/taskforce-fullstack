@@ -75,6 +75,61 @@ export interface Claim {
    * ancien ne le dit pas, et refuserait le lot : la mission compte alors la commande dès qu'elle part.
    */
   keepsCommandOutputs?: boolean;
+  /**
+   * Le serveur garde l'arbre du travail (contracts/README.md, « The work tree ») : le runner dit alors de quel appel et de quel
+   * sous-agent vient chaque événement. Un serveur plus ancien ne le dit pas, et refuserait le lot : rien n'en part.
+   */
+  keepsWorkTree?: boolean;
+}
+
+/**
+ * La place d'un événement dans l'arbre du travail (miroir de `RunnerEventsRequest.Work`) : le numéro de son appel d'outil dans
+ * la mission, celui de son sous-agent dans l'ordre des lancements (absent : l'agent principal), et le temps que l'outil a
+ * pris, tel que Claude Code le donne.
+ */
+export interface WorkPlace {
+  call?: number;
+  agent?: number;
+  durationMs?: number;
+  /** La place de l'événement n'a pas pu se dire, et rien d'autre ne l'accompagne : ce n'est pas l'agent principal, c'est inconnu. */
+  unplaced?: true;
+  /** `agent-started` : qui lance ce sous-agent, comment l'agent l'a nommé, et ce qu'il a demandé pour lui. */
+  started?: {
+    parent?: number; name?: string; type?: string; modelAsked?: string; background?: boolean;
+    /** Le runner a vu ce sous-agent agir, jamais son lancement : qui l'a lancé, et pourquoi, ne se sait pas. */
+    unseen?: true;
+  };
+  /** `agent-ended` : comment il a fini, tel que Claude Code le dit. */
+  ended?: {
+    status: "completed" | "failed" | "stopped"; durationMs?: number; actions?: number;
+    tokens?: Tokens; tokensFrom?: "transcript" | "stream"; models?: string[]; compactions?: number;
+  };
+}
+
+/** Des jetons, tels que Claude Code les compte ; `output` absent quand il ne le donne pas, jamais zéro. */
+export interface Tokens {
+  input: number;
+  output?: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/**
+ * Ce que la mission a consommé, tel que Claude Code l'annonce (miroir de `RunnerResultRequest.Usage`) : ce n'est ni une mesure
+ * de TaskForce, ni une facture. `main` : l'agent principal seul ; `models` : tout, sous-agents compris.
+ */
+export interface MissionUsage {
+  turns?: number;
+  /** Le temps que Claude Code a tourné, à l'horloge du runner. */
+  durationMs?: number;
+  main?: Tokens;
+  models?: Array<{ model: string; input: number; output: number; cacheRead: number; cacheWrite: number; apiPriceMicroUsd?: number }>;
+  /** Ce que ces jetons coûteraient au prix de l'API, en millionièmes de dollar. */
+  apiPriceMicroUsd?: number;
+  /** La session reprise recompte aussi la mission d'avant, et Claude Code ne dit pas la part de celle-ci. */
+  includesEarlier?: true;
+  /** TaskForce a refusé ces nombres : le résultat est parti sans eux, et le dossier dit qu'ils manquent. */
+  unread?: true;
 }
 
 /**
@@ -239,6 +294,8 @@ export interface RunResult {
   session?: { id?: string; sha256: string; bytes: number };
   /** Le dernier commit de la branche de l'agent. */
   head?: string;
+  /** Ce que la mission a consommé, tel que Claude Code l'annonce ; absent quand il ne l'a pas dit. */
+  usage?: MissionUsage;
 }
 
 /** L'écriture d'un fichier jugée par les règles : le chemin, et l'empreinte de ce que le fichier contiendra. */
@@ -267,6 +324,8 @@ export interface RunnerEvent {
   written?: WrittenFile;
   /** `read` : ce que le dossier garde d'une lecture du web, à son résultat (ADR-032). */
   read?: ReadRecord;
+  /** La place de l'événement dans l'arbre du travail ; absente pour un serveur qui ne le garde pas. */
+  work?: WorkPlace;
   /** `brief` : le texte entier remis à l'agent. */
   body?: string;
   /** `agent` : ce que l'agent dit de lui-même au démarrage. */
@@ -283,6 +342,8 @@ export interface RunnerEvent {
     providerUnread?: string[];
     /** La version de la règle par laquelle le runner compte ce que les outils de l'agent rapportent du dehors (`OUTSIDE_RULE`). */
     outsideRule?: number;
+    /** La version de la règle de l'arbre du travail : sans elle, une action sans sous-agent ne dit pas qui l'a faite. */
+    treeRule?: number;
   };
   /** `test` : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière gardée sur ce poste. */
   test?: {
@@ -385,6 +446,8 @@ export interface Ruling {
    * demande seule, et la carte dit pourquoi ; un serveur d'avant l'ignore.
    */
   unshownCommits?: number;
+  /** La place de l'action dans l'arbre du travail : son appel, son sous-agent ; absente pour une demande du runner. */
+  work?: WorkPlace;
 }
 
 export class ApiError extends Error {
@@ -432,7 +495,14 @@ export class TaskforceApi {
   }
 
   async result(runId: number, result: RunResult): Promise<void> {
-    await this.send("POST", `/delivery/runner/runs/${runId}/result`, result);
+    const path = `/delivery/runner/runs/${runId}/result`;
+    try {
+      await this.send("POST", path, result);
+    } catch (e) {
+      // Une consommation que TaskForce refuse ne fait pas perdre le résultat : il repart sans elle, et le dit.
+      if (!result.usage || !(e instanceof ApiError) || e.status !== 400) throw e;
+      await this.send("POST", path, { ...result, usage: { unread: true } });
+    }
   }
 
   /**

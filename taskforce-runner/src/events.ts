@@ -42,7 +42,7 @@ export interface EventRelayOptions {
   onStop?: (why: "cap" | "closed") => void;
 }
 
-const DEFAULTS: EventRelayOptions = { flushMs: 2_000, maxBatch: 20, maxEvents: 10_000, retryMs: 1_000, closeAttempts: 3 };
+const DEFAULTS: EventRelayOptions = { flushMs: 2_000, maxBatch: 20, maxEvents: 15_000, retryMs: 1_000, closeAttempts: 3 };
 const MAX_RETRY_MS = 30_000;
 
 export class EventRelay {

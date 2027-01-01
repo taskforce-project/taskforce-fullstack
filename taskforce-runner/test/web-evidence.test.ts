@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { bundleDigest, canonicalJson, chain, type EventInput, type Json, type Rule, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { checkDossier, headerOf, pae, PAYLOAD_TYPE, predicateType, STATEMENT_TYPE } from "../src/harness/verifier/dossier.js";
@@ -182,14 +186,43 @@ describe("le format et le socle vont ensemble", () => {
   it("un dossier d'un format plus récent : une seule ligne, qui renvoie à un vérificateur plus récent, et rien d'autre", async () => {
     const verdict = await verifyEvidence(record({ format: "taskforce-evidence/3", sealFormat: "taskforce-evidence/3" }).text);
     assert.equal(verdict.ok, false);
+    assert.equal(verdict.state, "cannot");
     assert.equal(verdict.message, "This record is in a newer format (taskforce-evidence/3): use a newer verifier.");
     assert.deepEqual(verdict.lines, []);
   });
 
   it("un paquet d'un socle plus récent ne se rejuge pas ici, et la ligne le dit, sans lever d'erreur", async () => {
-    const message = await failsWith(record({ floor: 3 }).text,
-      /\[KO\] Its rules were issued for a newer floor of TaskForce \(3\): its decisions are not judged again here\. Use a newer verifier\./);
-    assert.doesNotMatch(message, /judging the/);
+    const { ok, state, message } = await verifyEvidence(record({ floor: 3 }).text);
+    assert.match(message, /\[!!\] Its rules were issued for a newer floor of TaskForce \(3\): its decisions cannot be judged again here\. Use a newer verifier\./);
+    assert.doesNotMatch(message, /judging the|\[KO\]/);
+    // Ni un échec, ni « tout tient » : ce vérificateur ne peut pas conclure, et sa première ligne le dit.
+    assert.deepEqual([ok, state], [false, "cannot"]);
+    assert.match(message.split("\n")[0] ?? "", /This check cannot conclude: it takes a newer verifier\.$/);
+  });
+
+  it("une faute reste une faute, même sous un socle plus récent", async () => {
+    const newer = JSON.parse(record({ floor: 3 }).text) as { mission: Record<string, unknown> };
+    newer.mission.issue = "OTHER-1";
+    const { state, message } = await verifyEvidence(JSON.stringify(newer));
+    assert.equal(state, "fails");
+    assert.doesNotMatch(message, /cannot conclude/);
+  });
+
+  it("le code de sortie : 0 tient, 1 échoue, 3 ne peut pas conclure", () => {
+    const folder = mkdtempSync(join(tmpdir(), "tf-verify-"));
+    try {
+      const exit = (text: string): number | null => {
+        const file = join(folder, "record.json");
+        writeFileSync(file, text);
+        return spawnSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/verify-cli.ts", import.meta.url)), file]).status;
+      };
+      assert.equal(exit(record().text), 0);
+      assert.equal(exit("not json"), 1);
+      assert.equal(exit(record({ floor: 3 }).text), 3);
+      assert.equal(exit(record({ format: "taskforce-evidence/3" }).text), 3);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("ce qui n'est pas un dossier se dit comme avant, avec les deux formats", async () => {

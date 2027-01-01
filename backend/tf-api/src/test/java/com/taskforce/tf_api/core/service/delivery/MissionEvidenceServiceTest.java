@@ -1294,6 +1294,25 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("le compte purgé : les mots de ses notes s'effacent aussi, la note reste, et celles des autres ne changent pas")
+        void the_words_of_a_purged_account_are_erased() throws Exception {
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+            service.end(run, new DeliveryPoll(DeliveryRunStatus.DONE, "done", null, null));
+            User ada = run.getStartedBy();
+            User linus = User.builder().id(9L).email("linus@taskforce.dev").displayName("Linus").build();
+            int mine = service.note(100L, ada, new java.util.LinkedHashMap<>(Map.of("kind", "remark", "on", Map.of("event", 1))), "My own words").orElseThrow();
+            service.note(100L, linus, new java.util.LinkedHashMap<>(Map.of("kind", "remark", "on", Map.of("event", 1))), "Words of another").orElseThrow();
+
+            assertThat(service.forgetPerson(7L)).isEqualTo(1);
+
+            JsonNode file = file();
+            assertThat(file.toString()).doesNotContain("My own words").contains("Words of another");
+            JsonNode kept = file.get("events").get(mine - 1).get("data");
+            assertThat(kept.get("kind").asText()).isEqualTo("remark");
+            assertThat(data(stored.size() - 1).get("texts")).extracting(JsonNode::asText).contains(kept.get("text").get("sha256").asText());
+        }
+
+        @Test
         @DisplayName("R159 troisième tour, c-g : le login GitHub de qui a fusionné s'efface avec le compte dont TaskForce le connaît, quelle que soit la casse")
         void the_merge_login_is_erased_with_the_account() throws Exception {
             service.open(run, rules(), "tf-runner-ada", Map.of());

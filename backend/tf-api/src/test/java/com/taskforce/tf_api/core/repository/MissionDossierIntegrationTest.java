@@ -315,6 +315,34 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("la note d'une personne : elle l'efface elle-même, et sa purge efface ce qui en reste ; la note, elle, reste")
+    void the_words_of_a_note_belong_to_their_author() throws Exception {
+        mission();
+        Map<String, Object> on = Map.of("kind", "remark", "on", Map.of("event", 1));
+        evidence.note(run.getId(), ada, new java.util.LinkedHashMap<>(on), "Erased by hand").orElseThrow();
+        evidence.note(run.getId(), ada, new java.util.LinkedHashMap<>(on), "Erased with the account").orElseThrow();
+        em.flush();
+        em.clear();
+        String byHand = jdbc.queryForObject("SELECT hash FROM mission_dossier_texts WHERE run_id = ? AND body = 'Erased by hand'",
+            String.class, run.getId());
+
+        assertThat(evidence.wroteNote(run.getId(), byHand, ada)).isTrue();
+        assertThat(evidence.wroteNote(run.getId(), title(), ada)).isFalse();
+        evidence.eraseText(run.getId(), byHand, ada);
+        em.flush();
+        assertThat(export().toString()).doesNotContain("Erased by hand").contains("Erased with the account");
+
+        assertThat(evidence.forgetPerson(ada.getId())).isEqualTo(1);
+        em.flush();
+        em.clear();
+
+        JsonNode file = export();
+        assertThat(file.toString()).doesNotContain("Erased with the account");
+        assertThat(events(file)).filteredOn(e -> "remark".equals(e.path("data").path("kind").asText())).hasSize(2);
+        assertThat(EvidenceChain.firstBrokenLink(events(file))).isEqualTo(-1);
+    }
+
+    @Test
     @DisplayName("R159, M6 : le compte purgé, son courriel et son nom s'effacent de chaque dossier ; la chaîne tient, un sceau neuf la couvre")
     void a_purged_account_is_forgotten() throws Exception {
         mission();

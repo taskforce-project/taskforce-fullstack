@@ -83,7 +83,7 @@ class EvidenceExampleContractTest {
         return example("example-mission.json");
     }
 
-    private static JsonNode example(String name) throws IOException {
+    static JsonNode example(String name) throws IOException {
         Path dir = Path.of(System.getProperty("contracts.dir", "../../contracts"));
         return JSON.readTree(Files.readString(dir.resolve("evidence/" + name), StandardCharsets.UTF_8));
     }
@@ -210,7 +210,16 @@ class EvidenceExampleContractTest {
         /** L'empreinte du paquet que le runner a reçu et vérifié à la réclamation. */
         String received;
 
-        String mission() {
+        MissionEvidenceService service;
+        DeliveryRun run;
+        RulesBundle rules;
+        List<IssueChecklistItem> items;
+        User ada;
+        User grace;
+        UserRepository users;
+
+        /** Le vrai service, ses dépôts en mémoire, et la mission déléguée, pas encore prise. */
+        Scripted prepare() {
             MissionPersonRepository people = mock(MissionPersonRepository.class);
             lenient().when(people.findByWorkspaceIdAndUserId(anyLong(), anyLong()))
                 .thenAnswer(inv -> Optional.ofNullable(persons.get(inv.<Long>getArgument(1))));
@@ -258,6 +267,8 @@ class EvidenceExampleContractTest {
             });
             lenient().when(textRepository.existsByRunIdAndHash(anyLong(), anyString()))
                 .thenAnswer(inv -> texts.stream().anyMatch(t -> t.getHash().equals(inv.getArgument(1))));
+            lenient().when(textRepository.findByRunIdAndHash(anyLong(), anyString()))
+                .thenAnswer(inv -> texts.stream().filter(t -> t.getHash().equals(inv.getArgument(1))).findFirst());
             lenient().when(textRepository.findByRunIdOrderByIdAsc(42L)).thenAnswer(inv -> List.copyOf(texts));
             lenient().when(textRepository.findFirstByRunIdAndKindAndBody(anyLong(), anyString(), anyString()))
                 .thenAnswer(inv -> texts.stream().filter(t -> t.getKind().equals(inv.getArgument(1)) && inv.getArgument(2).equals(t.getBody()))
@@ -265,36 +276,41 @@ class EvidenceExampleContractTest {
             lenient().when(textRepository.existsByRunIdAndPersonAndKind(anyLong(), anyString(), anyString()))
                 .thenAnswer(inv -> texts.stream().anyMatch(t -> inv.getArgument(1).equals(t.getPerson()) && t.getKind().equals(inv.getArgument(2))));
 
-            User ada = User.builder().id(7L).email("ada@example.com").displayName("Ada").build();
-            User grace = User.builder().id(8L).email("grace@example.com").displayName("Grace").build();
+            ada = User.builder().id(7L).email("ada@example.com").displayName("Ada").build();
+            grace = User.builder().id(8L).email("grace@example.com").displayName("Grace").build();
             Workspace workspace = Workspace.builder().id(3L).slug("acme").owner(ada).build();
             Project project = Project.builder().id(12L).identifier("WEB").workspace(workspace).build();
             Issue issue = Issue.builder().id(55L).sequenceNumber(48).title("Fix the footer links")
                 .description("The footer still links to the old documentation site. Point the three links to the pages listed on "
                     + "https://docs.example.com/footer.")
                 .reporter(grace).createdAt(LocalDateTime.of(2026, 11, 20, 9, 30)).project(project).build();
-            DeliveryRun run = DeliveryRun.builder().id(42L).issue(issue).providerKey("claude-code").model("sonnet")
+            run = DeliveryRun.builder().id(42L).issue(issue).providerKey("claude-code").model("sonnet")
                 .status(DeliveryRunStatus.RUNNING).startedBy(ada).claimedBy("tf-runner-ada").origin("app").build();
             run.setCreatedAt(LocalDateTime.of(2026, 11, 22, 8, 0));
             lenient().when(runRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(run));
-            List<IssueChecklistItem> items = List.of(
+            items = List.of(
                 IssueChecklistItem.builder().id(1L).issueId(55L).content("Point the three footer links to docs.example.com").done(true).build(),
                 IssueChecklistItem.builder().id(2L).issueId(55L).content("Check the links on the staging site").done(false).build());
             lenient().when(checklist.findByIssueIdOrderByPositionAscIdAsc(55L)).thenReturn(items);
 
-            UserRepository users = mock(UserRepository.class);
+            users = mock(UserRepository.class);
             lenient().when(users.findById(7L)).thenReturn(Optional.of(ada));
+            lenient().when(users.findById(8L)).thenReturn(Optional.of(grace));
             // Le paquet nomme le propriétaire de la table par l'identifiant que le dossier lui donne dans l'espace : le dossier
             // garde le paquet tel que le runner l'a reçu, empreinte comprise.
             PersonIds personIds = new PersonIds(people, users, mock(PlatformTransactionManager.class));
             HarnessRulesService rulesService = new HarnessRulesService(mock(HarnessRuleSetRepository.class),
                 mock(WorkspaceMemberRepository.class), personIds);
-            RulesBundle rules = rulesService.bundleFor(workspace, new HarnessRulesService.Work(12L, null, 7L));
+            rules = rulesService.bundleFor(workspace, new HarnessRulesService.Work(12L, null, 7L));
             received = rules.digest();
-            MissionEvidenceService service = new MissionEvidenceService(repository, runRepository, dossiers, sealRepository,
+            service = new MissionEvidenceService(repository, runRepository, dossiers, sealRepository,
                 textRepository, mock(HarnessRuleSetRepository.class), checklist, people, new EvidenceSigner("", "", ""),
                 mock(ApplicationEventPublisher.class), users, personIds);
+            return this;
+        }
 
+        String mission() {
+            prepare();
             // Les sources fournies (ADR-032) : l'adresse que donne la tâche, et le site de documentation que l'espace donne.
             service.open(run, rules, "tf-runner-ada", Map.of(), List.of(
                 new MissionSources.Source("https://docs.example.com/footer", MissionSources.TASK, null, null),
@@ -436,7 +452,7 @@ class EvidenceExampleContractTest {
         }
     }
 
-    private static JsonNode parse(String json) {
+    static JsonNode parse(String json) {
         try {
             return JSON.readTree(json);
         } catch (IOException e) {

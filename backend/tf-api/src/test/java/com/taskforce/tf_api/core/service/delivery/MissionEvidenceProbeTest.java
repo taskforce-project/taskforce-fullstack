@@ -141,7 +141,7 @@ class MissionEvidenceProbeTest {
     @Test
     @DisplayName("M4 : au plafond, la fin, le geste et le témoin s'écrivent encore, dans la réserve")
     void the_cap_keeps_room_for_the_server_and_the_people() {
-        ObjectNode full = JSON.createObjectNode().put("max", 10_000).put("text", "The evidence of this mission is full.");
+        ObjectNode full = JSON.createObjectNode().put("max", MissionEvidenceService.MAX_EVENTS).put("text", "The evidence of this mission is full.");
         storedAsBefore("mission.started", JSON.createObjectNode().put("issue", "WEB-12"));
         DeliveryRunEvidence marker = DeliveryRunEvidence.builder().runId(100L).seq(MissionEvidenceService.MAX_EVENTS)
             .at("2026-11-22T09:00:00.000Z").type("limit.reached").actorKind("server").actorId("taskforce")
